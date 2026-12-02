@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Assemble Work plugin archives from manifests and Cargo build artifacts."""
+
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path, PurePosixPath
+import re
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {
+    "macos-aarch64",
+    "macos-x86_64",
+    "linux-aarch64",
+    "linux-x86_64",
+    "windows-aarch64",
+    "windows-x86_64",
+}
+MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+
+
+def bundle_path(value):
+    path = PurePosixPath(value)
+    if (
+        path.as_posix() != value
+        or len(path.parts) < 2
+        or path.parts[0] != "resources"
+        or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", part) for part in path.parts)
+    ):
+        raise ValueError(f"invalid resource path: {value}")
+    return path
+
+
+def add_file(files, name, file):
+    if not file.is_file() or file.is_symlink():
+        raise ValueError(f"missing or invalid payload file: {file}")
+    if name in files:
+        raise ValueError(f"payload path is declared more than once: {name}")
+    files[name] = file
+
+
+def collect_payload(plugin, manifest, libraries, local_target):
+    files = {}
+    for resource in manifest.get("resources", []):
+        source = resource["source"]
+        match source["type"]:
+            case "bundled":
+                root = plugin / bundle_path(source["path"])
+                entries = sorted(root.rglob("*"))
+                if not root.is_dir() or root.is_symlink() or not any(p.is_file() for p in entries):
+                    raise ValueError(f"missing or empty bundled resource: {root}")
+                for entry in entries:
+                    if not entry.is_dir() or entry.is_symlink():
+                        name = entry.relative_to(plugin).as_posix()
+                        add_file(files, str(bundle_path(name)), entry)
+            case "prebuilt":
+                targets = source["targets"]
+                if not targets or targets.keys() - TARGETS:
+                    raise ValueError(f"invalid extension targets: {list(targets)}")
+                if local_target:
+                    if local_target not in targets:
+                        raise ValueError(f"{resource['name']} does not support {local_target}")
+                    targets = source["targets"] = {local_target: targets[local_target]}
+                for target, name in targets.items():
+                    path = bundle_path(name)
+                    suffix = {"macos": ".dylib", "linux": ".so", "windows": ".dll"}
+                    if path.suffix != suffix[target.split("-", 1)[0]]:
+                        raise ValueError(f"wrong native library suffix for {target}: {name}")
+                    artifact = libraries / target / path.name
+                    add_file(files, name, artifact)
+                    if artifact.stat().st_size == 0:
+                        raise ValueError(f"empty native library: {artifact}")
+            case "global":
+                continue
+            case other:
+                raise ValueError(f"unsupported resource source: {other}")
+    return files
+
+
+def pack(plugin, libraries, output, local_target):
+    manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
+    identity = manifest["id"]
+    version = manifest["version"]
+    if not re.fullmatch(r"[a-z0-9.-]+", identity) or not re.fullmatch(r"[A-Za-z0-9.+-]+", version):
+        raise ValueError("invalid plugin ID or version")
+    if manifest["schemaVersion"] != 1:
+        raise ValueError("expected plugin schemaVersion 1")
+    files = collect_payload(plugin, manifest, libraries, local_target)
+    metadata = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
+    if len(metadata) > 64 * 1024 or len(files) + 1 > 512:
+        raise ValueError("plugin exceeds the manifest or TAR entry limit")
+    if len(metadata) + sum(file.stat().st_size for file in files.values()) > MAX_ARCHIVE_BYTES:
+        raise ValueError("plugin exceeds the 32 MiB archive limit")
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        contents = {"plugin.json": metadata}
+        contents.update((name, file.read_bytes()) for name, file in files.items())
+        for name, data in sorted(contents.items()):
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            entry.mode = 0o644
+            archive.addfile(entry, io.BytesIO(data))
+    data = buffer.getvalue()
+    if len(data) > MAX_ARCHIVE_BYTES:
+        raise ValueError("ustar output exceeds 32 MiB")
+    suffix = f"-{local_target}-local" if local_target else ""
+    archive_name = f"{identity}-{version}{suffix}.tar"
+    output.mkdir(parents=True, exist_ok=True)
+    (output / archive_name).write_bytes(data)
+    (output / f"{archive_name}.sha256").write_text(
+        f"{hashlib.sha256(data).hexdigest()}  {archive_name}\n", encoding="ascii"
+    )
+    print(output / archive_name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--libraries", type=Path, default=ROOT / "build/native")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--target", choices=sorted(TARGETS), help="pack one target for local testing")
+    args = parser.parse_args()
+    manifests = sorted((ROOT / "plugins").glob("*/plugin.json"))
+    if not manifests:
+        parser.error("no manifests under plugins/")
+    for manifest in manifests:
+        try:
+            pack(manifest.parent, args.libraries, args.out, args.target)
+        except (OSError, KeyError, ValueError) as error:
+            parser.error(f"{manifest.parent.name}: {error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,5 @@
+/.rpi/
+/target/
+/build/
+/dist/
+__pycache__/

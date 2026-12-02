@@ -1,0 +1,85 @@
+name: Build desktop plugins
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Native crates / ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            suffix: dylib
+          - platform: macos-x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            suffix: dylib
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            suffix: so
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            suffix: so
+          - platform: windows-aarch64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            suffix: dll
+          - platform: windows-x86_64
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            suffix: dll
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test and build the workspace
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo test --locked --workspace --target ${{ matrix.target }}
+          cargo build --locked --release --workspace --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: target/${{ matrix.target }}/release/*.${{ matrix.suffix }}
+          if-no-files-found: error
+          retention-days: 3
+
+  bundles:
+    name: Assemble desktop plugin TARs
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: build/artifacts
+      - name: Build and verify TAR checksums
+        shell: bash
+        run: |
+          mkdir -p build/native
+          for artifact in build/artifacts/native-*; do
+            platform=${artifact##*/native-}
+            mv "$artifact" "build/native/$platform"
+          done
+          python3 scripts/pack.py
+          cd dist
+          sha256sum -c -- *.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpi-work-plugins
+          path: dist/
+          if-no-files-found: error

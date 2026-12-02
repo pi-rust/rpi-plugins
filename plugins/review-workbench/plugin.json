@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "pi-rust.review-workbench",
+  "version": "0.1.0",
+  "name": "评审工作台",
+  "engines": { "work": ">=0.1.34, <0.2.0" },
+  "resources": [
+    {
+      "kind": "package",
+      "name": "review-workbench-kit",
+      "version": "0.1.0",
+      "source": { "type": "bundled", "path": "resources/review-kit" }
+    },
+    {
+      "kind": "skill",
+      "name": "review-workbench-checklist",
+      "version": "0.1.0",
+      "source": { "type": "bundled", "path": "resources/review-checklist" }
+    },
+    {
+      "kind": "extension",
+      "name": "review-workbench-extension",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/libreview_extension.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/libreview_extension.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/libreview_extension.so",
+          "linux-x86_64": "resources/native/linux-x86_64/libreview_extension.so",
+          "windows-aarch64": "resources/native/windows-aarch64/review_extension.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/review_extension.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "id": "review-plan",
+      "type": "promptTemplate",
+      "command": "review-plan",
+      "label": "拟定评审计划",
+      "text": "请根据当前改动列出评审计划，包含预期行为、边界条件和回归测试。"
+    },
+    {
+      "id": "usage",
+      "type": "settingsPanel",
+      "title": "使用评审工作台",
+      "fields": [
+        { "label": "桌面模板", "text": "在输入框选择 /review-plan，把评审计划填入草稿。" },
+        { "label": "原生资源", "text": "在本机资源配置中选择评审 Package、Skill 和扩展。扩展在会话中加载后，可运行 /review-checklist。" }
+      ]
+    }
+  ]
+}
