@@ -49,7 +49,7 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。除清单外，
 
 推送到 `main`、提交 PR 或手动触发时，Actions 在 macOS、Linux 和 Windows 的 ARM64 与 x86_64 原生运行器上构建 workspace。各 `cdylib` 需输出在 Cargo 的 `release/` 根目录。macOS 库使用 `.dylib`，Linux 使用 `.so`，Windows 使用 `.dll`。打包器从 `build/native/<平台>-<架构>/<库文件名>` 读取构件，按清单中的 `targets` 路径写入 TAR。
 
-汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。从 Actions 的 `rpi-work-plugins` 构建产物中取出 `.tar` 导入桌面。动态库和 GitHub 的外层 ZIP 属于构建产物的组成部分，桌面选择的文件是里面的 `.tar`。
+汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。Actions 的 `rpi-work-plugins` 构建产物可用于隔离环境的导入测试。正式安装从 GitHub Release 下载对应的 TAR。
 
 ## 发行 CLI 目录和 CDN 镜像
 

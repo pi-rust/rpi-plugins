@@ -12,10 +12,10 @@ rpi-work update pi-rust.review-workbench
 rpi-work remove pi-rust.review-workbench
 ```
 
-添加 `--source cdn` 可使用官方 CDN 镜像。安装原生资源需要本机已安装 rpi，且同一数据目录当前可由 CLI 获取。也可以在桌面直接导入构建产物：
+官方 CDN 镜像发布后，可添加 `--source cdn` 使用。安装原生资源需要本机已安装 rpi，且同一数据目录当前可由 CLI 获取。也可以在桌面直接导入发行包。
 
-1. 打开最近一次成功的 [Build desktop plugins](https://github.com/pi-rust/rpi-plugins/actions/workflows/build.yml)，下载 `rpi-work-plugins` 构建产物并解开 GitHub 的外层 ZIP。
-2. 在支持插件 TAR 导入的 RpiWork 桌面打开「设置 → 集成 → 资源目录 → 插件」，选择 `pi-rust.review-workbench-0.1.0.tar`。核对预览中的 SHA-256 和随附的 `.sha256` 文件后确认安装。安装需要本机 rpi 节点就绪。
+1. 打开 [最新稳定发行](https://github.com/pi-rust/rpi-plugins/releases/latest)，下载评审工作台的 TAR 和对应的 `.sha256` 文件。
+2. 在支持插件 TAR 导入的 RpiWork 桌面打开「设置 → 集成 → 资源目录 → 插件」，选择下载的 TAR。核对预览中的 SHA-256 和随附的 `.sha256` 文件后确认安装。安装需要本机 rpi 节点就绪。
 3. 在会话输入框选择 `/review-plan`。在本机项目的资源配置中还可选择评审 Package、Skill 和扩展。会话加载扩展后，`/review-checklist` 会显示一份代码评审清单。
 
 安装将原生资源写入本机 rpi 全局目录。插件自身的界面贡献在桌面设备上生效。移除桌面注册后仍可在资源配置中选择已经安装的全局资源。
