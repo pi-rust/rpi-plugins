@@ -4,6 +4,16 @@ RpiWork 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 ## 安装评审工作台
 
+使用带插件命令的 RpiWork CLI 安装发行包：
+
+```sh
+rpi-work install pi-rust.review-workbench
+rpi-work update pi-rust.review-workbench
+rpi-work remove pi-rust.review-workbench
+```
+
+添加 `--source cdn` 可使用官方 CDN 镜像。安装原生资源需要本机已安装 rpi，且同一数据目录当前可由 CLI 获取。也可以在桌面直接导入构建产物：
+
 1. 打开最近一次成功的 [Build desktop plugins](https://github.com/pi-rust/rpi-plugins/actions/workflows/build.yml)，下载 `rpi-work-plugins` 构建产物并解开 GitHub 的外层 ZIP。
 2. 在支持插件 TAR 导入的 RpiWork 桌面打开「设置 → 集成 → 资源目录 → 插件」，选择 `pi-rust.review-workbench-0.1.0.tar`。核对预览中的 SHA-256 和随附的 `.sha256` 文件后确认安装。安装需要本机 rpi 节点就绪。
 3. 在会话输入框选择 `/review-plan`。在本机项目的资源配置中还可选择评审 Package、Skill 和扩展。会话加载扩展后，`/review-checklist` 会显示一份代码评审清单。

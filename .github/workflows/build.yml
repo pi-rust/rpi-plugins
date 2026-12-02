@@ -3,14 +3,21 @@ name: Build desktop plugins
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      cdn_release_tag:
+        description: Mirror an existing stable plugin release without rebuilding
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   native:
+    if: ${{ !inputs.cdn_release_tag }}
     name: Native crates / ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -75,7 +82,11 @@ jobs:
             platform=${artifact##*/native-}
             mv "$artifact" "build/native/$platform"
           done
-          python3 scripts/pack.py
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--release-tag "$GITHUB_REF_NAME")
+          fi
+          python3 scripts/pack.py "${args[@]}"
           cd dist
           sha256sum -c -- *.sha256
       - uses: actions/upload-artifact@v4
@@ -83,3 +94,58 @@ jobs:
           name: rpi-work-plugins
           path: dist/
           if-no-files-found: error
+
+  release:
+    name: Publish stable plugin catalog and archives
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: plugin-release
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpi-work-plugins
+          path: dist
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py publish "$GITHUB_REF_NAME" --assets dist
+
+  cdn:
+    name: Mirror the plugin catalog and archives to RustFS
+    needs: release
+    if: >-
+      ${{ !cancelled() && (needs.release.result == 'success' ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cdn_release_tag != '')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: plugin-cdn
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Mirror verified GitHub assets to RustFS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.cdn_release_tag || github.ref_name }}
+          RPI_RUSTFS_ENDPOINT: ${{ secrets.RPI_RUSTFS_ENDPOINT }}
+          RPI_RUSTFS_BUCKET: ${{ secrets.RPI_RUSTFS_BUCKET }}
+          RPI_RUSTFS_ACCESS_KEY: ${{ secrets.RPI_RUSTFS_ACCESS_KEY }}
+          RPI_RUSTFS_SECRET_KEY: ${{ secrets.RPI_RUSTFS_SECRET_KEY }}
+          RPI_CDN_BASE_URL: ${{ secrets.RPI_CDN_BASE_URL || vars.RPI_CDN_BASE_URL || 'https://assets.bigfisharc.cn' }}
+        run: |
+          args=()
+          if [[ -n "${{ inputs.cdn_release_tag && '1' || '' }}" ]]; then
+            args+=(--require-config)
+          fi
+          python3 scripts/release.py mirror "$RELEASE_TAG" "${args[@]}"

@@ -113,6 +113,7 @@ def pack(plugin, libraries, output, local_target):
         f"{hashlib.sha256(data).hexdigest()}  {archive_name}\n", encoding="ascii"
     )
     print(output / archive_name)
+    return {"id": identity, "version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
 
 
 def main():
@@ -120,15 +121,27 @@ def main():
     parser.add_argument("--libraries", type=Path, default=ROOT / "build/native")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--target", choices=sorted(TARGETS), help="pack one target for local testing")
+    parser.add_argument("--release-tag", help="pin the catalog to a stable GitHub release tag")
     args = parser.parse_args()
+    if args.release_tag and (args.target or not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.release_tag)):
+        parser.error("a stable vMAJOR.MINOR.PATCH release requires all targets")
     manifests = sorted((ROOT / "plugins").glob("*/plugin.json"))
     if not manifests:
         parser.error("no manifests under plugins/")
+    entries = []
     for manifest in manifests:
         try:
-            pack(manifest.parent, args.libraries, args.out, args.target)
+            entries.append(pack(manifest.parent, args.libraries, args.out, args.target))
         except (OSError, KeyError, ValueError) as error:
             parser.error(f"{manifest.parent.name}: {error}")
+    if not args.target:
+        unique = {entry["id"] for entry in entries}
+        if len(unique) != len(entries) or len(entries) > 512:
+            parser.error("plugin index has duplicate IDs or too many entries")
+        index = {"schemaVersion": 1, "plugins": sorted(entries, key=lambda entry: entry["id"])}
+        if args.release_tag:
+            index["releaseTag"] = args.release_tag
+        (args.out / "plugin-index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

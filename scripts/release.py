@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Publish a verified plugin snapshot to GitHub and mirror it to RustFS."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+
+INDEX = "plugin-index.json"
+PREFIX = "rpi-plugins/releases"
+CREDENTIALS = ("RPI_RUSTFS_ENDPOINT", "RPI_RUSTFS_BUCKET", "RPI_RUSTFS_ACCESS_KEY", "RPI_RUSTFS_SECRET_KEY")
+IMMUTABLE = "public,max-age=31536000,immutable"
+LATEST = "public,max-age=60,s-maxage=60,must-revalidate"
+MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+
+
+def run_json(*command):
+    return json.loads(subprocess.check_output(command))
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def tag_version(tag):
+    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+        raise ValueError("Expected a stable vMAJOR.MINOR.PATCH catalog tag")
+    return tuple(map(int, tag[1:].split(".")))
+
+
+def verify_index(assets, tag):
+    path = assets / INDEX
+    if path.stat().st_size > 256 * 1024:
+        raise ValueError("Plugin index exceeds the size limit")
+    index = json.loads(path.read_bytes())
+    entries = index["plugins"]
+    if index["schemaVersion"] != 1 or index["releaseTag"] != tag or not 1 <= len(entries) <= 512:
+        raise ValueError("Invalid plugin index schema, tag or size")
+    expected = {INDEX: digest(path)}
+    seen = set()
+    for entry in entries:
+        identity, version = entry["id"], entry["version"]
+        if (not re.fullmatch(r"[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+", identity)
+                or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?", version)
+                or len(identity) > 64 or len(version) > 64 or identity in seen):
+            raise ValueError("Invalid or duplicate plugin identity")
+        seen.add(identity)
+        name = f"{identity}-{version}.tar"
+        archive = assets / name
+        if not 0 < entry["size"] <= MAX_ARCHIVE_BYTES or archive.stat().st_size != entry["size"]:
+            raise ValueError(f"Plugin archive size mismatch: {name}")
+        checksum = digest(archive)
+        sidecar = f"{name}.sha256"
+        if checksum != entry["sha256"] or (assets / sidecar).read_bytes() != f"{checksum}  {name}\n".encode("ascii"):
+            raise ValueError(f"Plugin archive checksum mismatch: {name}")
+        expected[name] = checksum
+        expected[sidecar] = digest(assets / sidecar)
+    return expected
+
+
+def latest(repo):
+    releases = run_json("gh", "release", "list", "--repo", repo, "--exclude-drafts", "--exclude-pre-releases",
+                        "--json", "isLatest,tagName")
+    return next((release["tagName"] for release in releases if release["isLatest"]), None)
+
+
+def metadata(repo, tag):
+    release = run_json("gh", "api", f"repos/{repo}/releases/tags/{tag}")
+    if release["tag_name"] != tag or release["draft"] or release["prerelease"]:
+        raise ValueError("Expected a published stable plugin release")
+    files = {}
+    for asset in release["assets"]:
+        name = asset["name"]
+        checksum = asset.get("digest") or ""
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", name) or name in files
+                or asset["state"] != "uploaded" or not re.fullmatch(r"sha256:[a-f0-9]{64}", checksum)):
+            raise ValueError("Release contains invalid or unverified assets")
+        files[name] = checksum.removeprefix("sha256:")
+    return files
+
+
+def publish(repo, tag, directory):
+    assets = verify_index(directory, tag)
+    previous = latest(repo)
+    if previous:
+        if tag_version(previous) >= tag_version(tag):
+            raise ValueError("Use a higher catalog tag for each stable plugin release")
+        old = metadata(repo, previous)
+        for name, checksum in assets.items():
+            if name.endswith(".tar") and name in old and old[name] != checksum:
+                raise ValueError(f"Already published with different bytes: {name}. Bump the plugin version.")
+    releases = run_json("gh", "release", "list", "--repo", repo, "--json", "tagName,isDraft")
+    if not any(release["tagName"] == tag and release["isDraft"] for release in releases):
+        subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--draft",
+                        "--title", f"RpiWork plugins {tag}", "--generate-notes"], check=True)
+    subprocess.run(["gh", "release", "upload", tag, "--repo", repo, "--clobber",
+                    *(str(directory / name) for name in assets)], check=True)
+    uploaded = run_json("gh", "release", "view", tag, "--repo", repo, "--json", "assets,isDraft")
+    published = {asset["name"]: asset["digest"] for asset in uploaded["assets"] if asset["state"] == "uploaded"}
+    if not uploaded["isDraft"] or published != {name: f"sha256:{checksum}" for name, checksum in assets.items()}:
+        raise ValueError("The draft assets differ from the verified plugin snapshot")
+    subprocess.run(["gh", "release", "edit", tag, "--repo", repo, "--draft=false", "--latest"], check=True)
+
+
+def checked_url(value, schemes):
+    url = urlsplit(value)
+    if (url.scheme not in schemes or not url.hostname or url.username is not None
+            or any(char.isspace() or char in "\\?#" for char in value)):
+        raise ValueError("Invalid RustFS endpoint or CDN base URL")
+    return value.rstrip("/")
+
+
+def mirror_asset(path, key, checksum, immutable, storage, environ, base, readback, bucket):
+    destination = ["--bucket", bucket, "--key", key]
+    exists = False
+    if immutable:
+        result = subprocess.run([*storage, "head-object", *destination], env=environ, capture_output=True, text=True)
+        if result.returncode == 0:
+            old = json.loads(result.stdout)
+            if old["ContentLength"] != path.stat().st_size or old.get("Metadata", {}).get("sha256") != checksum:
+                raise ValueError(f"CDN object differs from published release: {key}")
+            exists = True
+        elif not re.search(r"NoSuchKey|\(404\)|status code: 404", result.stderr, re.IGNORECASE):
+            raise RuntimeError(f"Unable to inspect RustFS object: {key}")
+    if not exists:
+        content_type = "application/json" if path.name == INDEX else "application/octet-stream"
+        subprocess.run([*storage, "put-object", *destination, "--body", str(path), "--content-type", content_type,
+                        "--cache-control", IMMUTABLE if immutable else LATEST,
+                        "--metadata", f"sha256={checksum}"], env=environ, check=True, stdout=subprocess.DEVNULL)
+    url = f"{base}/{key}" if immutable else f"{base}/{key}?sha256={checksum}"
+    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+                    "--proto-redir", "=https", "--retry", "3", "--retry-all-errors", "--connect-timeout", "10",
+                    "--max-time", "120", "--output", str(readback), url], check=True)
+    if digest(readback) != checksum:
+        raise ValueError(f"CDN checksum mismatch: {key}")
+    print(f"Verified {key}", flush=True)
+
+
+def mirror(repo, tag, require_config):
+    settings = {key: os.environ.get(key, "").strip() for key in CREDENTIALS}
+    if not any(settings.values()) and not require_config:
+        print("RustFS credentials are unavailable. Skipping the optional CDN mirror.")
+        return
+    if missing := [key for key, value in settings.items() if not value]:
+        raise ValueError("Missing RustFS settings: " + ", ".join(missing))
+    base = checked_url(os.environ.get("RPI_CDN_BASE_URL", "https://assets.bigfisharc.cn"), ("https",))
+    endpoint = checked_url(settings["RPI_RUSTFS_ENDPOINT"], ("https", "http"))
+    environ = dict(os.environ, AWS_ACCESS_KEY_ID=settings["RPI_RUSTFS_ACCESS_KEY"],
+                   AWS_SECRET_ACCESS_KEY=settings["RPI_RUSTFS_SECRET_KEY"], AWS_EC2_METADATA_DISABLED="true", AWS_PAGER="")
+    storage = ["aws", "--endpoint-url", endpoint, "--region", "us-east-1", "s3api"]
+    bucket = settings["RPI_RUSTFS_BUCKET"]
+    expected = metadata(repo, tag)
+    with tempfile.TemporaryDirectory(prefix="rpi-plugins-release-") as temporary:
+        root = Path(temporary)
+        assets = root / "assets"
+        options = [arg for name in expected for arg in ("--pattern", name)]
+        subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--dir", str(assets), *options], check=True)
+        if verify_index(assets, tag) != expected:
+            raise ValueError("Downloaded plugin assets differ from their GitHub digests")
+        for name, checksum in expected.items():
+            mirror_asset(assets / name, f"{PREFIX}/download/{tag}/{name}", checksum, True,
+                         storage, environ, base, root / "readback", bucket)
+        if latest(repo) == tag:
+            mirror_asset(assets / INDEX, f"{PREFIX}/latest/download/{INDEX}", expected[INDEX], False,
+                         storage, environ, base, root / "readback", bucket)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("publish", "mirror"))
+    parser.add_argument("tag")
+    parser.add_argument("--assets", type=Path, default=Path("dist"))
+    parser.add_argument("--require-config", action="store_true")
+    args = parser.parse_args()
+    try:
+        tag_version(args.tag)
+        repo = os.environ["GITHUB_REPOSITORY"]
+        if args.action == "publish":
+            publish(repo, args.tag, args.assets)
+        else:
+            mirror(repo, args.tag, args.require_config)
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"Plugin release failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

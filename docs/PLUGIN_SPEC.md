@@ -51,6 +51,12 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。除清单外，
 
 汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。从 Actions 的 `rpi-work-plugins` 构建产物中取出 `.tar` 导入桌面。动态库和 GitHub 的外层 ZIP 属于构建产物的组成部分，桌面选择的文件是里面的 `.tar`。
 
+## 发行 CLI 目录和 CDN 镜像
+
+推送稳定 `vMAJOR.MINOR.PATCH` tag 触发六平台构建及发行。tag 标识整个目录快照，每个插件仍有各自的清单版本。发布流程校验 TAR、SHA-256 文件和 `plugin-index.json`，核对 GitHub 草稿资产后发布。同一插件版本的 TAR 发行字节固定，已有版本的内容发生变化时递增对应插件版本。
+
+官方 GitHub 和 CDN 都以 `/releases/latest/download/plugin-index.json` 提供当前目录。目录中的 `releaseTag` 将下载锁定到 `/releases/download/<tag>/<id>-<version>.tar`。镜像先上传版本路径并进行 HTTPS SHA-256 回读，只有 GitHub 当前最新稳定版才更新 `latest` 目录。提供 `RPI_RUSTFS_ENDPOINT`、`RPI_RUSTFS_BUCKET`、`RPI_RUSTFS_ACCESS_KEY`、`RPI_RUSTFS_SECRET_KEY` 后才会运行自动镜像，`RPI_CDN_BASE_URL` 可覆盖公开 CDN 入口。可从 `main` 手动触发工作流并填 `cdn_release_tag`，为已发布的版本补传镜像。
+
 ## 本地构建和导入
 
 以下命令在 Apple Silicon macOS 构建当前示例。其他平台替换 Cargo target、平台键和库名。
