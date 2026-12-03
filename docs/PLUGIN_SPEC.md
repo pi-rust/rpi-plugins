@@ -26,7 +26,7 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 | 字段 | 规则 |
 | --- | --- |
 | `schemaVersion` | 整数 `1`。 |
-| `id` | 稳定的发行者命名空间 ID，例如 `pi-rust.review-workbench`。至少两段、用点分隔，总长最多 64 字节。每段以小写字母开头，可含数字和连字符，段末为字母或数字。 |
+| `id` | 稳定的插件 ID，例如 `review-workbench`。可使用单段或以点分隔的多段，总长最多 64 字节。每段以小写字母开头，可含小写字母、数字和连字符，段末为字母或数字。 |
 | `version`、`name` | SemVer 发行版本和用于展示的非空单行名称。已发行的同 ID、同版本保持 TAR 字节一致。 |
 | `engines.work` | 桌面版本范围，使用 Cargo SemVer 语法。范围应涵盖实际验证的 Work 版本。 |
 | `resources` | 可选，最多 16 项。每项声明 `kind`、`name`、精确 SemVer `version` 和 `source`。同种资源名唯一。 |

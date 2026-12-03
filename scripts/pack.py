@@ -83,7 +83,9 @@ def pack(plugin, libraries, output, local_target):
     manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
     identity = manifest["id"]
     version = manifest["version"]
-    if not re.fullmatch(r"[a-z0-9.-]+", identity) or not re.fullmatch(r"[A-Za-z0-9.+-]+", version):
+    if (len(identity) > 64
+            or not re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z](?:[a-z0-9-]*[a-z0-9])?)*", identity)
+            or not re.fullmatch(r"[A-Za-z0-9.+-]+", version)):
         raise ValueError("invalid plugin ID or version")
     if manifest["schemaVersion"] != 1:
         raise ValueError("expected plugin schemaVersion 1")

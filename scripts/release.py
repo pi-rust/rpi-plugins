@@ -46,7 +46,7 @@ def verify_index(assets, tag):
     seen = set()
     for entry in entries:
         identity, version = entry["id"], entry["version"]
-        if (not re.fullmatch(r"[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+", identity)
+        if (not re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z](?:[a-z0-9-]*[a-z0-9])?)*", identity)
                 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?", version)
                 or len(identity) > 64 or len(version) > 64 or identity in seen):
             raise ValueError("Invalid or duplicate plugin identity")

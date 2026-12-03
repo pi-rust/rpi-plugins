@@ -4,12 +4,12 @@ RpiWork 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 ## 安装评审工作台
 
-使用带插件命令的 RpiWork CLI 安装发行包：
+使用 RpiWork 0.1.38 或更新的兼容版本安装发行包。
 
 ```sh
-rpi-work install pi-rust.review-workbench
-rpi-work update pi-rust.review-workbench
-rpi-work remove pi-rust.review-workbench
+rpi-work install review-workbench
+rpi-work update review-workbench
+rpi-work remove review-workbench
 ```
 
 官方 CDN 镜像发布后，可添加 `--source cdn` 使用。安装原生资源需要本机已安装 rpi，且同一数据目录当前可由 CLI 获取。也可以在桌面直接导入发行包。
