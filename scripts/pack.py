@@ -87,8 +87,9 @@ def pack(plugin, libraries, output, local_target):
             or not re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z](?:[a-z0-9-]*[a-z0-9])?)*", identity)
             or not re.fullmatch(r"[A-Za-z0-9.+-]+", version)):
         raise ValueError("invalid plugin ID or version")
-    if manifest["schemaVersion"] != 1:
-        raise ValueError("expected plugin schemaVersion 1")
+    if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
+        raise ValueError("expected plugin schemaVersion 1 or 2")
+    manifest.pop("screenshotCapture", None)
     files = collect_payload(plugin, manifest, libraries, local_target)
     metadata = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
     if len(metadata) > 64 * 1024 or len(files) + 1 > 512:

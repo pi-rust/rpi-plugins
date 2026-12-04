@@ -1,0 +1,23 @@
+[package]
+name = "agent-group-chat"
+version = "0.3.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rpi-plugin-sdk.workspace = true
+rpi-extcore = "0.2.21"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "time", "process", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+unicode-segmentation = "1.12"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[lints]
+workspace = true
