@@ -10,7 +10,7 @@
    rpi extension install rpi-mess --path ./librpi_mess.dylib --scope global --version 0.1.1
    ```
 
-2. 在支持 v2 插件清单的 RpiWork 打开「设置 → 集成 → 资源目录 → 插件」，导入 `agent-group-chat` TAR。安装时 Work 校验全局资源 `rpi-mess` 的名称、版本和内容。节点需要 rpi 0.36.0 或兼容版本。
+2. 在 RpiWork 0.1.38 或更新的兼容版本中打开「设置 → 集成 → 资源目录 → 插件」，导入 `agent-group-chat` TAR。安装时 Work 校验全局资源 `rpi-mess` 的名称、版本和内容。节点需要 rpi 0.36.0 或兼容版本。
 3. 在本机项目的原生资源配置中启用 `agent-group-chat-extension-0-3-1` 和 `rpi-mess`，用更新后的配置打开会话。升级后请选择新版群聊扩展。
 
 ## 共享房间
