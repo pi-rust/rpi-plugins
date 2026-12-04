@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-agent-compare",
+  "version": "0.2.0",
+  "name": "回复对比",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "desktop-agent-compare-native",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/libdesktop_compare.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/libdesktop_compare.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/libdesktop_compare.so",
+          "linux-x86_64": "resources/native/linux-x86_64/libdesktop_compare.so",
+          "windows-aarch64": "resources/native/windows-aarch64/desktop_compare.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/desktop_compare.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "entry",
+      "scope": "session",
+      "slot": "sidebar.entries",
+      "title": "回复对比",
+      "action": {
+        "type": "openPanel",
+        "target": "native-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "native-panel",
+      "scope": "session",
+      "slot": "inspector.tabs",
+      "title": "回复对比",
+      "text": "通过当前模型并行跑两个独立版本，在 WorkrPi 显示两份实际回复。\n\n选择输入区「回复对比」，编辑共同任务和两版作答要求，确认后发送。此操作会调用当前模型两次。"
+    },
+    {
+      "type": "ui",
+      "id": "run",
+      "scope": "session",
+      "slot": "composer.actions",
+      "title": "回复对比",
+      "action": {
+        "type": "insertDraft",
+        "text": "请使用 work_compare_replies 运行一次真实的 A/B 对比。先确认共同任务和两个作答要求，再返回两份实际回复。"
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
+      "在项目会话资源中启用 desktop-agent-compare-native，创建一个新会话并完成一轮示例交流。"
+    ],
+    "screenshots": [
+      {
+        "file": "entry.png",
+        "alt": "回复对比侧栏入口",
+        "steps": [
+          "展开演示项目侧栏。"
+        ],
+        "expect": "侧栏列出「回复对比」。"
+      },
+      {
+        "file": "composer.png",
+        "alt": "回复对比写入桌面草稿",
+        "steps": [
+          "从输入区选择「回复对比」。"
+        ],
+        "expect": "草稿已填入插件操作。"
+      },
+      {
+        "file": "result.png",
+        "alt": "回复对比的真实操作结果",
+        "steps": [
+          "发送共同任务「解释 Git 分支」，A 要求使用一句话，B 要求给出一个例子。"
+        ],
+        "expect": "工具结果中包含两个独立运行的真实输出。"
+      }
+    ]
+  }
+}

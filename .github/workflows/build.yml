@@ -64,7 +64,7 @@ jobs:
           retention-days: 3
 
   bundles:
-    name: Assemble desktop plugin TARs
+    name: Assemble plugin TARs and screenshots
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -74,7 +74,7 @@ jobs:
         with:
           pattern: native-*
           path: build/artifacts
-      - name: Build and verify TAR checksums
+      - name: Package plugins and verify release assets
         shell: bash
         run: |
           mkdir -p build/native
@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish stable plugin catalog and archives
+    name: Publish stable plugin release assets
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs: bundles
     runs-on: ubuntu-24.04
@@ -120,7 +120,7 @@ jobs:
         run: python3 scripts/release.py publish "$GITHUB_REF_NAME" --assets dist
 
   cdn:
-    name: Mirror the plugin catalog and archives to RustFS
+    name: Mirror plugin release assets to RustFS
     needs: release
     if: >-
       ${{ !cancelled() && (needs.release.result == 'success' ||

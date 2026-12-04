@@ -1,0 +1,19 @@
+[package]
+name = "desktop-ports-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rpi-plugin-sdk.workspace = true
+serde_json.workspace = true
+serde = { version = "1", features = ["derive"] }
+fs2 = "0.4"
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+token-usage-core = { path = "../token-usage-core" }
+
+[lints]
+workspace = true

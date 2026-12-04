@@ -9,6 +9,8 @@ from pathlib import Path, PurePosixPath
 import re
 import tarfile
 
+from screenshots import INDEX as SCREENSHOTS_INDEX, MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES, pack_screenshots
+
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     "macos-aarch64",
@@ -21,15 +23,15 @@ TARGETS = {
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 
 
-def bundle_path(value):
+def bundle_path(value, directory="resources"):
     path = PurePosixPath(value)
     if (
         path.as_posix() != value
         or len(path.parts) < 2
-        or path.parts[0] != "resources"
+        or path.parts[0] != directory
         or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", part) for part in path.parts)
     ):
-        raise ValueError(f"invalid resource path: {value}")
+        raise ValueError(f"invalid {directory} path: {value}")
     return path
 
 
@@ -39,6 +41,36 @@ def add_file(files, name, file):
     if name in files:
         raise ValueError(f"payload path is declared more than once: {name}")
     files[name] = file
+
+
+def collect_panels(plugin, manifest, files):
+    root = plugin / "panels"
+    if root.is_symlink():
+        raise ValueError(f"invalid panel directory: {root}")
+    if not root.exists():
+        return
+    descriptor = root / "component.json"
+    add_file(files, "panels/component.json", descriptor)
+    with descriptor.open("rb") as stream:
+        data = stream.read(64 * 1024 + 1)
+    if len(data) > 64 * 1024:
+        raise ValueError(f"panel manifest exceeds 64 KiB: {descriptor}")
+    component = json.loads(data)
+    if (manifest["schemaVersion"] != 2 or component["id"] != manifest["id"]
+            or component["version"] != manifest["version"]):
+        raise ValueError("panels require the same plugin ID and version and manifest schema v2")
+    panels = component["panels"]
+    if not isinstance(panels, list) or not 1 <= len(panels) <= 16:
+        raise ValueError("panel manifest requires 1–16 panels")
+    for entry in sorted({panel["entry"] for panel in panels}):
+        name = f"panels/{entry}"
+        path = bundle_path(name, "panels")
+        file = plugin / path
+        if not file.resolve().is_relative_to(root.resolve()):
+            raise ValueError(f"panel entry escapes its directory: {name}")
+        add_file(files, name, file)
+        if not 0 < file.stat().st_size <= 64 * 1024:
+            raise ValueError(f"panel entry must contain 1–65536 bytes: {name}")
 
 
 def collect_payload(plugin, manifest, libraries, local_target):
@@ -76,11 +108,11 @@ def collect_payload(plugin, manifest, libraries, local_target):
                 continue
             case other:
                 raise ValueError(f"unsupported resource source: {other}")
+    collect_panels(plugin, manifest, files)
     return files
 
 
-def pack(plugin, libraries, output, local_target):
-    manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
+def pack(plugin, manifest, libraries, output, local_target):
     identity = manifest["id"]
     version = manifest["version"]
     if (len(identity) > 64
@@ -89,7 +121,6 @@ def pack(plugin, libraries, output, local_target):
         raise ValueError("invalid plugin ID or version")
     if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
         raise ValueError("expected plugin schemaVersion 1 or 2")
-    manifest.pop("screenshotCapture", None)
     files = collect_payload(plugin, manifest, libraries, local_target)
     metadata = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
     if len(metadata) > 64 * 1024 or len(files) + 1 > 512:
@@ -132,18 +163,31 @@ def main():
     if not manifests:
         parser.error("no manifests under plugins/")
     entries = []
-    for manifest in manifests:
+    galleries = []
+    for path in manifests:
         try:
-            entries.append(pack(manifest.parent, args.libraries, args.out, args.target))
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            capture = manifest.pop("screenshotCapture", None)
+            entry = pack(path.parent, manifest, args.libraries, args.out, args.target)
+            entries.append(entry)
+            if not args.target:
+                gallery = pack_screenshots(path.parent, entry, capture, args.out, required=bool(args.release_tag))
+                if gallery is not None:
+                    galleries.append(gallery)
         except (OSError, KeyError, ValueError) as error:
-            parser.error(f"{manifest.parent.name}: {error}")
+            parser.error(f"{path.parent.name}: {error}")
     if not args.target:
         unique = {entry["id"] for entry in entries}
         if len(unique) != len(entries) or len(entries) > 512:
             parser.error("plugin index has duplicate IDs or too many entries")
         index = {"schemaVersion": 1, "plugins": sorted(entries, key=lambda entry: entry["id"])}
+        gallery_index = {"schemaVersion": 1, "plugins": sorted(galleries, key=lambda gallery: gallery["id"])}
         if args.release_tag:
-            index["releaseTag"] = args.release_tag
+            index["releaseTag"] = gallery_index["releaseTag"] = args.release_tag
+        gallery_data = (json.dumps(gallery_index, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if len(gallery_data) > MAX_SCREENSHOTS_INDEX_BYTES:
+            parser.error("plugin screenshot index exceeds the size limit")
+        (args.out / SCREENSHOTS_INDEX).write_bytes(gallery_data)
         (args.out / "plugin-index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
 
 

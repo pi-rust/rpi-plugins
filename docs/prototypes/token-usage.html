@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token 用量 · RpiWork 原型</title>
+<style>
+  :root{color-scheme:light;--bg:#f4f5f1;--paper:#fff;--ink:#182821;--muted:#56655c;--line:#e4e9e2;--green:#206b50;--pale:#e3f1e7;--dark:#142923;--input:#53bd92;--cache:#b7dec6;--output:#f2c782;--radius:15px}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Avenir Next","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,select{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #419c75;outline-offset:3px}
+  .shell{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:100vh}
+  .sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:30px 16px 20px;background:#eef0ea;border-right:1px solid #e0e5de}
+  .brand{display:flex;align-items:center;gap:11px;padding:0 10px 33px;font-size:16px;font-weight:750;letter-spacing:-.35px}
+  .mark{width:34px;height:34px;border-radius:10px;background:#204333;display:grid;place-items:center;flex:none}
+  .mark-bars{display:flex;gap:3px;align-items:end;height:14px}.mark-bars i{width:3px;background:#d3f1d9;border-radius:2px}.mark-bars i:nth-child(1){height:6px}.mark-bars i:nth-child(2){height:10px}.mark-bars i:nth-child(3){height:14px}
+  .nav-title{color:var(--muted);font-size:12px;margin:0 0 8px 12px}
+  nav{display:grid;gap:4px}nav a{display:flex;gap:11px;align-items:center;min-height:44px;padding:0 12px;border-radius:9px;text-decoration:none;color:#47584e;font-weight:600}nav a:hover{background:#e6eae3}nav a[aria-current]{background:#dae9dc;color:#21513b;font-weight:750}
+  .nav-icon{display:inline-grid;width:17px;height:17px;place-items:center;font-family:system-ui,sans-serif;font-size:17px;line-height:1}
+  .sidebar-end{margin-top:auto;padding:14px 10px 0;border-top:1px solid #dce3da;display:flex;align-items:center;gap:8px;color:#47584e;font-size:12px}.signal{width:7px;height:7px;border-radius:50%;background:#5a896a;display:inline-block;flex:none}
+  main{width:100%;max-width:1500px;margin:0 auto;padding:39px 40px 34px;min-width:0}section,[id="overview"]{scroll-margin-top:20px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:25px}
+  .eyebrow{color:var(--green);font-size:11px;font-weight:750;letter-spacing:.12em;margin:0 0 5px;text-transform:uppercase}
+  h1,h2,p{margin:0}h1{font-size:38px;letter-spacing:-1.8px;line-height:1.16;font-weight:750}h2{font-size:17px;line-height:1.35;letter-spacing:-.25px;font-weight:750}
+  .subtitle{display:flex;align-items:center;gap:8px;color:var(--muted);margin-top:8px;font-size:13px}.subtitle .signal{width:5px;height:5px}
+  .filters{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.select-wrap{position:relative;display:flex;align-items:center}.select-wrap::after{position:absolute;right:12px;top:15px;content:"";width:6px;height:6px;border:solid #59665d;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+  select{border:1px solid #dce3da;background:var(--paper);appearance:none;border-radius:9px;min-height:40px;padding:0 31px 0 11px;font-size:12px;font-weight:600;cursor:pointer}
+  .range{display:flex;padding:3px;gap:2px;background:#e9ede6;border:1px solid #dfe5dd;border-radius:9px}.range button{border:0;border-radius:6px;background:transparent;color:#4d5c51;min-height:32px;padding:0 12px;white-space:nowrap;font-size:12px;font-weight:700}.range button:hover{background:#f6f8f4}.range button[aria-pressed="true"]{background:white;box-shadow:0 1px 3px #18282115;color:var(--ink)}
+  .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:15px}.metric{position:relative;background:var(--paper);min-width:0;min-height:115px;border:1px solid var(--line);border-radius:var(--radius);padding:15px 17px 13px}.metric.primary{background:#e7f2e8;border-color:#d6e7d7}.metric-label{display:flex;justify-content:space-between;align-items:center;gap:5px;color:#46564d;font-size:12px;font-weight:650}.metric-label i{font:normal 12px/1 "Avenir Next",sans-serif;color:#30694d;background:#eaf2eb;border:1px solid #e0ebe1;border-radius:5px;display:grid;place-items:center;width:22px;height:21px}.primary .metric-label i{background:#d6e9d9;border-color:#ccdfce}
+  .metric-value{display:block;font-size:29px;font-weight:750;line-height:1.15;letter-spacing:-.9px;font-variant-numeric:tabular-nums;margin-top:5px;white-space:nowrap}.metric-detail{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px;margin-top:7px}.metric-detail strong{color:#246349;font-size:11px}.metric-detail strong.down{color:#57665e}
+  .row{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(255px,1fr);gap:15px;align-items:stretch;margin-bottom:15px}.card{border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);min-width:0;padding:17px 20px}.title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.card-meta{font-size:12px;color:var(--muted);margin-top:4px}.units{font-size:11px;color:var(--muted);white-space:nowrap}
+  .trend{background:var(--dark);color:#f2f8f2;border-color:#1d332b;padding:19px 20px 15px}.trend .card-meta,.trend .units{color:#a9c1b2}.trend .units{margin-top:2px}
+  .chart{position:relative;display:grid;grid-template-columns:35px minmax(0,1fr);grid-template-rows:172px 24px;margin-top:19px}.yaxis{display:grid;grid-template-rows:repeat(4,1fr);height:100%;color:#aac0b2;font:11px/1 system-ui,sans-serif;position:relative;top:-5px}.yaxis span:last-child{position:absolute;bottom:-5px}.plot{position:relative;grid-column:2;min-width:0;border-bottom:1px solid #486456;background:repeating-linear-gradient(to bottom,#3b5549 0 1px,transparent 1px 25%)}
+  .bars{position:absolute;inset:0;display:grid;align-items:stretch;gap:3px}.bar{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0;padding:0 2px;border:0;background:none;border-radius:4px 4px 0 0;touch-action:manipulation}.bar:hover,.bar:focus-visible,.bar[aria-pressed="true"]{background:#f4fcf021;outline-offset:-2px}.bar-piece{display:block;height:var(--height);background:var(--series);pointer-events:none}.bar-piece:first-child{border-radius:3px 3px 0 0}.bar-piece[hidden]{display:none}.xaxis{grid-column:2;display:flex;justify-content:space-between;gap:6px;color:#aac0b2;font:11px/1 system-ui,sans-serif;padding-top:9px;white-space:nowrap}
+  .legend{display:flex;align-items:center;flex-wrap:wrap;gap:9px 14px;margin:2px 0 0 33px}.legend button{border:0;display:flex;align-items:center;gap:6px;background:none;color:#dbe8df;font-size:11px;padding:4px 0;min-height:28px}.legend button[aria-pressed="false"]{opacity:.6;text-decoration:line-through}.dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--series)}
+  .tooltip{position:absolute;z-index:1;min-width:132px;padding:8px 10px;border:1px solid #446556;background:#243e34;color:#f2f8f2;border-radius:8px;pointer-events:none;font-size:11px;box-shadow:0 4px 14px #07120d42}.tooltip strong{display:block;margin-bottom:3px}.tooltip[hidden]{display:none}
+  .mix{display:flex;flex-direction:column}.ring-wrap{display:grid;place-items:center;flex:1;min-height:161px}.ring{width:139px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) 0 36%,#91c4a6 36% 87%,#e1ad66 87% 100%);position:relative}.ring::before{position:absolute;inset:14px;background:var(--paper);border-radius:50%;content:""}.ring-center{position:relative;text-align:center}.ring-center strong{display:block;font-size:24px;line-height:1.15;letter-spacing:-.55px;font-variant-numeric:tabular-nums}.ring-center span{display:block;font-size:11px;color:var(--muted);margin-top:3px}.mix-list{margin:0;padding:0;list-style:none;display:grid;gap:8px}.mix-list li{display:grid;grid-template-columns:1fr auto 37px;gap:8px;align-items:center;font-size:11px}.mix-list li span:first-child{display:flex;align-items:center;gap:7px;color:#47584d;white-space:nowrap}.mix-list strong,.mix-list b{font-variant-numeric:tabular-nums}.mix-list b{text-align:right;color:var(--muted);font-weight:600}
+  .bottom{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);margin-bottom:0}.table-card{padding-bottom:10px}.data-table{border-collapse:collapse;width:100%;margin-top:13px;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}.data-table th{font-size:11px;color:var(--muted);font-weight:650;text-align:left;padding:0 0 7px;border-bottom:1px solid var(--line)}.data-table td{padding:8px 0;border-bottom:1px solid #edf0eb}.data-table tr:last-child td{border-bottom:0}.data-table th.num,.data-table td.num{text-align:right;padding-left:10px}.model-name{display:flex;align-items:center;gap:8px;font-weight:700}.provider-mark{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:5px;flex:none;background:#e9efeb;color:#395646;font-size:10px;font-weight:750}.provider-mark.a{background:#f5e8e0;color:#754a34}.provider-mark.g{background:#e7edf9;color:#3b5681}.provider-mark.o{background:#e3efeb;color:#255548}
+  .share{display:inline-block;width:48px;height:5px;background:#edf0eb;border-radius:4px;margin-right:7px;vertical-align:2px}.share i{display:block;background:#70a88b;height:100%;border-radius:4px}.session-title{max-width:200px;overflow:hidden;text-overflow:ellipsis;display:block;color:var(--ink);font-weight:650;background:none;border:0;text-align:left;padding:0;line-height:1.45;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}.session-title:hover{text-decoration-color:#419c75;color:var(--green)}.table-scroll{overflow:auto;scrollbar-width:thin}.no-rows{color:var(--muted);text-align:center}
+  .footnote{font-size:11px;color:var(--muted);margin-top:14px}.footnote span{white-space:nowrap}
+  dialog{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:16px;width:min(440px,calc(100% - 28px));padding:21px 23px;box-shadow:0 22px 80px #112c2240}dialog::backdrop{background:#0e241b65}.dialog-close{display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;background:white;width:34px;height:34px;font-size:19px}.session-details{display:grid;grid-template-columns:1fr auto;gap:10px 18px;margin:18px 0 2px}.session-details dt{color:var(--muted)}.session-details dd{margin:0;font-weight:700;text-align:right}
+  @media(max-width:1130px){.shell{grid-template-columns:173px minmax(0,1fr)}main{padding:31px 25px}.card{padding-left:16px;padding-right:16px}.share{display:none}}
+  @media(max-width:880px){.shell{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;height:auto;flex-direction:row;justify-content:space-between;align-items:center;gap:8px;padding:8px 15px;border:0;border-bottom:1px solid var(--line)}.brand{padding:0;font-size:14px;gap:7px}.mark{height:29px;width:29px}.sidebar-end,.nav-title{display:none}nav{display:flex;gap:2px}nav a{padding:0 7px;gap:3px;font-size:12px}.nav-icon{display:none}main{padding:22px 15px}.range button,select{min-height:40px}}
+  @media(max-width:650px){header{display:block;margin-bottom:17px}.filters{margin-top:14px;gap:7px}h1{font-size:33px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}.metric{padding:12px;min-height:105px}.metric-value{font-size:25px}.row,.bottom{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}.card{padding:14px}.trend .chart{grid-template-rows:149px 23px;grid-template-columns:30px minmax(0,1fr)}.bars{gap:1px}.bar{padding:0 1px}.legend{margin-left:28px}.table-scroll{padding-bottom:3px}.data-table{min-width:290px}.session-title{max-width:165px}nav a{min-height:44px}.legend button,.session-title{min-height:32px}.footnote span{white-space:normal}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true"><span class="mark-bars"><i></i><i></i><i></i></span></span>RpiWork</div>
+    <div><p class="nav-title">用量统计</p><nav aria-label="用量统计导航">
+      <a href="#overview" aria-current="location"><span class="nav-icon" aria-hidden="true">▦</span>总览</a>
+      <a href="#models"><span class="nav-icon" aria-hidden="true">◇</span>模型</a>
+      <a href="#sessions"><span class="nav-icon" aria-hidden="true">≡</span>会话</a>
+    </nav></div>
+    <div class="sidebar-end"><span class="signal"></span>交互原型</div>
+  </aside>
+  <main>
+    <header id="overview">
+      <div><p class="eyebrow">RPIWORK / 用量统计</p><h1>Token 用量</h1><p class="subtitle"><span id="dates"></span><span class="signal" aria-hidden="true"></span>演示数据</p></div>
+      <div class="filters" aria-label="筛选用量">
+        <div class="select-wrap"><select id="node" aria-label="节点"><option value="all">全部节点</option><option value="local">本机节点</option><option value="remote">远程节点</option></select></div>
+        <div class="select-wrap"><select id="model" aria-label="模型"><option value="all">全部模型</option></select></div>
+        <div class="range" role="group" aria-label="时间范围"><button data-days="7" aria-pressed="false">7 天</button><button data-days="30" aria-pressed="true">30 天</button><button data-days="90" aria-pressed="false">90 天</button></div>
+      </div>
+    </header>
+    <section class="metrics" aria-label="用量摘要">
+      <article class="metric primary"><div class="metric-label">总 Token <i aria-hidden="true">Σ</i></div><strong class="metric-value" id="total"></strong><p class="metric-detail" id="comparison"></p></article>
+      <article class="metric"><div class="metric-label">请求次数 <i aria-hidden="true">↗</i></div><strong class="metric-value" id="requests"></strong><p class="metric-detail" id="active"></p></article>
+      <article class="metric"><div class="metric-label">缓存命中率 <i aria-hidden="true">%</i></div><strong class="metric-value" id="hit"></strong><p class="metric-detail" id="cached"></p></article>
+      <article class="metric"><div class="metric-label">估算费用 <i aria-hidden="true">$</i></div><strong class="metric-value" id="cost"></strong><p class="metric-detail">按演示单价计算 · USD</p></article>
+    </section>
+    <div class="row">
+      <section class="card trend" aria-labelledby="trend-title">
+        <div class="title-row"><div><h2 id="trend-title">用量趋势</h2><p class="card-meta" id="trend-meta"></p></div><span class="units">Token</span></div>
+        <div class="chart" aria-label="堆叠用量柱状图"><div class="yaxis" id="yaxis" aria-hidden="true"></div><div class="plot"><div class="bars" id="bars"></div><div class="tooltip" id="tooltip" hidden></div></div><div class="xaxis" id="xaxis" aria-hidden="true"></div></div>
+        <div class="legend" role="group" aria-label="图表显示项">
+          <button data-series="input" aria-pressed="true"><span class="dot" style="--series:var(--input)"></span>未缓存输入</button>
+          <button data-series="cache" aria-pressed="true"><span class="dot" style="--series:var(--cache)"></span>缓存读取</button>
+          <button data-series="output" aria-pressed="true"><span class="dot" style="--series:var(--output)"></span>输出</button>
+        </div>
+      </section>
+      <section class="card mix" aria-labelledby="mix-title">
+        <h2 id="mix-title">Token 构成</h2><p class="card-meta">所选范围内各类型的占比</p>
+        <div class="ring-wrap"><div class="ring" id="ring"><div class="ring-center"><strong id="ring-total"></strong><span>总 Token</span></div></div></div>
+        <ul class="mix-list" id="mix-list"></ul>
+      </section>
+    </div>
+    <div class="row bottom">
+      <section class="card table-card" id="models" aria-labelledby="models-title">
+        <div class="title-row"><div><h2 id="models-title">模型用量</h2><p class="card-meta">按总 Token 排序</p></div></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">模型</th><th scope="col" class="num">总 Token</th><th scope="col" class="num">占比</th><th scope="col" class="num">估算费用</th></tr></thead><tbody id="models-body"></tbody></table></div>
+      </section>
+      <section class="card table-card" id="sessions" aria-labelledby="sessions-title">
+        <div class="title-row"><div><h2 id="sessions-title">最近会话</h2><p class="card-meta">选择会话查看用量明细</p></div></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">会话</th><th scope="col" class="num">最后活动</th><th scope="col" class="num">总 Token</th></tr></thead><tbody id="sessions-body"></tbody></table></div>
+      </section>
+    </div>
+    <p class="footnote">缓存命中率 = 缓存读取 ÷ 输入 Token。<span>未缓存输入含缓存写入，估算费用采用演示单价。</span></p>
+  </main>
+</div>
+<dialog id="session-dialog" aria-labelledby="dialog-title">
+  <div class="title-row"><div><h2 id="dialog-title"></h2><p class="card-meta" id="dialog-meta"></p></div><form method="dialog"><button class="dialog-close" aria-label="关闭明细">×</button></form></div>
+  <dl class="session-details" id="dialog-details"></dl>
+</dialog>
+<script>
+  const $ = id => document.getElementById(id);
+  const models = [
+    {name:'GPT-5.2 Codex', mark:'O', style:'o', weight:1.0, cache:.58, rates:[1.75,.175,14]},
+    {name:'Claude Sonnet 4.5', mark:'A', style:'a', weight:.62, cache:.64, rates:[3,.30,15]},
+    {name:'Gemini 3 Pro', mark:'G', style:'g', weight:.38, cache:.47, rates:[2,.20,12]},
+    {name:'GPT-5 mini', mark:'O', style:'o', weight:.26, cache:.39, rates:[.25,.025,2]}
+  ];
+  const series = [
+    {key:'input', label:'未缓存输入', light:'#277454'},
+    {key:'cache', label:'缓存读取', light:'#8dbda0'},
+    {key:'output', label:'输出', light:'#e1ad66'}
+  ];
+  const titles = ['排查会话恢复边界','整理插件发行流程','修复资源导入校验','评审同步状态变更','补齐项目筛选用例','核对批量导出结果','检查配置迁移','整理本地缓存策略','完善侧栏搜索','核对状态栏日志'];
+  const rhythm = [.51,.67,.43,.94,.61,.78,.30,.56,.88,1.16,.69,.40,.74,1.32,.93,.59,.75,.29,.47,.83,1.52,1.08,.74,1.36,.50,.99,1.19,.85,1.68,1.28];
+  const dayMS = 86400000;
+  const end = Date.UTC(2026,11,2);
+  const countFormat = new Intl.NumberFormat('en-US');
+  const dateText = date => new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',timeZone:'UTC'}).format(date);
+  const longDate = date => new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(date);
+  const count = value => countFormat.format(value);
+  const money = value => '$' + value.toFixed(2);
+  const percent = value => Math.round(value * 100) + '%';
+  function compact(value) {
+    if (value >= 1e6) return Number((value / 1e6).toFixed(value >= 10e6 ? 1 : 2)) + 'M';
+    if (value >= 1e3) return Number((value / 1e3).toFixed(value >= 100e3 ? 0 : 1)) + 'K';
+    return count(value);
+  }
+  const totals = () => ({input:0,cache:0,output:0,requests:0,cost:0});
+  const total = entry => entry.input + entry.cache + entry.output;
+  const records = [];
+  for (let day = 0; day < 180; day++) {
+    const date = end - (179-day)*dayMS;
+    models.forEach((model, i) => {
+      for (const node of ['local','remote']) {
+        const variation = .75 + ((day * 17 + i * 5 + (node === 'remote' ? 10 : 0)) % 19) / 37;
+        const baseline = 228000 * model.weight * rhythm[day % rhythm.length] * variation * (node === 'local' ? 1 : .38) * (.44 + day / 255);
+        if (node === 'remote' && (day+i*2)%5 === 1) continue;
+        const input = Math.round(baseline*(1-model.cache));
+        const cache = Math.round(baseline*model.cache);
+        const output = Math.round(baseline*(.089 + .015*i));
+        const requests = Math.max(1,Math.round(baseline/7600));
+        const cost = (input*model.rates[0]+cache*model.rates[1]+output*model.rates[2])/1e6;
+        records.push({date, node, model:i, input, cache, output, requests, cost, title:titles[(day*3+i*7+(node === 'remote' ? 5 : 0))%titles.length]});
+      }
+    });
+  }
+  const sum = entries => entries.reduce((out, entry) => {
+    for (const key of Object.keys(out)) out[key] += entry[key];
+    return out;
+  }, totals());
+  const selected = new Set(series.map(item => item.key));
+  let days = 30;
+  let pinned = null;
+  models.forEach((model,i) => $('model').add(new Option(model.name,i)));
+
+  function filtered(from,to) {
+    return records.filter(entry => entry.date >= from && entry.date <= to &&
+      ($('node').value === 'all' || $('node').value === entry.node) &&
+      ($('model').value === 'all' || Number($('model').value) === entry.model));
+  }
+  function renderChart(rows,start) {
+    const step = days === 90 ? 3 : 1;
+    $('trend-meta').textContent = step === 1 ? '按日统计' : '每 3 天汇总';
+    const bins = [];
+    for (let i=0;i<days;i+=step) {
+      const from = start+i*dayMS;
+      const to = Math.min(end,from+(step-1)*dayMS);
+      bins.push({from,to,...sum(rows.filter(entry => entry.date >= from && entry.date <= to))});
+    }
+    const visibleSum = entry => series.reduce((acc,item) => acc + (selected.has(item.key) ? entry[item.key] : 0),0);
+    const raw = Math.max(1,...bins.map(visibleSum))/4;
+    const magnitude = 10**Math.floor(Math.log10(raw));
+    const tick = ([1,2,2.5,5,10].find(value => raw/magnitude <= value) || 10)*magnitude;
+    const top = 4*tick;
+    $('yaxis').replaceChildren(...[4,3,2,1,0].map(i => Object.assign(document.createElement('span'),{textContent:compact(Math.round(i*tick))})));
+    const marks = bins.length === 7 ? [0,2,4,6] : [0,6,12,18,24,29];
+    $('xaxis').replaceChildren(...marks.map((i,j) => Object.assign(document.createElement('span'),{textContent:dateText(j === marks.length-1 ? end : bins[i].from)})));
+    const bars = $('bars');
+    bars.style.gridTemplateColumns = `repeat(${bins.length}, minmax(0,1fr))`;
+    bars.replaceChildren();
+    $('tooltip').hidden = true;
+    pinned = null;
+    bins.forEach(entry => {
+      const button = document.createElement('button');
+      button.className = 'bar';
+      button.type = 'button';
+      button.setAttribute('aria-pressed','false');
+      const date = entry.from === entry.to ? dateText(entry.from) : `${dateText(entry.from)} 至 ${dateText(entry.to)}`;
+      button.setAttribute('aria-label',`${date}，总计 ${count(total(entry))} Token。${series.map(item => `${item.label} ${count(entry[item.key])}`).join('，')}`);
+      [...series].reverse().forEach(item => {
+        if (!selected.has(item.key)) return;
+        const piece = document.createElement('span');
+        piece.className = 'bar-piece';
+        piece.style.setProperty('--height',`${entry[item.key]/top*100}%`);
+        piece.style.setProperty('--series',`var(--${item.key})`);
+        button.append(piece);
+      });
+      function show() {
+        const tip = $('tooltip');
+        tip.innerHTML = `<strong>${date} · ${count(visibleSum(entry))} Token</strong>${series.filter(item => selected.has(item.key)).map(item => `<div>${item.label} ${count(entry[item.key])}</div>`).join('')}`;
+        tip.hidden = false;
+        tip.style.left = `${Math.max(1,Math.min(button.offsetLeft+button.offsetWidth/2-tip.offsetWidth/2,bars.clientWidth-tip.offsetWidth-1))}px`;
+        tip.style.top = '4px';
+      }
+      function hide() { if (!pinned) $('tooltip').hidden = true; }
+      button.addEventListener('pointerenter',() => {if (!pinned) show();});
+      button.addEventListener('pointerleave',hide);
+      button.addEventListener('focus',() => {if (!pinned) show();});
+      button.addEventListener('blur',hide);
+      button.addEventListener('click',() => {
+        const previous = pinned;
+        previous?.setAttribute('aria-pressed','false');
+        pinned = previous === button ? null : button;
+        if (pinned) { button.setAttribute('aria-pressed','true'); show(); }
+        else hide();
+      });
+      bars.append(button);
+    });
+  }
+  function render() {
+    const start = end - (days-1)*dayMS;
+    const rows = filtered(start,end);
+    const value = sum(rows);
+    const previous = total(sum(filtered(start-days*dayMS,start-dayMS)));
+    const change = previous > 0 ? (total(value)-previous)/previous : 0;
+    $('dates').textContent = `${longDate(start)} – ${dateText(end)}`;
+    $('total').textContent = compact(total(value));
+    $('total').title = count(total(value));
+    $('comparison').innerHTML = `<strong class="${change < 0 ? 'down' : ''}">${change >= 0 ? '↑' : '↓'} ${percent(Math.abs(change))}</strong> 较前 ${days} 天`;
+    $('requests').textContent = count(value.requests);
+    $('active').textContent = `${new Set(rows.map(entry=>entry.date)).size} 个活跃日`;
+    $('hit').textContent = (100 * value.cache/(value.input+value.cache || 1)).toFixed(1) + '%';
+    $('cached').textContent = `${compact(value.cache)} 缓存读取 Token`;
+    $('cost').textContent = money(value.cost);
+    $('ring-total').textContent = compact(total(value));
+    const inputPct = 100*value.input/(total(value)||1);
+    const cacheEnd = 100*(value.input+value.cache)/(total(value)||1);
+    $('ring').style.background = `conic-gradient(${series[0].light} 0 ${inputPct}%,${series[1].light} ${inputPct}% ${cacheEnd}%,${series[2].light} ${cacheEnd}% 100%)`;
+    $('mix-list').innerHTML = series.map(item => `<li><span><i class="dot" style="--series:${item.light}"></i>${item.label}</span><strong>${compact(value[item.key])}</strong><b>${percent(value[item.key]/(total(value)||1))}</b></li>`).join('');
+    const byModel = models.map((model,i) => ({...model,...sum(rows.filter(entry => entry.model === i))})).filter(entry => total(entry)>0).sort((a,b) => total(b)-total(a));
+    $('models-body').innerHTML = byModel.map(model => `<tr><td><span class="model-name"><span class="provider-mark ${model.style}" aria-hidden="true">${model.mark}</span>${model.name}</span></td><td class="num">${compact(total(model))}</td><td class="num"><span class="share" aria-hidden="true"><i style="width:${percent(total(model)/total(value))}"></i></span>${percent(total(model)/total(value))}</td><td class="num">${money(model.cost)}</td></tr>`).join('') || '<tr><td class="no-rows" colspan="4">暂无用量</td></tr>';
+    const recent = [...rows].reverse().filter((entry,i,all) => all.findIndex(other => other.title === entry.title) === i).slice(0,4);
+    $('sessions-body').innerHTML = recent.map((entry,i) => `<tr><td><button class="session-title" data-session="${i}">${entry.title}</button></td><td class="num">${dateText(entry.date)}</td><td class="num">${compact(total(entry))}</td></tr>`).join('') || '<tr><td class="no-rows" colspan="3">暂无会话</td></tr>';
+    document.querySelectorAll('[data-session]').forEach(button => button.addEventListener('click',() => {
+      const entry = recent[Number(button.dataset.session)];
+      $('dialog-title').textContent = entry.title;
+      $('dialog-meta').textContent = `${models[entry.model].name} · ${entry.node === 'local' ? '本机节点' : '远程节点'} · ${longDate(entry.date)}`;
+      const detail = [['总 Token',count(total(entry))],...series.map(item => [item.label,count(entry[item.key])]),['请求次数',count(entry.requests)],['估算费用',money(entry.cost)]];
+      $('dialog-details').innerHTML = detail.map(([label,text]) => `<dt>${label}</dt><dd>${text}</dd>`).join('');
+      $('session-dialog').showModal();
+    }));
+    renderChart(rows,start);
+  }
+  $('node').addEventListener('change',render);
+  $('model').addEventListener('change',render);
+  for (const button of document.querySelectorAll('[data-days]')) {
+    button.addEventListener('click',() => {
+      days = Number(button.dataset.days);
+      document.querySelectorAll('[data-days]').forEach(item => item.setAttribute('aria-pressed',String(item === button)));
+      render();
+    });
+  }
+  for (const button of document.querySelectorAll('[data-series]')) {
+    button.addEventListener('click',() => {
+      const key = button.dataset.series;
+      if (selected.has(key) && selected.size === 1) return;
+      if (selected.has(key)) selected.delete(key); else selected.add(key);
+      button.setAttribute('aria-pressed',String(selected.has(key)));
+      const start = end-(days-1)*dayMS;
+      renderChart(filtered(start,end),start);
+    });
+  }
+  document.addEventListener('keydown',event => {
+    if (event.key !== 'Escape' || !pinned) return;
+    pinned.setAttribute('aria-pressed','false');
+    pinned = null;
+    $('tooltip').hidden = true;
+  });
+  document.querySelectorAll('nav a').forEach(link => link.addEventListener('click',() => {
+    document.querySelectorAll('nav a').forEach(item => item.removeAttribute('aria-current'));
+    link.setAttribute('aria-current','location');
+  }));
+  render();
+</script>
+</body>
+</html>

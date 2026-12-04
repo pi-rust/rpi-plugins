@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>定时任务</title>
+  <style>
+    :root {
+      /* WorkrPi's default Codex palette and native inspector control sizes. */
+      color-scheme: light dark;
+      --background: #fff;
+      --subtle: #f2f2f2;
+      --hover: #eaeaea;
+      --text: #1f1f1f;
+      --muted: #666;
+      --line: #e3e3e3;
+      --accent: #202020;
+      --on-accent: #fff;
+      --success: #2d694d;
+      --danger: #a03c35;
+      --danger-bg: #fff0ed;
+      font: 13px/1.5 system-ui, -apple-system, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #212121;
+        --subtle: #2c2c2c;
+        --hover: #383838;
+        --text: #ececec;
+        --muted: #b0b0b0;
+        --line: #373737;
+        --accent: #f0f0f0;
+        --on-accent: #1c1c20;
+        --success: #a1d8b6;
+        --danger: #f1aaa2;
+        --danger-bg: #462b2d;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--background); color: var(--text); overflow-wrap: anywhere; }
+    main { padding: 16px; }
+    header, .row, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    header { justify-content: space-between; margin-bottom: 12px; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3, strong { font-weight: 600; }
+    h1 { font-size: 17px; }
+    h2 { font-size: 15px; }
+    h3 { font-size: 13px; }
+    .muted, small, dt { color: var(--muted); }
+    small { font-size: 12px; }
+    .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+    .stack { display: grid; gap: 10px; }
+    .jobs { list-style: none; margin: 0; padding: 0; }
+    .jobs li + li { border-top: 1px solid var(--line); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { min-height: 28px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); cursor: pointer; }
+    button:enabled:hover { background: var(--hover); }
+    button:disabled { color: var(--muted); cursor: default; }
+    button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+    button.primary:enabled:hover { background: color-mix(in srgb, var(--accent) 85%, var(--background)); }
+    button.primary:disabled { background: var(--subtle); color: var(--muted); }
+    button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+    button.danger { color: var(--danger); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .job { width: 100%; text-align: left; padding: 8px; border-color: transparent; }
+    .job .row { justify-content: space-between; }
+    .job strong { flex: 1 1 8rem; }
+    .job small { display: block; margin-top: 2px; }
+    .badge { flex: none; color: var(--muted); background: var(--subtle); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+    .badge[data-enabled='true'] { color: var(--success); }
+    .feedback:not(:empty) { margin-bottom: 10px; padding: 7px 8px; border-radius: 6px; background: var(--subtle); }
+    .feedback[data-error='true']:not(:empty) { color: var(--danger); background: var(--danger-bg); }
+    fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    label { display: grid; gap: 4px; }
+    input, select, textarea { background: var(--background); min-height: 30px; min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+    textarea { resize: vertical; }
+    .argument { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+    .empty p { margin-top: 4px; }
+    dl { display: grid; gap: 6px; margin: 0; }
+    dl div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 8px; }
+    dd { margin: 0; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px; background: var(--subtle); border-radius: 6px; font: 12px/1.5 ui-monospace, monospace; }
+    pre:empty { display: none; }
+    .confirm { border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>定时任务</h1>
+      <div class="actions">
+        <button id="refresh" type="button" disabled>刷新</button>
+        <button id="new-job" class="primary" type="button" disabled>＋ 新建任务</button>
+      </div>
+    </header>
+    <p id="feedback" class="feedback" role="status" aria-live="polite">正在连接桌面调度服务…</p>
+
+    <section id="list" class="stack" aria-label="任务列表">
+      <div id="empty" class="card empty" hidden>
+        <h2>还没有定时任务</h2>
+        <p class="muted">新建任务，选择运行时间和任务内容。</p>
+      </div>
+      <ul id="jobs" class="jobs"></ul>
+      <button id="more" type="button" hidden>加载更多</button>
+    </section>
+
+    <section id="detail" class="stack" aria-labelledby="detail-title" hidden>
+      <div><button id="detail-back" type="button" class="quiet">‹ 返回任务列表</button></div>
+      <div class="card stack">
+        <div class="row"><h2 id="detail-title" tabindex="-1"></h2><span id="detail-enabled" class="badge"></span></div>
+        <dl>
+          <div><dt>计划</dt><dd id="detail-schedule"></dd></div>
+          <div><dt>下次运行</dt><dd id="detail-next"></dd></div>
+          <div><dt>任务类型</dt><dd id="detail-action-type"></dd></div>
+        </dl>
+        <pre id="detail-action"></pre>
+        <div class="actions">
+          <button id="run" type="button" class="primary">立即运行</button>
+          <button id="toggle" type="button"></button>
+          <button id="edit" type="button">编辑</button>
+          <button id="delete" type="button" class="danger">删除</button>
+        </div>
+        <div id="confirm" class="confirm stack" hidden>
+          <p>删除后将停止安排这项任务。确定删除？</p>
+          <div class="actions">
+            <button id="confirm-delete" type="button" class="danger">确定删除</button>
+            <button id="cancel-delete" type="button">取消</button>
+          </div>
+        </div>
+      </div>
+      <div class="card stack">
+        <h3>最近一次运行</h3>
+        <p id="run-status" class="muted"></p>
+        <pre id="run-output"></pre>
+      </div>
+    </section>
+
+    <section id="editor" class="card stack" aria-labelledby="editor-title" hidden>
+      <h2 id="editor-title"></h2>
+      <form id="job-form" class="stack">
+        <label>任务名称<input id="title" required maxlength="120" placeholder="例如，每日项目摘要"></label>
+        <label>触发方式
+          <select id="schedule-type">
+            <option value="every">固定间隔</option>
+            <option value="at">指定时间（本机时间）</option>
+            <option value="cron">Cron 表达式</option>
+          </select>
+        </label>
+        <fieldset id="every-fields"><label>间隔（秒）<input id="seconds" type="number" min="1" max="4294967295" required></label></fieldset>
+        <fieldset id="at-fields" hidden disabled><label>运行时间<input id="at" type="datetime-local" step="1" required></label></fieldset>
+        <fieldset id="cron-fields" class="stack" hidden disabled>
+          <label>Cron 表达式<input id="expression" required maxlength="128" placeholder="0 9 * * 1-5"></label>
+          <label>UTC 偏移<input id="offset" required pattern="[+-](0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]" placeholder="+08:00"></label>
+        </fieldset>
+        <label>任务类型
+          <select id="action-type"><option value="prompt">Agent 提示词</option><option value="command">项目命令</option></select>
+        </label>
+        <fieldset id="prompt-fields"><label>提示词<textarea id="prompt" rows="4" required></textarea></label></fieldset>
+        <fieldset id="command-fields" class="stack" hidden disabled>
+          <label>可执行程序<input id="program" required placeholder="git"></label>
+          <div id="arguments" class="stack"></div>
+          <div><button id="add-argument" type="button">＋ 添加参数</button></div>
+        </fieldset>
+        <small id="save-note">新任务保存后会按计划运行。</small>
+        <div class="actions">
+          <button id="save" type="button" class="primary" aria-describedby="save-note">保存任务</button>
+          <button id="cancel" type="button">取消</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const statusLabels = {
+      queued: '已排队', running: '运行中', succeeded: '运行成功', failed: '运行失败',
+      timed_out: '运行超时', cancelled: '已取消', interrupted: '已中断'
+    };
+    const time = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+    const requestTimeout = 15000;
+    const pending = new Map();
+    let sequence = 0;
+    let port, snapshot, detail, draft, busy = false;
+    let screen = 'list';
+
+    function formatTime(value) {
+      const date = new Date(value);
+      return value && Number.isFinite(date.getTime()) ? time.format(date) : '—';
+    }
+
+    function scheduleLabel(schedule) {
+      if (schedule.type === 'at') return '一次 · ' + formatTime(schedule.time);
+      if (schedule.type === 'cron') return `${schedule.expression} · UTC${schedule.offset}`;
+      const seconds = schedule.seconds;
+      if (seconds % 3600 === 0) return `每 ${seconds / 3600} 小时`;
+      if (seconds % 60 === 0) return `每 ${seconds / 60} 分钟`;
+      return `每 ${seconds} 秒`;
+    }
+
+    function feedback(text = '', error = false) {
+      $('feedback').textContent = text;
+      $('feedback').dataset.error = error;
+    }
+
+    function updateControls() {
+      $('refresh').disabled = !port || busy || screen === 'editor';
+      $('new-job').disabled = !snapshot || busy || screen === 'editor';
+      $('more').disabled = busy;
+      $('save').disabled = busy;
+      for (const id of ['detail-back', 'edit', 'toggle', 'delete', 'confirm-delete', 'cancel-delete', 'cancel']) {
+        $(id).disabled = busy;
+      }
+      $('run').disabled = busy || ['queued', 'running'].includes(detail?.lastRun?.status);
+      $('job-form').setAttribute('aria-busy', String(busy && screen === 'editor'));
+    }
+
+    function show(screenName) {
+      screen = screenName;
+      for (const id of ['list', 'detail', 'editor']) $(id).hidden = id !== screen;
+      updateControls();
+    }
+
+    async function perform(task, { write = false, loading = '正在读取任务…' } = {}) {
+      if (!port || busy) return;
+      busy = true;
+      updateControls();
+      feedback(loading);
+      try {
+        feedback(await task());
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        feedback(message + (write ? '。如结果未确认，请先刷新并核对任务状态。' : ''), true);
+      } finally {
+        busy = false;
+        updateControls();
+      }
+    }
+
+    function call(action, args) {
+      return new Promise((resolve, reject) => {
+        if (new TextEncoder().encode(JSON.stringify(args)).length > 16384) {
+          reject(new Error('任务内容超过面板可提交的 16 KiB，请缩短提示词或参数。'));
+          return;
+        }
+        const id = String(++sequence);
+        const timeout = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error('桌面调度服务未在 15 秒内响应'));
+        }, requestTimeout);
+        pending.set(id, { resolve, reject, timeout });
+        try {
+          port.postMessage({ type: 'call', id, action, arguments: args });
+        } catch (error) {
+          clearTimeout(timeout);
+          pending.delete(id);
+          reject(error);
+        }
+      });
+    }
+
+    function mutation(action, args) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const requestId = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      return call(action, { ...args, requestId });
+    }
+
+    function enabledBadge(element, enabled) {
+      element.dataset.enabled = enabled;
+      element.textContent = enabled ? '已启用' : '已暂停';
+    }
+
+    function renderList() {
+      const items = snapshot.jobs.map(job => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'job';
+        button.dataset.job = job.id;
+        const row = document.createElement('span');
+        row.className = 'row';
+        const name = document.createElement('strong');
+        name.textContent = job.title;
+        const status = document.createElement('span');
+        status.className = 'badge';
+        enabledBadge(status, job.enabled);
+        const timing = document.createElement('small');
+        timing.textContent = scheduleLabel(job.schedule) + (job.nextAt ? ` · 下次 ${formatTime(job.nextAt)}` : '');
+        row.append(name, status);
+        button.append(row, timing);
+        button.onclick = () => perform(() => openDetail(job.id, true));
+        item.append(button);
+        return item;
+      });
+      $('jobs').replaceChildren(...items);
+      $('empty').hidden = items.length > 0;
+      $('more').hidden = !snapshot.nextCursor;
+    }
+
+    async function loadList(append = false) {
+      const args = append ? { cursor: snapshot.nextCursor } : {};
+      const page = await call('list-jobs', args);
+      if (append && page.revision !== snapshot.revision) {
+        await loadList();
+        return '任务列表已更新，请重新加载更多。';
+      }
+      snapshot = append ? { ...page, jobs: [...snapshot.jobs, ...page.jobs] } : page;
+      renderList();
+    }
+
+    async function openDetail(id, focus = false) {
+      detail = await call('get-job', { id });
+      const { job, nextAt, lastRun } = detail;
+      $('detail-title').textContent = job.title;
+      enabledBadge($('detail-enabled'), job.enabled);
+      $('detail-schedule').textContent = scheduleLabel(job.schedule);
+      $('detail-next').textContent = formatTime(nextAt);
+      $('detail-action-type').textContent = job.action.type === 'prompt' ? 'Agent 提示词' : '项目命令';
+      $('detail-action').textContent = job.action.type === 'prompt' ? job.action.text : JSON.stringify(job.action.argv);
+      $('toggle').textContent = job.enabled ? '暂停' : '恢复';
+      $('confirm').hidden = true;
+      $('run-status').textContent = lastRun ? [
+        statusLabels[lastRun.status] || lastRun.status,
+        lastRun.finishedAt || lastRun.startedAt ? formatTime(lastRun.finishedAt || lastRun.startedAt) : '',
+        lastRun.exitCode == null ? '' : `退出码 ${lastRun.exitCode}`,
+        lastRun.outputTruncated ? '输出已截断' : ''
+      ].filter(Boolean).join(' · ') : '尚未运行';
+      $('run-output').textContent = lastRun ? [lastRun.error, lastRun.stdout, lastRun.stderr].filter(Boolean).join('\n') : '';
+      show('detail');
+      if (focus) $('detail-title').focus();
+    }
+
+    function syncFields() {
+      for (const type of ['every', 'at', 'cron', 'prompt', 'command']) {
+        const field = $(`${type}-fields`);
+        const selector = type === 'prompt' || type === 'command' ? 'action-type' : 'schedule-type';
+        field.hidden = field.disabled = $(selector).value !== type;
+      }
+    }
+
+    function addArgument(value = '', focus = false) {
+      const row = document.createElement('div');
+      row.className = 'argument';
+      const label = document.createElement('label');
+      label.textContent = '参数';
+      const input = document.createElement('textarea');
+      input.rows = 1;
+      input.value = value;
+      label.append(input);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '移除';
+      button.setAttribute('aria-label', '移除此参数');
+      button.onclick = () => {
+        row.remove();
+        $('add-argument').focus();
+      };
+      row.append(label, button);
+      $('arguments').append(row);
+      if (focus) input.focus();
+    }
+
+    function editJob(existing) {
+      draft = { id: existing?.job.id, revision: existing?.revision ?? snapshot.revision, job: existing?.job };
+      const schedule = draft.job?.schedule;
+      const action = draft.job?.action;
+      $('editor-title').textContent = draft.id ? '编辑任务' : '新建任务';
+      $('save-note').hidden = Boolean(draft.id);
+      $('title').value = draft.job?.title ?? '';
+      $('schedule-type').value = schedule?.type ?? 'every';
+      $('seconds').value = schedule?.seconds ?? 300;
+      $('at').value = '';
+      if (schedule?.type === 'at') {
+        const date = new Date(schedule.time);
+        const offset = date.getTimezoneOffset() * 60000;
+        $('at').value = new Date(date.valueOf() - offset).toISOString().slice(0, 19);
+      }
+      draft.originalLocalTime = $('at').value;
+      $('expression').value = schedule?.expression ?? '0 9 * * 1-5';
+      $('offset').value = schedule?.offset ?? '+00:00';
+      $('action-type').value = action?.type ?? 'prompt';
+      $('prompt').value = action?.text ?? '';
+      $('program').value = action?.argv?.[0] ?? '';
+      $('arguments').replaceChildren();
+      action?.argv?.slice(1).forEach(value => addArgument(value));
+      syncFields();
+      feedback();
+      show('editor');
+      $('title').focus();
+    }
+
+    function draftSchedule() {
+      const type = $('schedule-type').value;
+      if (type === 'every') return { type, seconds: Number($('seconds').value) };
+      if (type === 'cron') return { type, expression: $('expression').value.trim(), offset: $('offset').value };
+      const local = $('at').value;
+      if (draft.job?.schedule.type === 'at' && local === draft.originalLocalTime) return draft.job.schedule;
+      return { type, time: new Date(local).toISOString() };
+    }
+
+    $('job-form').onsubmit = event => event.preventDefault();
+    $('schedule-type').onchange = $('action-type').onchange = syncFields;
+    $('add-argument').onclick = () => addArgument('', true);
+    $('new-job').onclick = () => editJob();
+    $('edit').onclick = () => editJob(detail);
+    $('cancel').onclick = () => show(draft.id ? 'detail' : 'list');
+    $('detail-back').onclick = () => {
+      show('list');
+      feedback();
+      Array.from($('jobs').querySelectorAll('button')).find(button => button.dataset.job === detail.job.id)?.focus();
+    };
+    $('refresh').onclick = () => perform(async () => {
+      await loadList();
+      if (screen === 'detail') await openDetail(detail.job.id);
+    });
+    $('more').onclick = () => perform(() => loadList(true));
+    $('save').onclick = () => {
+      const title = $('title').value.trim();
+      const isPrompt = $('action-type').value === 'prompt';
+      $('title').setCustomValidity(title ? '' : '请输入任务名称');
+      $('prompt').setCustomValidity($('prompt').value.trim() ? '' : '请输入提示词');
+      $('program').setCustomValidity($('program').value.trim() ? '' : '请输入可执行程序');
+      if (!$('job-form').reportValidity()) return;
+      perform(async () => {
+        const action = isPrompt ? { type: 'prompt', text: $('prompt').value } : {
+          type: 'command',
+          argv: [$('program').value, ...Array.from($('arguments').querySelectorAll('textarea'), field => field.value)]
+        };
+        const changes = { title, schedule: draftSchedule(), action };
+        const saved = await mutation('save-job', { id: draft.id, revision: draft.revision, ...changes });
+        show('list');
+        await loadList();
+        await openDetail(saved.id, true);
+        return '任务已保存。';
+      }, { write: true, loading: '正在保存任务…' });
+    };
+    $('toggle').onclick = () => perform(async () => {
+      const { job, revision } = detail;
+      await mutation('set-job-enabled', { id: job.id, revision, enabled: !job.enabled });
+      await loadList();
+      await openDetail(job.id);
+      return job.enabled ? '已暂停。' : '已恢复。';
+    }, { write: true, loading: '正在更新任务…' });
+    $('run').onclick = () => perform(async () => {
+      const { job, revision } = detail;
+      await mutation('run-job', { id: job.id, revision });
+      await openDetail(job.id);
+      return '已提交运行。可刷新查看结果。';
+    }, { write: true, loading: '正在提交运行…' });
+    $('delete').onclick = () => {
+      $('confirm').hidden = false;
+      $('cancel-delete').focus();
+    };
+    $('cancel-delete').onclick = () => {
+      $('confirm').hidden = true;
+      $('delete').focus();
+    };
+    $('confirm-delete').onclick = () => perform(async () => {
+      await mutation('delete-job', { id: detail.job.id, revision: detail.revision });
+      show('list');
+      await loadList();
+      return '任务已删除。';
+    }, { write: true, loading: '正在删除任务…' });
+
+    const connectTimeout = setTimeout(() => feedback('桌面调度服务未连接。请重新打开面板。', true), 8000);
+    function connect(event) {
+      if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+          event.data.protocol !== 1 || event.ports.length !== 1) return;
+      clearTimeout(connectTimeout);
+      window.removeEventListener('message', connect);
+      port = event.ports[0];
+      port.onmessage = ({ data }) => {
+        if (data?.type !== 'result') return;
+        const request = pending.get(data.id);
+        if (!request) return;
+        clearTimeout(request.timeout);
+        pending.delete(data.id);
+        if (typeof data.error === 'string') request.reject(new Error(data.error));
+        else request.resolve(data.value);
+      };
+      port.start();
+      perform(() => loadList());
+    }
+    window.addEventListener('message', connect);
+    parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+  </script>
+</body>
+</html>

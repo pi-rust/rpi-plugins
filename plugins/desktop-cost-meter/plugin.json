@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-cost-meter",
+  "version": "0.2.0",
+  "name": "会话成本",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "desktop-cost-meter-native",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/libdesktop_cost_meter.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/libdesktop_cost_meter.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/libdesktop_cost_meter.so",
+          "linux-x86_64": "resources/native/linux-x86_64/libdesktop_cost_meter.so",
+          "windows-aarch64": "resources/native/windows-aarch64/desktop_cost_meter.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/desktop_cost_meter.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "entry",
+      "scope": "session",
+      "slot": "sidebar.entries",
+      "title": "会话成本",
+      "action": {
+        "type": "openPanel",
+        "target": "native-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "native-panel",
+      "scope": "session",
+      "slot": "inspector.tabs",
+      "title": "会话成本",
+      "text": "用原生会话中的 Token 和已有费用记录统计当前分支用量。\n\n选择输入区「会话成本」填入原生斜杠命令。确认草稿后发送。"
+    },
+    {
+      "type": "ui",
+      "id": "run",
+      "scope": "session",
+      "slot": "composer.actions",
+      "title": "会话成本",
+      "action": {
+        "type": "insertDraft",
+        "text": "/work-cost status"
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
+      "在项目会话资源中启用 desktop-cost-meter-native，创建一个新会话并完成一轮示例交流。"
+    ],
+    "screenshots": [
+      {
+        "file": "entry.png",
+        "alt": "会话成本侧栏入口",
+        "steps": [
+          "展开演示项目侧栏。"
+        ],
+        "expect": "侧栏列出「会话成本」。"
+      },
+      {
+        "file": "composer.png",
+        "alt": "会话成本写入桌面草稿",
+        "steps": [
+          "从输入区选择「会话成本」。"
+        ],
+        "expect": "草稿已填入插件操作。"
+      },
+      {
+        "file": "result.png",
+        "alt": "会话成本的真实操作结果",
+        "steps": [
+          "发送 /work-cost status。"
+        ],
+        "expect": "返回实际调用次数和已记录用量。"
+      }
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-usage-stats",
+  "version": "0.1.0",
+  "name": "Token 用量",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open-panel",
+      "slot": "sidebar.entries",
+      "scope": "session",
+      "title": "Token 用量",
+      "action": {
+        "type": "openPanel",
+        "target": "main-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main-panel",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "输入 Token",
+      "text": "在输入区页脚显示当前会话的累计输入和输出 Token。",
+      "metric": "inputTokens"
+    },
+    {
+      "type": "ui",
+      "id": "open-settings",
+      "slot": "settings.menu.items",
+      "scope": "device",
+      "title": "Token 用量",
+      "action": {
+        "type": "openSettings",
+        "target": "display-settings"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "display-settings",
+      "slot": "settings.sections",
+      "scope": "device",
+      "title": "Token 用量",
+      "fields": [
+        {
+          "type": "toggle",
+          "id": "show-footer",
+          "label": "在输入区页脚显示",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "ui",
+      "id": "output-panel",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "输出 Token",
+      "text": "当前会话累计输出 Token。",
+      "metric": "outputTokens"
+    },
+    {
+      "type": "ui",
+      "id": "input-footer",
+      "slot": "composer.footer.items",
+      "scope": "session",
+      "title": "输入 Token",
+      "metric": "inputTokens",
+      "when": {
+        "section": "display-settings",
+        "field": "show-footer",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "output-footer",
+      "slot": "composer.footer.items",
+      "scope": "session",
+      "title": "输出 Token",
+      "metric": "outputTokens",
+      "when": {
+        "section": "display-settings",
+        "field": "show-footer",
+        "equals": true
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离 RpiWork 中导入当前 TAR，打开一个演示项目并进入会话。"
+    ],
+    "screenshots": [
+      {
+        "file": "sidebar.png",
+        "alt": "Token 用量的侧栏入口",
+        "steps": [
+          "展开左侧边栏，确认当前演示会话在前台。"
+        ],
+        "expect": "项目导航中显示「Token 用量」。"
+      },
+      {
+        "file": "panel.png",
+        "alt": "Token 用量的右侧面板",
+        "steps": [
+          "点击侧栏「Token 用量」。"
+        ],
+        "expect": "右侧打开Token 用量相关界面。"
+      },
+      {
+        "file": "result.png",
+        "alt": "Token 用量的操作结果",
+        "steps": [
+          "打开「Token 用量」右侧面板。",
+          "在已配置模型的会话完成两轮对话。"
+        ],
+        "expect": "页脚显示两个方向的 Token 数值。"
+      }
+    ]
+  }
+}

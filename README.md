@@ -20,6 +20,33 @@ rpi-work remove review-workbench
 
 安装将原生资源写入本机 rpi 全局目录。插件自身的界面贡献在桌面设备上生效。移除桌面注册后仍可在资源配置中选择已经安装的全局资源。
 
+## 定时任务
+
+`job-scheduler` 0.2.2 的桌面面板从窗口最左侧的时钟图标打开「定时任务」，支持新建、编辑、暂停、恢复、试跑和查看运行结果。桌面交付等待 WorkrPi 接入交互面板和本机调度能力。[宿主接入与验收](plugins/job-scheduler/HOST_INTEGRATION.md)
+
+前台 RPI 调度器可按 Cron、固定间隔或指定时间执行本地命令和提示词。[调度器使用说明](crates/rpi-cron/README.md)
+
+## WorkrPi 桌面移植
+
+以下 10 个插件按 DSH Market 实用评分和 WorkrPi 主线能力选取。各插件目录的 `UPSTREAM.md` 记录原项目、评分和实际移植范围。[DSH Market 评分说明](https://github.com/2BingLing/dsh-market#评分体系)
+
+| 插件 | 评分 | WorkrPi 实现 |
+| --- | ---: | --- |
+| [上下文用量](plugins/desktop-context/UPSTREAM.md) | 95 | 从当前会话实时读取上下文占用率 |
+| [任务看板](plugins/desktop-taskboard/UPSTREAM.md) | 94 | `/work-tasks` 在项目内创建和移动待办、进行中、待验收、已完成的卡片 |
+| [会话便签](plugins/desktop-notes/UPSTREAM.md) | 91 | `/work-note` 将当前会话最近的文字消息保存为 Markdown |
+| [回复对比](plugins/desktop-agent-compare/UPSTREAM.md) | 90 | 调用当前模型并行执行两个独立版本，显示两份真实回复 |
+| [Markdown 文件](plugins/desktop-markdown/UPSTREAM.md) | 90 | `/work-markdown` 读取项目文件大纲或新建文件，再从桌面文件面板编辑 |
+| [Git 状态](plugins/desktop-git/UPSTREAM.md) | 88 | `/work-git` 读取当前仓库分支、改动统计和提交记录 |
+| [会话成本](plugins/desktop-cost-meter/UPSTREAM.md) | 86 | `/work-cost` 汇总当前分支实际记录的 Token 和费用 |
+| [会话搜索](plugins/desktop-session-search/UPSTREAM.md) | 84 | `/work-search` 按关键词检索当前会话主分支 |
+| [Token 用量](plugins/desktop-usage-stats/UPSTREAM.md) | 82 | 从当前会话实时读取输入与输出 Token |
+| [番茄钟](plugins/desktop-pomodoro/UPSTREAM.md) | 81 | `/work-focus` 将计时期限和完成轮数保存在项目里 |
+
+上下文和 Token 用量使用桌面宿主的内置指标。其余插件从 WorkrPi 桌面的输入区按钮或斜杠菜单调用，使用 rpi 原生扩展操作当前项目和会话。使用 rpi 0.36.0 或兼容版本，在项目会话资源里启用对应的 `desktop-*-native`，然后创建新会话。普通查询和文件操作无需模型，回复对比使用当前模型执行两次。
+
+看板、番茄钟和导出的便签写入当前项目的 `.rpi/desktop-plugins/`。会话搜索、便签与成本统计读取当前节点的原生 JSONL v4 会话记录。回复对比使用同一个模型的两种作答要求。Git 插件提供只读检查。看板和番茄钟通过桌面输入区操作，右侧页签提供使用说明。
+
 ## 开发
 
 - [插件仓库与打包规范](docs/PLUGIN_SPEC.md)

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-taskboard",
+  "version": "0.2.0",
+  "name": "任务看板",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "desktop-taskboard-native",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/libdesktop_taskboard.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/libdesktop_taskboard.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/libdesktop_taskboard.so",
+          "linux-x86_64": "resources/native/linux-x86_64/libdesktop_taskboard.so",
+          "windows-aarch64": "resources/native/windows-aarch64/desktop_taskboard.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/desktop_taskboard.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "entry",
+      "scope": "session",
+      "slot": "sidebar.entries",
+      "title": "任务看板",
+      "action": {
+        "type": "openPanel",
+        "target": "native-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "native-panel",
+      "scope": "session",
+      "slot": "inspector.tabs",
+      "title": "任务看板",
+      "text": "读取和编辑保存在当前项目内的四列看板。\n\n选择输入区「任务看板」填入原生斜杠命令。确认草稿后发送。"
+    },
+    {
+      "type": "ui",
+      "id": "run",
+      "scope": "session",
+      "slot": "composer.actions",
+      "title": "任务看板",
+      "action": {
+        "type": "insertDraft",
+        "text": "/work-tasks list"
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
+      "在项目会话资源中启用 desktop-taskboard-native，创建一个新会话并完成一轮示例交流。"
+    ],
+    "screenshots": [
+      {
+        "file": "entry.png",
+        "alt": "任务看板侧栏入口",
+        "steps": [
+          "展开演示项目侧栏。"
+        ],
+        "expect": "侧栏列出「任务看板」。"
+      },
+      {
+        "file": "composer.png",
+        "alt": "任务看板写入桌面草稿",
+        "steps": [
+          "从输入区选择「任务看板」。"
+        ],
+        "expect": "草稿已填入插件操作。"
+      },
+      {
+        "file": "result.png",
+        "alt": "任务看板的真实操作结果",
+        "steps": [
+          "发送 /work-tasks add 检查构建产物。"
+        ],
+        "expect": "看板返回新增待办的稳定编号。"
+      }
+    ]
+  }
+}

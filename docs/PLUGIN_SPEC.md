@@ -1,4 +1,4 @@
-# RpiWork 插件仓库与打包规范 v1
+# RpiWork 插件仓库与打包规范
 
 一个插件对应一份未压缩的 POSIX ustar TAR。归档根目录必须有 UTF-8 的 `plugin.json`。同一归档可包含桌面贡献、原生 Package、独立 Skills、预构建 rpi 扩展，也可引用已经安装的全局资源。
 
@@ -12,27 +12,29 @@ crates/
   review-extension/                # 依赖逻辑 crate 的 rpi cdylib
 plugins/
   review-workbench/
-    plugin.json                    # 插件发行版本和资源清单
+    plugin.json                    # 插件清单与截图采集配方
+    screenshots/                  # 3–10 张发布用 PNG
     resources/
       review-kit/prompts/system.md # 原生 Package 示例
       review-checklist/SKILL.md    # 独立 Skill 示例
 scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 ```
 
-新增插件时，在 `plugins/` 创建独立目录，提交清单和随包资源。需要原生代码时，在 `crates/` 添加 `cdylib` crate，通过锁定的 `rpi-plugin-sdk` 注册工具、命令或钩子。可复用逻辑可放入普通 library crate。界面和文本资源可独立发行，无需为它们创建 crate。多个插件可以复用 workspace crate，插件的 ID、版本和清单独立维护。
+新增插件时，在 `plugins/` 创建独立目录，提交清单、随包资源、截图配方和 PNG。需要原生代码时，在 `crates/` 添加 `cdylib` crate，通过锁定的 `rpi-plugin-sdk` 注册工具、命令或钩子。可复用逻辑可放入普通 library crate。界面和文本资源可独立发行，无需为它们创建 crate。多个插件可以复用 workspace crate，插件的 ID、版本和清单独立维护。
 
 ## 清单契约
 
 | 字段 | 规则 |
 | --- | --- |
-| `schemaVersion` | 整数 `1`。 |
+| `schemaVersion` | 整数 `1` 或 `2`。v2 支持桌面挂载点和原生资源依赖。 |
 | `id` | 稳定的插件 ID，例如 `review-workbench`。可使用单段或以点分隔的多段，总长最多 64 字节。每段以小写字母开头，可含小写字母、数字和连字符，段末为字母或数字。 |
 | `version`、`name` | SemVer 发行版本和用于展示的非空单行名称。已发行的同 ID、同版本保持 TAR 字节一致。 |
 | `engines.work` | 桌面版本范围，使用 Cargo SemVer 语法。范围应涵盖实际验证的 Work 版本。 |
 | `resources` | 可选，最多 16 项。每项声明 `kind`、`name`、精确 SemVer `version` 和 `source`。同种资源名唯一。 |
-| `contributions` | 可选，最多 8 项。每项有插件内唯一的稳定 `id` 和明确的 `type`。 |
+| `contributions` | 可选，v1 最多 8 项，v2 最多 32 项。每项有插件内唯一的稳定 `id` 和明确的 `type`。 |
+| `screenshotCapture` | 源码清单中的采集配方。稳定发行必填。打包器将其从 TAR 内的安装清单移除。 |
 
-`resources` 和 `contributions` 至少有一个非空。`resources` 支持以下来源。
+清单至少声明一项资源、界面贡献或 v2 原生资源依赖。`resources` 支持以下来源。
 
 | `kind` | `source` | 约定 |
 | --- | --- | --- |
@@ -43,19 +45,53 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 
 `promptTemplate` 使用 `command`、`label`、`text`，在桌面斜杠菜单中填入草稿，`command` 省略 `/`。`settingsPanel` 使用 `title` 和 1–8 个 `{ "label": "…", "text": "…" }` 字段，在插件卡片显示只读内容。扩展的原生命令在 rpi 会话加载后可用，SDK 版本和动态库 ABI 随所支持的 rpi 版本验证。评审示例使用 SDK `0.31.0`，以 rpi `0.35.0` 验证。
 
-TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。除清单外，每个文件必须由一项资源声明。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 RpiWork 的解析器为准。
+v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口。支持 `sidebar.rail.actions` 的宿主还可在窗口最左侧图标栏显示 `icon: "clock"`。入口使用 `openPanel` 打开同一插件的 `inspector.tabs` 页签。[定时任务清单](../plugins/job-scheduler/plugin.json)
+
+可在插件目录加入 `panels/component.json`。它的 ID 和版本与插件清单一致，`panels[].entry` 指向 `panels/` 下的 HTML，单个入口上限 64 KiB。打包器收录组件清单和声明的 HTML。会调用宿主能力的面板需要支持交互桥和对应能力的 WorkrPi。[定时任务宿主接入](../plugins/job-scheduler/HOST_INTEGRATION.md)
+
+TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包器从声明的资源和面板收集归档内容。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 RpiWork 的解析器为准。
+
+## 截图配方与采集
+
+AI 和维护者从 `plugins/<插件目录>/plugin.json` 的 `screenshotCapture` 字段读取采集配方，将 **3–10 张 PNG** 保存到同一插件的 `screenshots/` 目录。按浏览顺序列出截图，第一张用于封面。优先覆盖插件入口、主要操作和结果。实际工作流使用终端时，可以截取终端中的真实输出。
+
+`screenshotCapture.setup` 按顺序写安装后需要完成的准备工作，包括测试项目、演示数据和要启用的原生资源。`screenshotCapture.screenshots` 的每个条目包含 `file`、`alt`、`steps` 和 `expect`。`file` 是 `screenshots/` 中的唯一文件名，使用小写字母、数字和连字符。`alt` 用一行说明画面，最多 200 字符。`steps` 写明从已完成 `setup` 的状态出发，要点击的入口、输入的值和等待条件。`expect` 写明截图前必须看到的文字、界面或结果。单张 PNG 上限 5 MiB。
+
+可直接参考仓库内的采集配方。[评审工作台](../plugins/review-workbench/plugin.json) · [定时任务](../plugins/job-scheduler/plugin.json) · [Agent 群聊](../plugins/agent-group-chat/plugin.json)
+
+1. 在兼容的 RpiWork 桌面中导入此版本的本地 TAR。按配方的 `setup` 准备独立测试项目，只使用可公开的演示数据。首次还没有 PNG 时，可按下文用 `--target` 生成本地 TAR。
+2. 从 `setup` 完成后的状态执行每张图的 `steps`。等实际画面符合 `expect` 后，用桌面自动化工具截取目标窗口。在插件目录下创建 `screenshots/`。macOS 上已通过桌面工具获取窗口 ID 时，在仓库根目录使用以下命令直接保存。将 `work_window_id` 设为目标窗口 ID，`plugin_dir` 设为 `plugins/` 下的插件目录名，`shot_file` 设为当前条目的 `file`。也可按 `Shift+Cmd+4`、空格，再点击目标窗口，将 PNG 移到指定路径。
+
+   ```sh
+   screencapture -x -o -l "$work_window_id" "plugins/$plugin_dir/screenshots/$shot_file"
+   ```
+3. 逐张打开 PNG，确认内容与 `expect` 相符，文字清晰，窗口内只含可公开的内容。缺少桌面、截图权限或目标画面时，记录具体缺项，等实际画面可见后再提交对应 PNG。
+4. 提交清单和 PNG。常规构建校验已填写的配方，允许先提交配方，补齐图片后再发布。已有 `screenshots/` 的插件须提供配方声明的全部图片。稳定 tag 构建要求目录中的每个插件都提供配方和合格的 3–10 张图。
 
 ## GitHub 构建
 
 推送到 `main`、提交 PR 或手动触发时，Actions 在 macOS、Linux 和 Windows 的 ARM64 与 x86_64 原生运行器上构建 workspace。各 `cdylib` 需输出在 Cargo 的 `release/` 根目录。macOS 库使用 `.dylib`，Linux 使用 `.so`，Windows 使用 `.dll`。打包器从 `build/native/<平台>-<架构>/<库文件名>` 读取构件，按清单中的 `targets` 路径写入 TAR。
 
-汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。Actions 的 `rpi-work-plugins` 构建产物可用于隔离环境的导入测试。正式安装从 GitHub Release 下载对应的 TAR。
+汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。截图 PNG 和 `plugin-screenshots.json` 作为独立发行资产，与安装 TAR 一起进入 Actions 的 `rpi-work-plugins` 构建产物。正式安装从 GitHub Release 下载对应的 TAR。
 
 ## 发行 CLI 目录和 CDN 镜像
 
-推送稳定 `vMAJOR.MINOR.PATCH` tag 触发六平台构建及发行。tag 标识整个目录快照，每个插件仍有各自的清单版本。发布流程校验 TAR、SHA-256 文件和 `plugin-index.json`，核对 GitHub 草稿资产后发布。同一插件版本的 TAR 发行字节固定，已有版本的内容发生变化时递增对应插件版本。
+推送稳定 `vMAJOR.MINOR.PATCH` tag 触发六平台构建及发行。tag 标识整个目录快照，每个插件仍有各自的清单版本。发布流程校验 TAR、目录和 PNG 的 SHA-256，核对 GitHub 草稿资产后发布。同一插件版本的 TAR 发行字节固定，归档内容变化时递增对应插件版本。截图可以在新的目录 tag 更新，同一个 tag 的图片地址始终指向这次发行的内容。
 
 官方 GitHub 和 CDN 都以 `/releases/latest/download/plugin-index.json` 提供当前目录。目录中的 `releaseTag` 将下载锁定到 `/releases/download/<tag>/<id>-<version>.tar`。镜像先上传版本路径并进行 HTTPS SHA-256 回读，只有 GitHub 当前最新稳定版才更新 `latest` 目录。提供 `RPI_RUSTFS_ENDPOINT`、`RPI_RUSTFS_BUCKET`、`RPI_RUSTFS_ACCESS_KEY`、`RPI_RUSTFS_SECRET_KEY` 后才会运行自动镜像，`RPI_CDN_BASE_URL` 可覆盖公开 CDN 入口。可从 `main` 手动触发工作流并填 `cdn_release_tag`，为已发布的版本补传镜像。
+
+### 公开截图目录
+
+先从安装目录 `plugin-index.json` 读取 `releaseTag`。使用同一来源的版本目录取得 `plugin-screenshots.json`，按插件 `id` 和 `version` 找对应条目，再把每张图的 `file` 拼到该版本目录。GitHub 和 CDN 使用相同的相对路径。
+
+| 来源 | 版本目录 |
+| --- | --- |
+| GitHub | `https://github.com/pi-rust/rpi-plugins/releases/download/<releaseTag>/` |
+| CDN | `https://assets.bigfisharc.cn/rpi-plugins/releases/download/<releaseTag>/` |
+
+例如在 tag `v0.2.0` 中，评审工作台 `0.1.2` 的第一张 CDN 截图地址为 `https://assets.bigfisharc.cn/rpi-plugins/releases/download/v0.2.0/review-workbench-0.1.2-screenshot-01.png`。CDN 以 `image/png` 提供图片，并在更新 `latest` 安装目录前回读校验该 tag 的截图和截图目录。历史发行没有截图目录时，调用方仍可使用安装目录。
+
+截图目录包含 `schemaVersion`（整数 `1`）、稳定发行 `releaseTag`，以及 `plugins` 数组。每项包含 `id`、`version` 和按显示顺序排列的 `screenshots`。截图条目包含 `file`（`<id>-<version>-screenshot-<两位序号>.png`，从 `01` 开始）、`alt`（替代文本）和 `sha256`（PNG 字节的小写十六进制 SHA-256）。采集步骤存放在源码清单的 `screenshotCapture` 字段。
 
 ## 本地构建和导入
 

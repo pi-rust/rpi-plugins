@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-context",
+  "version": "0.1.0",
+  "name": "上下文用量",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open-panel",
+      "slot": "sidebar.entries",
+      "scope": "session",
+      "title": "上下文用量",
+      "action": {
+        "type": "openPanel",
+        "target": "main-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main-panel",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "上下文用量",
+      "text": "在输入区页脚和右侧页签显示会话当前上下文占用。",
+      "metric": "contextPercent"
+    },
+    {
+      "type": "ui",
+      "id": "open-settings",
+      "slot": "settings.menu.items",
+      "scope": "device",
+      "title": "上下文用量",
+      "action": {
+        "type": "openSettings",
+        "target": "display-settings"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "display-settings",
+      "slot": "settings.sections",
+      "scope": "device",
+      "title": "上下文用量",
+      "fields": [
+        {
+          "type": "toggle",
+          "id": "show-footer",
+          "label": "在输入区页脚显示",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "ui",
+      "id": "context-footer",
+      "slot": "composer.footer.items",
+      "scope": "session",
+      "title": "上下文",
+      "metric": "contextPercent",
+      "when": {
+        "section": "display-settings",
+        "field": "show-footer",
+        "equals": true
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离 RpiWork 中导入当前 TAR，打开一个演示项目并进入会话。"
+    ],
+    "screenshots": [
+      {
+        "file": "sidebar.png",
+        "alt": "上下文用量的侧栏入口",
+        "steps": [
+          "展开左侧边栏，确认当前演示会话在前台。"
+        ],
+        "expect": "项目导航中显示「上下文用量」。"
+      },
+      {
+        "file": "panel.png",
+        "alt": "上下文用量的右侧面板",
+        "steps": [
+          "点击侧栏「上下文用量」。"
+        ],
+        "expect": "右侧打开上下文用量相关界面。"
+      },
+      {
+        "file": "result.png",
+        "alt": "上下文用量的操作结果",
+        "steps": [
+          "打开「上下文用量」右侧面板。",
+          "在有模型上下文信息的会话发送一条消息。"
+        ],
+        "expect": "页脚及面板显示上下文百分比。"
+      }
+    ]
+  }
+}

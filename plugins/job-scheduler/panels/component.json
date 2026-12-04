@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "job-scheduler",
+  "version": "0.2.2",
+  "title": "定时任务",
+  "description": "管理当前本机项目的定时任务并查看最近运行结果。",
+  "panels": [
+    { "id": "jobs-panel", "title": "定时任务", "slot": "inspector.tabs", "entry": "scheduler.html", "protocol": 1 }
+  ],
+  "actions": {
+    "list-jobs": { "capability": "node.scheduler.list", "localOnly": true },
+    "get-job": { "capability": "node.scheduler.get", "localOnly": true },
+    "save-job": { "capability": "node.scheduler.save", "localOnly": true },
+    "set-job-enabled": { "capability": "node.scheduler.setEnabled", "localOnly": true },
+    "run-job": { "capability": "node.scheduler.run", "localOnly": true },
+    "delete-job": { "capability": "node.scheduler.delete", "localOnly": true }
+  }
+}

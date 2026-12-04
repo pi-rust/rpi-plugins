@@ -11,6 +11,15 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+from screenshots import (
+    INDEX as SCREENSHOTS_INDEX,
+    MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES,
+    has_screenshot_count,
+    read_png,
+    screenshot_name,
+    valid_alt,
+)
+
 INDEX = "plugin-index.json"
 PREFIX = "rpi-plugins/releases"
 CREDENTIALS = ("RPI_RUSTFS_ENDPOINT", "RPI_RUSTFS_BUCKET", "RPI_RUSTFS_ACCESS_KEY", "RPI_RUSTFS_SECRET_KEY")
@@ -34,7 +43,35 @@ def tag_version(tag):
     return tuple(map(int, tag[1:].split(".")))
 
 
-def verify_index(assets, tag):
+def verify_screenshots(assets, tag, entries):
+    path = assets / SCREENSHOTS_INDEX
+    if path.stat().st_size > MAX_SCREENSHOTS_INDEX_BYTES:
+        raise ValueError("Plugin screenshot index exceeds the size limit")
+    index = json.loads(path.read_bytes())
+    galleries = index["plugins"]
+    if (type(index["schemaVersion"]) is not int or index["schemaVersion"] != 1 or index["releaseTag"] != tag
+            or not isinstance(galleries, list) or len(galleries) != len(entries)):
+        raise ValueError("Invalid screenshot index schema, tag or size")
+    remaining = {entry["id"]: entry["version"] for entry in entries}
+    expected = {SCREENSHOTS_INDEX: digest(path)}
+    for gallery in galleries:
+        identity, version = gallery["id"], gallery["version"]
+        shots = gallery["screenshots"]
+        if (not isinstance(identity, str) or identity not in remaining or remaining.pop(identity) != version
+                or not has_screenshot_count(shots)):
+            raise ValueError(f"Screenshot gallery does not match the plugin index: {identity}")
+        for number, shot in enumerate(shots, start=1):
+            name = screenshot_name(identity, version, number)
+            if shot["file"] != name or not valid_alt(shot.get("alt")):
+                raise ValueError(f"Invalid screenshot metadata: {name}")
+            checksum = hashlib.sha256(read_png(assets / name)).hexdigest()
+            if shot["sha256"] != checksum:
+                raise ValueError(f"Plugin screenshot checksum mismatch: {name}")
+            expected[name] = checksum
+    return expected
+
+
+def verify_index(assets, tag, *, require_screenshots=True):
     path = assets / INDEX
     if path.stat().st_size > 256 * 1024:
         raise ValueError("Plugin index exceeds the size limit")
@@ -61,6 +98,8 @@ def verify_index(assets, tag):
             raise ValueError(f"Plugin archive checksum mismatch: {name}")
         expected[name] = checksum
         expected[sidecar] = digest(assets / sidecar)
+    if require_screenshots or (assets / SCREENSHOTS_INDEX).exists():
+        expected.update(verify_screenshots(assets, tag, entries))
     return expected
 
 
@@ -129,7 +168,7 @@ def mirror_asset(path, key, checksum, immutable, storage, environ, base, readbac
         elif not re.search(r"NoSuchKey|\(404\)|status code: 404", result.stderr, re.IGNORECASE):
             raise RuntimeError(f"Unable to inspect RustFS object: {key}")
     if not exists:
-        content_type = "application/json" if path.name == INDEX else "application/octet-stream"
+        content_type = {".json": "application/json", ".png": "image/png"}.get(path.suffix, "application/octet-stream")
         subprocess.run([*storage, "put-object", *destination, "--body", str(path), "--content-type", content_type,
                         "--cache-control", IMMUTABLE if immutable else LATEST,
                         "--metadata", f"sha256={checksum}"], env=environ, check=True, stdout=subprocess.DEVNULL)
@@ -161,7 +200,7 @@ def mirror(repo, tag, require_config):
         assets = root / "assets"
         options = [arg for name in expected for arg in ("--pattern", name)]
         subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--dir", str(assets), *options], check=True)
-        if verify_index(assets, tag) != expected:
+        if verify_index(assets, tag, require_screenshots=False) != expected:
             raise ValueError("Downloaded plugin assets differ from their GitHub digests")
         for name, checksum in expected.items():
             mirror_asset(assets / name, f"{PREFIX}/download/{tag}/{name}", checksum, True,

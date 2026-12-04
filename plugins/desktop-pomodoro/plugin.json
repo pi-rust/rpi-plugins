@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "desktop-pomodoro",
+  "version": "0.2.0",
+  "name": "番茄钟",
+  "engines": {
+    "work": ">=0.1.37, <0.2.0"
+  },
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "desktop-pomodoro-native",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/libdesktop_pomodoro.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/libdesktop_pomodoro.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/libdesktop_pomodoro.so",
+          "linux-x86_64": "resources/native/linux-x86_64/libdesktop_pomodoro.so",
+          "windows-aarch64": "resources/native/windows-aarch64/desktop_pomodoro.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/desktop_pomodoro.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "entry",
+      "scope": "session",
+      "slot": "sidebar.entries",
+      "title": "番茄钟",
+      "action": {
+        "type": "openPanel",
+        "target": "native-panel"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "native-panel",
+      "scope": "session",
+      "slot": "inspector.tabs",
+      "title": "番茄钟",
+      "text": "在项目内保存计时期限和完成轮次，可在重新打开会话后继续。\n\n选择输入区「番茄钟」填入原生斜杠命令。确认草稿后发送。"
+    },
+    {
+      "type": "ui",
+      "id": "run",
+      "scope": "session",
+      "slot": "composer.actions",
+      "title": "番茄钟",
+      "action": {
+        "type": "insertDraft",
+        "text": "/work-focus status"
+      }
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
+      "在项目会话资源中启用 desktop-pomodoro-native，创建一个新会话并完成一轮示例交流。"
+    ],
+    "screenshots": [
+      {
+        "file": "entry.png",
+        "alt": "番茄钟侧栏入口",
+        "steps": [
+          "展开演示项目侧栏。"
+        ],
+        "expect": "侧栏列出「番茄钟」。"
+      },
+      {
+        "file": "composer.png",
+        "alt": "番茄钟写入桌面草稿",
+        "steps": [
+          "从输入区选择「番茄钟」。"
+        ],
+        "expect": "草稿已填入插件操作。"
+      },
+      {
+        "file": "result.png",
+        "alt": "番茄钟的真实操作结果",
+        "steps": [
+          "发送 /work-focus start 1。"
+        ],
+        "expect": "返回启动后真实的倒计时和阶段。"
+      }
+    ]
+  }
+}

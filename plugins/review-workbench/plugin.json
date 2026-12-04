@@ -51,5 +51,31 @@
         { "label": "原生资源", "text": "在本机资源配置中选择评审 Package、Skill 和扩展。扩展在会话中加载后，可运行 /review-checklist。" }
       ]
     }
-  ]
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在兼容版 RpiWork 的隔离测试环境中导入当前插件 TAR。",
+      "打开名为 screenshot-demo 的本地演示项目，在会话资源配置中启用 review-workbench-extension-0-1-2，然后新建一个会话。"
+    ],
+    "screenshots": [
+      {
+        "file": "review-draft.png",
+        "alt": "评审计划模板已填入草稿",
+        "steps": ["在空会话输入 /review-plan。", "选择「拟定评审计划」，保留草稿。"],
+        "expect": "输入框显示「请根据当前改动列出评审计划」及模板的后续内容。"
+      },
+      {
+        "file": "review-menu.png",
+        "alt": "会话输入框的斜杠菜单列出拟定评审计划",
+        "steps": ["在空会话输入 /review-plan，等待斜杠菜单出现。"],
+        "expect": "斜杠菜单中有「拟定评审计划」。"
+      },
+      {
+        "file": "review-checklist.png",
+        "alt": "会话显示代码评审清单",
+        "steps": ["在已加载评审扩展的会话中运行 /review-checklist。", "等待命令完成。"],
+        "expect": "会话中显示「评审清单」和四项检查内容。"
+      }
+    ]
+  }
 }
