@@ -1,6 +1,6 @@
 # 定时任务插件的 WorkrPi 宿主接入
 
-`job-scheduler` 0.2.2 从窗口最左侧图标栏的时钟图标打开「定时任务」。新版入口需要宿主支持 `sidebar.rail.actions` 和 `icon: "clock"`。预览包采用开发宿主当前的 `0.1.37` 作为版本下限，发行包以包含该挂载点并通过验收的版本为准。插件面板已接入 WorkrPi Component Bundle 的 `MessageChannel` 协议。面板提供新建、编辑、暂停、恢复、试跑、删除及查看最近运行结果。下列宿主能力接好后，用户从桌面导入一个 TAR 即可操作。
+`job-scheduler` 0.2.2 从窗口最左侧图标栏的时钟图标打开「定时任务」。WorkrPi `0.1.39` 的归档解析器已支持该插件的 `sidebar.rail.actions` 入口、时钟图标和交互面板。插件面板使用 WorkrPi Component Bundle 的 `MessageChannel` 协议。实际新建、编辑、暂停、恢复、试跑、删除及查看运行结果还需要本机节点接入 `node.scheduler.*`。正式发行的最低版本以完成下列宿主接入和桌面验收的版本为准。
 
 ## 已核对的宿主版本
 
