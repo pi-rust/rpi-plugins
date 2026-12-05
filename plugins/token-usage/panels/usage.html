@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token 用量</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f6f5; --card: #fff; --fg: #202826; --muted: #606e69;
+    --line: #dce3df; --accent: #26765c;
+    --input: #328564; --cache: #75bda6; --output: #dca658;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: auto; padding: 18px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 26px; line-height: 1.2; }
+  h2 { font-size: 15px; }
+  #dates, .hint, #status, #chart-detail { color: var(--muted); font-size: 12px; }
+  #dates { margin-top: 4px; }
+  #status { margin: 8px 0 12px; overflow-wrap: anywhere; }
+  .filters, .range, .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+  .filters { margin-top: 14px; }
+  .picker { position: relative; min-width: 0; max-width: 100%; }
+  .picker > button { display: flex; align-items: center; gap: 7px; max-width: 100%; }
+  .picker > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker > button::after { content: ''; border: 4px solid transparent; border-bottom: 0; border-top-color: currentColor; }
+  .choices { position: absolute; z-index: 1; inset: calc(100% + 4px) auto auto 0; display: grid; min-width: 100%;
+    width: max-content; max-width: min(260px,70vw); max-height: 220px; overflow: auto; padding: 4px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 7px; }
+  .choices button { padding: 5px 8px; text-align: left; overflow-wrap: anywhere; border: 0; border-radius: 4px; background: none; }
+  .choices button:hover, .choices button[aria-pressed="true"] { background: color-mix(in srgb,var(--accent) 16%,var(--card)); }
+  .range { gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  button { color: inherit; font: inherit; cursor: pointer; }
+  button.control { background: var(--card); border: 1px solid var(--line); border-radius: 7px; min-height: 32px; padding: 4px 8px; }
+  button:disabled { cursor: default; opacity: .55; }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .range button { border: 1px solid transparent; background: transparent; padding: 2px 7px; border-radius: 5px; min-height: 26px; }
+  .range button[aria-pressed="true"], .metric.primary { border-color: color-mix(in srgb,var(--accent) 36%,var(--line)); background: color-mix(in srgb,var(--accent) 11%,var(--card)); }
+  .metrics, .overview, .tables { display: grid; gap: 10px; margin-bottom: 10px; }
+  .metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .overview { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+  .tables { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .card { padding: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .metric strong { display: block; margin: 3px 0; font-size: 23px; line-height: 1.2; letter-spacing: -.4px; overflow-wrap: anywhere; }
+  .metric strong, td.num, dd { font-variant-numeric: tabular-nums; }
+  .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .card-top .control { flex-shrink: 0; }
+  .chart { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; margin-top: 14px; }
+  .scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 10px; text-align: right; }
+  .bars { display: grid; gap: 2px; height: 122px; padding: 0 3px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%); }
+  .bar { display: flex; flex-direction: column; justify-content: end; padding: 0; min-width: 0; border: 0; background: none; }
+  .bar:hover, .bar[aria-pressed="true"] { background: color-mix(in srgb,var(--accent) 17%,transparent); }
+  .bar.missing { background: repeating-linear-gradient(135deg,transparent 0 3px,var(--line) 3px 4px); }
+  .bar span { display: block; flex: none; background: var(--series); }
+  .axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  #chart-detail { margin-top: 6px; min-height: 32px; }
+  .legend button { display: flex; align-items: center; gap: 5px; border: 0; padding: 2px; background: transparent; font-size: 11px; }
+  .legend button[aria-pressed="false"] { text-decoration: line-through; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; background: var(--series); }
+  .series-input { --series: var(--input); } .series-cache { --series: var(--cache); } .series-output { --series: var(--output); }
+  #ring { width: min(115px,100%); aspect-ratio: 1; border-radius: 50%; margin: 12px auto; display: grid; place-items: center; background: var(--line); }
+  #ring span { display: grid; place-items: center; width: 76%; aspect-ratio: 1; border-radius: 50%; background: var(--card); font-size: 16px; font-weight: 650; }
+  #mix { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+  #mix li { display: flex; justify-content: space-between; gap: 7px; font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 7px; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 5px 6px 0; }
+  th { color: var(--muted); font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
+  td:first-child { overflow-wrap: anywhere; }
+  details { padding-block: 6px; border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; overflow-wrap: anywhere; }
+  details p { overflow-wrap: anywhere; margin: 4px 0; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 6px 0; font-size: 12px; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; }
+  .more { margin-top: 7px; }
+  @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .tables { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { main { padding: 12px; } .overview { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Token 用量</h1>
+    <p id="dates"></p>
+    <div class="filters" aria-label="用量筛选">
+      <div id="node" class="picker">
+        <button type="button" class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
+        <div id="node-options" class="choices" role="group" aria-label="节点" hidden></div>
+      </div>
+      <div id="model" class="picker">
+        <button type="button" class="control" aria-expanded="false" aria-controls="model-options" disabled><span>全部模型</span></button>
+        <div id="model-options" class="choices" role="group" aria-label="模型" hidden></div>
+      </div>
+      <div class="range" role="group" aria-label="日期范围">
+        <button type="button" data-days="7" aria-pressed="false">7 天</button>
+        <button type="button" data-days="30" aria-pressed="true">30 天</button>
+        <button type="button" data-days="90" aria-pressed="false">90 天</button>
+      </div>
+      <button type="button" id="refresh" class="control" disabled>刷新</button>
+    </div>
+    <p id="status" role="status">正在连接用量接口…</p>
+  </header>
+  <section class="metrics" aria-label="用量摘要">
+    <article class="card metric primary"><span>总 Token</span><strong id="total">—</strong><p class="hint" id="total-note">所选范围</p></article>
+    <article class="card metric"><span>请求次数</span><strong id="requests">—</strong><p class="hint" id="session-count">会话数 —</p></article>
+    <article class="card metric"><span>缓存命中率</span><strong id="hit">—</strong><p class="hint" id="cached">缓存读取 —</p></article>
+    <article class="card metric"><span>记录费用</span><strong id="cost">—</strong><p class="hint">USD</p></article>
+  </section>
+  <div class="overview">
+    <section class="card" aria-labelledby="trend-title">
+      <div class="card-top">
+        <div><h2 id="trend-title">用量趋势</h2><p class="hint" id="trend-status">按日查询各类 Token</p></div>
+        <button type="button" id="trend" class="control" disabled>加载趋势</button>
+      </div>
+      <div id="chart-view" hidden>
+        <div class="chart" aria-label="堆叠用量柱状图">
+          <div class="scale" aria-hidden="true"><span id="peak"></span><span>0</span></div><div class="bars" id="bars"></div>
+          <div class="axis" aria-hidden="true"><span id="start-label"></span><span id="end-label"></span></div>
+        </div>
+        <p id="chart-detail" aria-live="polite">选择柱条查看明细</p>
+        <div class="legend" role="group" aria-label="图表显示项">
+          <button type="button" data-series="input" aria-pressed="true"><span class="dot series-input"></span>未缓存输入</button>
+          <button type="button" data-series="cache" aria-pressed="true"><span class="dot series-cache"></span>缓存读取</button>
+          <button type="button" data-series="output" aria-pressed="true"><span class="dot series-output"></span>输出</button>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="mix-title">
+      <h2 id="mix-title">Token 构成</h2>
+      <div id="ring" aria-hidden="true"><span id="ring-total">—</span></div>
+      <ul id="mix"></ul>
+    </section>
+  </div>
+  <div class="tables">
+    <section class="card" aria-labelledby="models-title">
+      <h2 id="models-title">模型用量</h2><p class="hint">按总 Token 排序</p>
+      <div class="scroll"><table><thead><tr><th scope="col">模型</th><th scope="col" class="num">Token</th><th scope="col" class="num">占比</th><th scope="col" class="num">费用</th></tr></thead><tbody id="model-rows"></tbody></table></div>
+    </section>
+    <section class="card" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">会话用量</h2><p class="hint">按总 Token 排序，展开查看明细</p>
+      <div id="sessions"></div>
+      <button type="button" id="more" class="control more" hidden>显示更多会话</button>
+    </section>
+  </div>
+  <p class="hint">未缓存输入含缓存写入。缓存命中率为缓存读取占全部输入的比例。— 表示缺少记录。</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const nodePicker = makePicker($('node'), () => void loadUsage());
+const modelPicker = makePicker($('model'), () => {
+  sessionLimit = sessionBatch;
+  drawSummary();
+});
+const daysButtons = [...document.querySelectorAll('[data-days]')];
+const series = [
+  ['input', '未缓存输入'], ['cache', '缓存读取'], ['output', '输出'],
+];
+const visibleSeries = new Set(series.map(([key]) => key));
+const format = new Intl.NumberFormat('zh-CN');
+const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 });
+const fullDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric' });
+const shortDate = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
+const sessionBatch = 25;
+const pending = new Map();
+let port;
+let sequence = 0;
+let queue = Promise.resolve();
+let nodes = [];
+let needsNodes = true;
+let revision = 0;
+let days = 30;
+let current;
+let chart = [];
+let selectedBucket = -1;
+let sessionLimit = sessionBatch;
+
+function label(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function makePicker(root, change) {
+  const trigger = root.querySelector('button');
+  const caption = trigger.querySelector('span');
+  const choices = root.querySelector('.choices');
+  const all = caption.textContent;
+  let selected = '';
+
+  function show(open) {
+    choices.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+
+  function choose(value, name) {
+    selected = value;
+    caption.textContent = name;
+    for (const button of choices.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.value === value));
+    }
+  }
+
+  trigger.addEventListener('click', () => show(choices.hidden));
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !choices.hidden) {
+      event.stopPropagation();
+      show(false);
+      trigger.focus();
+    }
+  });
+  root.addEventListener('focusout', event => {
+    if (event.relatedTarget && !root.contains(event.relatedTarget)) show(false);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!root.contains(event.target)) show(false);
+  });
+
+  return {
+    get value() { return selected; },
+    set disabled(disabled) {
+      trigger.disabled = disabled;
+      if (disabled) show(false);
+    },
+    setOptions(options) {
+      const entries = [['', all], ...options];
+      const active = entries.find(([value]) => value === selected) ?? entries[0];
+      choices.replaceChildren(...entries.map(([value, name]) => {
+        const option = label('button', name);
+        option.type = 'button';
+        option.dataset.value = value;
+        option.addEventListener('click', () => {
+          show(false);
+          trigger.focus();
+          if (selected === value) return;
+          choose(value, name);
+          change();
+        });
+        return option;
+      }));
+      choose(...active);
+    },
+  };
+}
+
+function wireCall(action, args) {
+  return new Promise((resolve, reject) => {
+    const id = String(++sequence);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('查询超时，请重试。'));
+    }, 25000);
+    pending.set(id, { resolve, reject, timer });
+    port.postMessage({ type: 'call', id, action, arguments: args });
+  });
+}
+
+function call(action, args, load) {
+  const request = queue.then(() => load === revision ? wireCall(action, args) : undefined);
+  queue = request.catch(() => {});
+  return request;
+}
+
+function applyTheme(message) {
+  if (!['light', 'dark'].includes(message.mode)) return;
+  const root = document.documentElement.style;
+  root.colorScheme = message.mode;
+  for (const name of ['--bg', '--card', '--fg', '--muted', '--line', '--accent']) {
+    const value = message.values?.[name];
+    if (typeof value === 'string' && /^#[0-9a-f]{8}$/i.test(value)) root.setProperty(name, value);
+  }
+}
+
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  window.removeEventListener('message', connect);
+  port = event.ports[0];
+  port.onmessage = ({ data }) => {
+    if (data?.type === 'theme') return applyTheme(data);
+    if (data?.type !== 'result') return;
+    const request = pending.get(data.id);
+    if (!request) return;
+    pending.delete(data.id);
+    clearTimeout(request.timer);
+    if (typeof data.error === 'string') request.reject(new Error(data.error));
+    else request.resolve(data.value);
+  };
+  void loadUsage(true);
+}
+
+function offsetDate(date, offset) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
+}
+
+function modelKey(row) {
+  return JSON.stringify([row.provider ?? null, row.model ?? null]);
+}
+
+function modelName(row) {
+  return [row.provider, row.model].filter(Boolean).join(' / ') || '未知模型';
+}
+
+function display(value, formatter = format) {
+  return value === undefined ? '—' : formatter.format(value);
+}
+
+function metric(value) {
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function totals(rows) {
+  const sum = (read) => {
+    let total = 0;
+    for (const row of rows) {
+      const value = metric(read(row));
+      if (value === undefined) return undefined;
+      total += value;
+    }
+    return metric(total);
+  };
+  return {
+    total: sum(row => row.totalTokens), requests: sum(row => row.requests),
+    input: sum(row => metric(row.input) + metric(row.cacheWrite)), cache: sum(row => row.cacheRead),
+    output: sum(row => row.output), cost: rows.length ? sum(row => row.cost) : undefined,
+  };
+}
+
+function group(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    const id = key(row);
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  return [...groups.values()].map(items => ({ row: items[0], items, usage: totals(items) }));
+}
+
+function compareUsage(a, b) {
+  return (b.usage.total ?? -1) - (a.usage.total ?? -1);
+}
+
+function forModel(rows) {
+  return modelPicker.value ? rows.filter(row => modelKey(row) === modelPicker.value) : rows;
+}
+
+function drawModelRows(groups, sum) {
+  const body = $('model-rows');
+  body.replaceChildren();
+  if (!groups.length) {
+    const cell = label('td', '没有用量记录', 'hint');
+    cell.colSpan = 4;
+    body.append(document.createElement('tr'));
+    body.firstChild.append(cell);
+    return;
+  }
+  for (const { row, usage } of groups) {
+    const share = sum > 0 && usage.total !== undefined ? usage.total / sum : undefined;
+    const line = document.createElement('tr');
+    line.append(label('td', modelName(row)), label('td', display(usage.total, compact), 'num'),
+      label('td', display(share, percent), 'num'), label('td', display(usage.cost, currency), 'num'));
+    body.append(line);
+  }
+}
+
+function drawSessionRows(groups) {
+  const container = $('sessions');
+  container.replaceChildren();
+  if (!groups.length) container.append(label('p', '没有用量记录', 'hint'));
+  for (const { row, items, usage } of groups.slice(0, sessionLimit)) {
+    const details = document.createElement('details');
+    const summary = label('summary', `${row.sessionId} · ${display(usage.total, compact)} Token`);
+    const info = label('p', `${row.nodeName} · ${items.map(modelName).join('、')}`, 'hint');
+    const list = document.createElement('dl');
+    for (const [name, value] of [['总 Token', display(usage.total)],
+      ...series.map(([key, name]) => [name, display(usage[key])]),
+      ['请求次数', display(usage.requests)], ['记录费用', display(usage.cost, currency)]]) {
+      list.append(label('dt', name), label('dd', value));
+    }
+    details.append(summary, info, list);
+    container.append(details);
+  }
+  $('more').hidden = groups.length <= sessionLimit;
+}
+
+function drawSummary() {
+  const rows = forModel(current?.rows ?? []);
+  const available = current?.reports.length > 0;
+  const usage = available ? totals(rows) : {};
+  const buckets = series.map(([key, name]) => [key, name, usage[key]]);
+  const denominator = usage.input + usage.cache;
+  const hit = denominator > 0 ? usage.cache / denominator : undefined;
+  const split = buckets.reduce((sum, [, , value]) => sum + value, 0);
+  const groups = group(rows, row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage);
+  $('total').textContent = display(usage.total, compact);
+  $('total-note').textContent = usage.total === undefined ? '所选范围' : `${display(usage.total)} Token`;
+  $('requests').textContent = display(usage.requests);
+  $('session-count').textContent = `会话数 ${available ? display(groups.length) : '—'}`;
+  $('hit').textContent = display(hit, percent);
+  $('cached').textContent = `缓存读取 ${display(usage.cache, compact)}`;
+  $('cost').textContent = display(usage.cost, currency);
+  $('ring-total').textContent = display(metric(split), compact);
+  const inputEnd = usage.input / split * 100;
+  const cacheEnd = denominator / split * 100;
+  $('ring').style.background = split > 0
+    ? `conic-gradient(var(--input) 0 ${inputEnd}%,var(--cache) ${inputEnd}% ${cacheEnd}%,var(--output) ${cacheEnd}% 100%)`
+    : '';
+  $('mix').replaceChildren(...buckets.map(([key, name, value]) => {
+    const description = label('span', name);
+    description.prepend(label('span', '', `dot series-${key}`));
+    const item = document.createElement('li');
+    item.append(description, label('strong', display(value, compact)));
+    return item;
+  }));
+  drawModelRows(group(rows, modelKey).sort(compareUsage), usage.total);
+  drawSessionRows(groups);
+  drawChart();
+}
+
+function chooseModel(rows) {
+  const choices = group(rows, modelKey).sort(compareUsage);
+  modelPicker.setOptions(choices.map(({ row }) => [modelKey(row), modelName(row)]));
+  modelPicker.disabled = !choices.length;
+}
+
+async function queryNodes(start, end, selection, load) {
+  const reports = [];
+  const failures = [];
+  for (const node of selection) {
+    if (load !== revision) return;
+    try {
+      const report = await call('query-usage', { nodeId: node.id, startMs: +start, endMs: +end }, load);
+      if (load !== revision) return;
+      if (!Array.isArray(report?.sessions)) throw new Error('用量响应格式无效。');
+      reports.push({ node, report });
+    } catch (error) {
+      failures.push(`${node.name}：${error.message}`);
+    }
+  }
+  const rows = reports.flatMap(({ node, report }) => report.sessions.map(row => ({
+    ...row, nodeId: node.id, nodeName: node.name,
+  })));
+  return { reports, rows, failures };
+}
+
+function showStatus(result) {
+  const notices = [];
+  if (result.reports.length) {
+    notices.push(result.rows.length ? `已读取 ${result.reports.length} 个节点的记录。` : '所选范围暂无用量记录。');
+  }
+  for (const { node, report } of result.reports) {
+    const parts = [];
+    if (report.incompleteSessions) parts.push(`${display(report.incompleteSessions)} 个会话的记录不完整`);
+    if (report.skippedRecords) parts.push(`跳过 ${display(report.skippedRecords)} 条记录`);
+    if (report.truncated) parts.push('查询达到上限，结果仅覆盖部分历史');
+    if (parts.length) notices.push(`${node.name}：${parts.join('，')}。`);
+  }
+  $('status').textContent = [...notices, ...result.failures].join(' ');
+}
+
+async function loadUsage(refreshNodes = false) {
+  if (!port) return;
+  needsNodes ||= refreshNodes;
+  const load = ++revision;
+  const end = offsetDate(new Date(), 1);
+  const start = offsetDate(end, -days);
+  $('dates').textContent = `${fullDate.format(start)} – ${fullDate.format(offsetDate(end, -1))}`;
+  $('refresh').disabled = true;
+  $('trend').disabled = true;
+  $('trend').textContent = '加载趋势';
+  $('trend-status').textContent = days === 90 ? '每 3 天汇总' : '按日汇总';
+  $('status').textContent = '正在读取历史用量…';
+  modelPicker.disabled = true;
+  current = undefined;
+  sessionLimit = sessionBatch;
+  chart = [];
+  selectedBucket = -1;
+  drawSummary();
+  try {
+    if (needsNodes) {
+      nodePicker.disabled = true;
+      const available = await call('list-nodes', {}, load);
+      if (load !== revision) return;
+      if (!Array.isArray(available)) throw new Error('节点列表格式无效。');
+      nodes = available;
+      needsNodes = false;
+      nodePicker.setOptions(nodes.map(node => [node.id, node.name]));
+    }
+    nodePicker.disabled = nodes.length < 2;
+    const selection = nodes.filter(node => !nodePicker.value || node.id === nodePicker.value);
+    if (!selection.length) {
+      $('status').textContent = '连接 WorkrPi 节点后，点击刷新读取历史用量。';
+      chooseModel([]);
+      return;
+    }
+    const result = await queryNodes(start, end, selection, load);
+    if (load !== revision) return;
+    current = { ...result, start, end, selection, bucketDays: days === 90 ? 3 : 1 };
+    chooseModel(result.rows);
+    showStatus(result);
+    $('trend').disabled = !result.reports.length;
+    drawSummary();
+  } catch (error) {
+    if (load === revision) $('status').textContent = error.message;
+  } finally {
+    if (load === revision) $('refresh').disabled = false;
+  }
+}
+
+function bucketLabel(bucket) {
+  const last = offsetDate(bucket.end, -1);
+  const first = shortDate.format(bucket.start);
+  return +last === +bucket.start ? first : `${first}–${shortDate.format(last)}`;
+}
+
+function bucketDescription(bucket, usage) {
+  const date = bucketLabel(bucket);
+  if (!usage) return `${date} · 趋势数据不完整`;
+  const metrics = series.filter(([key]) => visibleSeries.has(key))
+    .map(([key, name]) => `${name} ${display(usage[key])}`);
+  if (bucket.partial) metrics.push('含不完整会话记录');
+  return [date, ...metrics].join(' · ');
+}
+
+function drawChart() {
+  $('chart-view').hidden = !chart.length;
+  if (!chart.length) return;
+  const buckets = chart.map(bucket => bucket.result && !bucket.limited ? totals(forModel(bucket.result.rows)) : null);
+  const height = usage => series.reduce((sum, [key]) => sum + (visibleSeries.has(key) ? usage?.[key] ?? 0 : 0), 0);
+  const peak = Math.max(1, ...buckets.map(height));
+  $('peak').textContent = compact.format(peak);
+  $('start-label').textContent = shortDate.format(chart[0].start);
+  $('end-label').textContent = shortDate.format(offsetDate(chart.at(-1).end, -1));
+  const container = $('bars');
+  container.style.gridTemplateColumns = `repeat(${chart.length},minmax(0,1fr))`;
+  const bars = chart.map((bucket, index) => {
+    const usage = buckets[index];
+    const missing = !usage || bucket.partial || series.some(([key]) => visibleSeries.has(key) && usage[key] === undefined);
+    const button = label('button', '', missing ? 'bar missing' : 'bar');
+    button.type = 'button';
+    button.setAttribute('aria-label', bucketDescription(bucket, usage));
+    button.setAttribute('aria-pressed', String(index === selectedBucket));
+    for (const [key] of [...series].reverse()) {
+      if (!visibleSeries.has(key) || !usage?.[key]) continue;
+      const piece = label('span', '', `series-${key}`);
+      piece.style.height = `${usage[key] / peak * 100}%`;
+      button.append(piece);
+    }
+    button.addEventListener('click', () => {
+      bars[selectedBucket]?.setAttribute('aria-pressed', 'false');
+      selectedBucket = index;
+      button.setAttribute('aria-pressed', 'true');
+      $('chart-detail').textContent = bucketDescription(bucket, usage);
+    });
+    return button;
+  });
+  container.replaceChildren(...bars);
+  $('chart-detail').textContent = selectedBucket < 0 ? '选择柱条查看明细' : bucketDescription(chart[selectedBucket], buckets[selectedBucket]);
+}
+
+async function loadTrend() {
+  if (!current || $('trend').disabled) return;
+  const load = revision;
+  const { start, end, selection, bucketDays } = current;
+  const buckets = [];
+  for (let date = start; date < end; date = offsetDate(date, bucketDays)) {
+    buckets.push({ start: date, end: offsetDate(date, bucketDays) });
+  }
+  chart = buckets;
+  selectedBucket = -1;
+  $('trend').disabled = true;
+  drawChart();
+  let completed = 0;
+  let missing = 0;
+  for (const bucket of [...buckets].reverse()) {
+    $('trend-status').textContent = `正在读取趋势 ${completed + 1}/${buckets.length}`;
+    const result = await queryNodes(bucket.start, bucket.end, selection, load);
+    if (load !== revision) return;
+    bucket.result = result;
+    bucket.limited = Boolean(result.failures.length || result.reports.some(({ report }) => report.truncated));
+    bucket.partial = result.reports.some(({ report }) => report.incompleteSessions || report.skippedRecords);
+    completed++;
+    if (bucket.limited) missing++;
+    drawChart();
+    if (bucket.limited) break;
+  }
+  if (missing) {
+    $('trend-status').textContent = `趋势仅覆盖部分日期。已完成 ${completed - missing}/${buckets.length} 个时间段。`;
+    $('trend').disabled = false;
+    $('trend').textContent = '重试趋势';
+  } else {
+    const granularity = bucketDays > 1 ? '每 3 天汇总' : '按日汇总';
+    $('trend-status').textContent = buckets.some(bucket => bucket.partial)
+      ? `${granularity}，含不完整记录` : granularity;
+    $('trend').textContent = '趋势已加载';
+  }
+}
+
+for (const button of daysButtons) {
+  button.addEventListener('click', () => {
+    const next = Number(button.dataset.days);
+    if (!port || next === days) return;
+    days = next;
+    for (const option of daysButtons) option.setAttribute('aria-pressed', String(option === button));
+    void loadUsage(!nodes.length);
+  });
+}
+$('more').addEventListener('click', () => {
+  sessionLimit += sessionBatch;
+  drawSessionRows(group(forModel(current.rows), row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage));
+});
+$('refresh').addEventListener('click', () => void loadUsage(true));
+$('trend').addEventListener('click', () => void loadTrend());
+for (const button of document.querySelectorAll('[data-series]')) {
+  button.addEventListener('click', () => {
+    const key = button.dataset.series;
+    if (visibleSeries.has(key)) {
+      if (visibleSeries.size === 1) return;
+      visibleSeries.delete(key);
+    } else visibleSeries.add(key);
+    button.setAttribute('aria-pressed', String(visibleSeries.has(key)));
+    drawChart();
+  });
+}
+window.addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</body>
+</html>

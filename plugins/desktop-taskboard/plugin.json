@@ -58,33 +58,62 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
-      "在项目会话资源中启用 desktop-taskboard-native，创建一个新会话并完成一轮示例交流。"
+      "在隔离的 WorkrPi 0.1.39 或更新兼容版中导入当前插件 TAR，打开仅含公开数据的本机项目「发行演示」。",
+      "在项目会话资源中启用 desktop-taskboard-native，创建新会话「桌面插件实测」。",
+      "有会话步骤时，使用可公开的演示模型和数据。英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
-        "file": "entry.png",
-        "alt": "任务看板侧栏入口",
+        "file": "board.png",
+        "alt": "看板与任务卡。 看板显示两张任务，第二张处于进行中。",
         "steps": [
-          "展开演示项目侧栏。"
+          "发送 /work-tasks add 核对发行版本 和 /work-tasks add 检查发行包校验码。",
+          "发送 /work-tasks move 2 doing，再发送 /work-tasks list。"
         ],
-        "expect": "侧栏列出「任务看板」。"
+        "expect": "看板显示两张任务，第二张处于进行中。"
       },
       {
-        "file": "composer.png",
-        "alt": "任务看板写入桌面草稿",
+        "file": "add-task.png",
+        "alt": "新建卡片结果。 返回已添加待办 #1 及任务标题。",
         "steps": [
-          "从输入区选择「任务看板」。"
+          "发送 /work-tasks add 核对发行版本。"
         ],
-        "expect": "草稿已填入插件操作。"
+        "expect": "返回已添加待办 #1 及任务标题。"
       },
       {
-        "file": "result.png",
-        "alt": "任务看板的真实操作结果",
+        "file": "draft.png",
+        "alt": "输入区草稿。 输入框显示 /work-tasks list。",
         "steps": [
-          "发送 /work-tasks add 检查构建产物。"
+          "从输入区选择「任务看板」，保留草稿。"
         ],
-        "expect": "看板返回新增待办的稳定编号。"
+        "expect": "输入框显示 /work-tasks list。"
+      },
+      {
+        "file": "board-en.png",
+        "alt": "Board and task cards. The board shows the four column counts and one row each in To Do and In Progress.",
+        "steps": [
+          "Create two demo tasks, move task 2 to doing, and send /work-tasks list.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The board shows the four column counts and one row each in To Do and In Progress."
+      },
+      {
+        "file": "add-task-en.png",
+        "alt": "New task result. The result shows newly added task #1 and its title.",
+        "steps": [
+          "In an empty board, send /work-tasks add 核对发行版本.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The result shows newly added task #1 and its title."
+      },
+      {
+        "file": "draft-en.png",
+        "alt": "Composer draft. The composer shows /work-tasks list.",
+        "steps": [
+          "Select Task Board in the composer and leave the draft unsent.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The composer shows /work-tasks list."
       }
     ]
   }

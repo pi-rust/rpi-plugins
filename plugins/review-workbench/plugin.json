@@ -54,27 +54,61 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在兼容版 RpiWork 的隔离测试环境中导入当前插件 TAR。",
-      "打开名为 screenshot-demo 的本地演示项目，在会话资源配置中启用 review-workbench-extension-0-1-2，然后新建一个会话。"
+      "在兼容版 WorkrPi 的隔离测试环境中导入当前插件 TAR。",
+      "打开名为 screenshot-demo 的本地演示项目，在会话资源配置中启用 review-workbench-extension-0-1-2，然后新建一个会话。",
+      "英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
+        "file": "review-checklist.png",
+        "alt": "原生代码评审清单。 输入区显示评审清单和四项完整检查内容。",
+        "steps": [
+          "启用评审扩展，在演示会话运行 /review-checklist。"
+        ],
+        "expect": "输入区显示评审清单和四项完整检查内容。"
+      },
+      {
         "file": "review-draft.png",
-        "alt": "评审计划模板已填入草稿",
-        "steps": ["在空会话输入 /review-plan。", "选择「拟定评审计划」，保留草稿。"],
-        "expect": "输入框显示「请根据当前改动列出评审计划」及模板的后续内容。"
+        "alt": "评审计划草稿。 输入框显示含预期行为、边界条件及回归测试的草稿。",
+        "steps": [
+          "输入 /review-plan，选择「拟定评审计划」，保留草稿。"
+        ],
+        "expect": "输入框显示含预期行为、边界条件及回归测试的草稿。"
       },
       {
         "file": "review-menu.png",
-        "alt": "会话输入框的斜杠菜单列出拟定评审计划",
-        "steps": ["在空会话输入 /review-plan，等待斜杠菜单出现。"],
-        "expect": "斜杠菜单中有「拟定评审计划」。"
+        "alt": "评审模板入口。 菜单可见「拟定评审计划」，草稿显示 /review-plan。",
+        "steps": [
+          "输入 /review-plan 并保持斜杠菜单开启。"
+        ],
+        "expect": "菜单可见「拟定评审计划」，草稿显示 /review-plan。"
       },
       {
-        "file": "review-checklist.png",
-        "alt": "会话显示代码评审清单",
-        "steps": ["在已加载评审扩展的会话中运行 /review-checklist。", "等待命令完成。"],
-        "expect": "会话中显示「评审清单」和四项检查内容。"
+        "file": "review-checklist-en.png",
+        "alt": "Native code review checklist. The composer notice shows the title and four complete checklist items.",
+        "steps": [
+          "In a session with the review extension loaded, run /review-checklist.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The composer notice shows the title and four complete checklist items."
+      },
+      {
+        "file": "review-draft-en.png",
+        "alt": "Review plan draft. The draft asks for expected behavior, edge cases, and regression tests.",
+        "steps": [
+          "Select Draft Review Plan from /review-plan and leave the draft unsent.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The draft asks for expected behavior, edge cases, and regression tests."
+      },
+      {
+        "file": "review-menu-en.png",
+        "alt": "Review template in the slash menu. The menu shows the review plan template and the composer shows /review-plan.",
+        "steps": [
+          "Type /review-plan and keep the slash menu open.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The menu shows the review plan template and the composer shows /review-plan."
       }
     ]
   }

@@ -1,6 +1,10 @@
 # rpi-cron
 
+中文 · [English](README.en.md)
+
 `rpi-cron` 是 rpi 的原生定时任务扩展。任务可以运行本地命令，也可以在独立的非交互 rpi 进程中发送提示词。每个任务保留最近一次运行的状态、退出码和输出。
+
+![在示例仓库手动执行 git-status 任务后，用 rpi --cron-list 查看成功状态、退出码和标准输出](promo/cron-run.png)
 
 ## 安装和加载
 

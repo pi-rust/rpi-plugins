@@ -91,33 +91,63 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在隔离 RpiWork 中导入当前 TAR，打开一个演示项目并进入会话。"
+      "在隔离的 WorkrPi 0.1.39 或更新兼容版中导入当前插件 TAR，打开仅含公开数据的本机项目「发行演示」。",
+      "创建并打开演示会话「桌面插件实测」。",
+      "有会话步骤时，使用可公开的演示模型和数据。英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
-        "file": "sidebar.png",
-        "alt": "Token 用量的侧栏入口",
+        "file": "session-counters.png",
+        "alt": "输入面板与输入输出计数。 输入和输出均显示非零累计值。",
         "steps": [
-          "展开左侧边栏，确认当前演示会话在前台。"
+          "完成两轮调用模型的演示对话。",
+          "展开 Token 用量页签，查看输入区页脚。"
         ],
-        "expect": "项目导航中显示「Token 用量」。"
+        "expect": "输入和输出均显示非零累计值。"
       },
       {
-        "file": "panel.png",
-        "alt": "Token 用量的右侧面板",
+        "file": "input-panel.png",
+        "alt": "输入 Token 页签。 右侧显示输入 Token 及累计计数。",
         "steps": [
-          "点击侧栏「Token 用量」。"
+          "完成一轮交流并打开「Token 用量」。"
         ],
-        "expect": "右侧打开Token 用量相关界面。"
+        "expect": "右侧显示输入 Token 及累计计数。"
       },
       {
-        "file": "result.png",
-        "alt": "Token 用量的操作结果",
+        "file": "session-footer.png",
+        "alt": "输入区页脚。 相同页脚显示输入 Token 和输出 Token。",
         "steps": [
-          "打开「Token 用量」右侧面板。",
-          "在已配置模型的会话完成两轮对话。"
+          "在演示会话完成一轮回复。",
+          "查看输入区页脚。"
         ],
-        "expect": "页脚显示两个方向的 Token 数值。"
+        "expect": "相同页脚显示输入 Token 和输出 Token。"
+      },
+      {
+        "file": "session-counters-en.png",
+        "alt": "Input panel and live counters. The input and output token totals are both positive.",
+        "steps": [
+          "Complete two exchanges, open the Token Usage inspector, and keep the composer footer visible.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The input and output token totals are both positive."
+      },
+      {
+        "file": "input-panel-en.png",
+        "alt": "Input token inspector. The input token tab shows its cumulative count.",
+        "steps": [
+          "Complete one exchange and select Token Usage in the sidebar.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The input token tab shows its cumulative count."
+      },
+      {
+        "file": "session-footer-en.png",
+        "alt": "Composer footer. The footer shows both input and output token counts.",
+        "steps": [
+          "Complete one exchange and inspect the composer footer.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The footer shows both input and output token counts."
       }
     ]
   }

@@ -58,33 +58,63 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
-      "在项目会话资源中启用 desktop-git-native，创建一个新会话并完成一轮示例交流。"
+      "在隔离的 WorkrPi 0.1.39 或更新兼容版中导入当前插件 TAR，打开仅含公开数据的本机项目「发行演示」。",
+      "在项目会话资源中启用 desktop-git-native，创建新会话「桌面插件实测」。",
+      "有会话步骤时，使用可公开的演示模型和数据。英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
-        "file": "entry.png",
-        "alt": "Git 状态侧栏入口",
+        "file": "worktree.png",
+        "alt": "当前分支与工作区。 返回 main 分支和未跟踪的文件。",
         "steps": [
-          "展开演示项目侧栏。"
-        ],
-        "expect": "侧栏列出「Git 状态」。"
-      },
-      {
-        "file": "composer.png",
-        "alt": "Git 状态写入桌面草稿",
-        "steps": [
-          "从输入区选择「Git 状态」。"
-        ],
-        "expect": "草稿已填入插件操作。"
-      },
-      {
-        "file": "result.png",
-        "alt": "Git 状态的真实操作结果",
-        "steps": [
+          "在演示仓库保留未跟踪的 CHANGELOG.md。",
           "发送 /work-git status。"
         ],
-        "expect": "返回真实分支及当前工作区改动。"
+        "expect": "返回 main 分支和未跟踪的文件。"
+      },
+      {
+        "file": "history.png",
+        "alt": "Git 提交摘要。 显示提交哈希和对应说明。",
+        "steps": [
+          "在项目中提交 README.md，提交说明为 Add public release guide。",
+          "发送 /work-git log。"
+        ],
+        "expect": "显示提交哈希和对应说明。"
+      },
+      {
+        "file": "draft.png",
+        "alt": "输入区草稿。 输入框显示 /work-git status。",
+        "steps": [
+          "从输入区选择「Git 状态」，保留草稿。"
+        ],
+        "expect": "输入框显示 /work-git status。"
+      },
+      {
+        "file": "worktree-en.png",
+        "alt": "Branch and working tree. The result shows main and the actual untracked files.",
+        "steps": [
+          "Leave CHANGELOG.md untracked on the demo repository's main branch. Send /work-git status.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The result shows main and the actual untracked files."
+      },
+      {
+        "file": "history-en.png",
+        "alt": "Git commit summary. The commit hash and message are visible.",
+        "steps": [
+          "Commit README.md with the message Add public release guide. Send /work-git log.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The commit hash and message are visible."
+      },
+      {
+        "file": "draft-en.png",
+        "alt": "Composer draft. The composer shows /work-git status.",
+        "steps": [
+          "Select Git Status in the composer and leave the draft unsent.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The composer shows /work-git status."
       }
     ]
   }

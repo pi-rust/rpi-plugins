@@ -58,33 +58,61 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
-      "在项目会话资源中启用 desktop-pomodoro-native，创建一个新会话并完成一轮示例交流。"
+      "在隔离的 WorkrPi 0.1.39 或更新兼容版中导入当前插件 TAR，打开仅含公开数据的本机项目「发行演示」。",
+      "在项目会话资源中启用 desktop-pomodoro-native，创建新会话「桌面插件实测」。",
+      "有会话步骤时，使用可公开的演示模型和数据。英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
-        "file": "entry.png",
-        "alt": "番茄钟侧栏入口",
+        "file": "focus.png",
+        "alt": "专注计时结果。 返回专注阶段及 25 分钟计时状态。",
         "steps": [
-          "展开演示项目侧栏。"
+          "在空白演示项目中发送 /work-focus start 25。"
         ],
-        "expect": "侧栏列出「番茄钟」。"
+        "expect": "返回专注阶段及 25 分钟计时状态。"
       },
       {
-        "file": "composer.png",
-        "alt": "番茄钟写入桌面草稿",
+        "file": "pause.png",
+        "alt": "暂停计时结果。 返回暂停状态、专注阶段和剩余时间。",
         "steps": [
-          "从输入区选择「番茄钟」。"
+          "先开始专注计时，再发送 /work-focus pause。"
         ],
-        "expect": "草稿已填入插件操作。"
+        "expect": "返回暂停状态、专注阶段和剩余时间。"
       },
       {
-        "file": "result.png",
-        "alt": "番茄钟的真实操作结果",
+        "file": "draft.png",
+        "alt": "输入区草稿。 输入框显示 /work-focus status。",
         "steps": [
-          "发送 /work-focus start 1。"
+          "从输入区选择「番茄钟」，保留草稿。"
         ],
-        "expect": "返回启动后真实的倒计时和阶段。"
+        "expect": "输入框显示 /work-focus status。"
+      },
+      {
+        "file": "focus-en.png",
+        "alt": "Focus timer result. The timer shows the focus phase and a 25-minute duration.",
+        "steps": [
+          "Send /work-focus start 25 in a new demo project.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The timer shows the focus phase and a 25-minute duration."
+      },
+      {
+        "file": "pause-en.png",
+        "alt": "Paused timer result. The result shows the paused focus phase and remaining time.",
+        "steps": [
+          "Start a focus timer, then send /work-focus pause.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The result shows the paused focus phase and remaining time."
+      },
+      {
+        "file": "draft-en.png",
+        "alt": "Composer draft. The composer shows /work-focus status.",
+        "steps": [
+          "Select Pomodoro Timer in the composer and leave the draft unsent.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The composer shows /work-focus status."
       }
     ]
   }

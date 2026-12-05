@@ -58,33 +58,63 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在隔离的 WorkrPi 中导入当前平台的插件 TAR，打开一个演示项目。",
-      "在项目会话资源中启用 desktop-session-search-native，创建一个新会话并完成一轮示例交流。"
+      "在隔离的 WorkrPi 0.1.39 或更新兼容版中导入当前插件 TAR，打开仅含公开数据的本机项目「发行演示」。",
+      "在项目会话资源中启用 desktop-session-search-native，创建新会话「桌面插件实测」。",
+      "有会话步骤时，使用可公开的演示模型和数据。英文版保留实拍界面，使用英文标题和标注。"
     ],
     "screenshots": [
       {
-        "file": "entry.png",
-        "alt": "会话搜索侧栏入口",
+        "file": "search-results.png",
+        "alt": "会话搜索结果。 返回两条匹配及用户、助手的对应消息片段。",
         "steps": [
-          "展开演示项目侧栏。"
+          "在演示会话中完成包含「发布」的交流。",
+          "发送 /work-search 发布。"
         ],
-        "expect": "侧栏列出「会话搜索」。"
+        "expect": "返回两条匹配及用户、助手的对应消息片段。"
       },
       {
-        "file": "composer.png",
-        "alt": "会话搜索写入桌面草稿",
+        "file": "narrow-search.png",
+        "alt": "关键词进一步筛选。 返回一条匹配，片段包含校验码。",
         "steps": [
-          "从输入区选择「会话搜索」。"
+          "准备含「校验码」的助手回复。",
+          "发送 /work-search 校验码。"
         ],
-        "expect": "草稿已填入插件操作。"
+        "expect": "返回一条匹配，片段包含校验码。"
       },
       {
-        "file": "result.png",
-        "alt": "会话搜索的真实操作结果",
+        "file": "draft.png",
+        "alt": "搜索草稿。 输入框显示 /work-search。",
         "steps": [
-          "发送 /work-search 部署。"
+          "从输入区选择「会话搜索」，保留草稿。"
         ],
-        "expect": "返回会话中实际出现的关键词及对应消息。"
+        "expect": "输入框显示 /work-search。"
+      },
+      {
+        "file": "search-results-en.png",
+        "alt": "Session search results. The result contains two hits and excerpts from the user and assistant messages.",
+        "steps": [
+          "Have an exchange that uses the keyword 发布. Send /work-search 发布.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The result contains two hits and excerpts from the user and assistant messages."
+      },
+      {
+        "file": "narrow-search-en.png",
+        "alt": "Refined search result. The result contains one hit with the requested keyword.",
+        "steps": [
+          "Include 校验码 in the assistant reply, then send /work-search 校验码.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The result contains one hit with the requested keyword."
+      },
+      {
+        "file": "draft-en.png",
+        "alt": "Search command draft. The composer shows /work-search.",
+        "steps": [
+          "Select Session Search in the composer and leave the draft unsent.",
+          "Lay out the captured WorkrPi area with the English title and labels."
+        ],
+        "expect": "The composer shows /work-search."
       }
     ]
   }
