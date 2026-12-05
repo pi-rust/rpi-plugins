@@ -3,6 +3,9 @@
   "id": "agent-group-chat",
   "version": "0.3.2",
   "name": "Agent 群聊",
+  "nameEn": "Agent Group Chat",
+  "descriptionZh": "在 WorkrPi 中组织多个 Agent 一起讨论，设置成员的角色和模型，或接入 rpi-mess 共享房间。",
+  "descriptionEn": "Run multi-agent discussions in WorkrPi, configure member roles and models, or connect to shared rpi-mess rooms.",
   "engines": {
     "work": ">=0.1.38, <0.2.0"
   },

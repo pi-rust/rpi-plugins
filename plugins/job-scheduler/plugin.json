@@ -3,6 +3,9 @@
   "id": "job-scheduler",
   "version": "0.2.2",
   "name": "定时任务",
+  "nameEn": "Job Scheduler",
+  "descriptionZh": "从 WorkrPi 的时钟图标打开项目调度面板。当前为界面预览，创建和运行任务需要本机节点提供调度能力。",
+  "descriptionEn": "Open the project scheduler from the WorkrPi clock icon. This is a panel preview. Creating and running jobs requires scheduler capabilities on the local node.",
   "engines": { "work": ">=0.1.39, <0.2.0" },
   "contributions": [
     {

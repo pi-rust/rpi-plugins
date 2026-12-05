@@ -22,6 +22,7 @@ TARGETS = {
     "windows-x86_64",
 }
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+CATALOG_FIELDS = {"nameEn", "description", "descriptionZh", "descriptionEn"}
 
 
 def bundle_path(value, directory="resources"):
@@ -123,7 +124,8 @@ def pack(plugin, manifest, libraries, output, local_target):
     if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
         raise ValueError("expected plugin schemaVersion 1 or 2")
     files = collect_payload(plugin, manifest, libraries, local_target)
-    metadata = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
+    install_manifest = {key: value for key, value in manifest.items() if key not in CATALOG_FIELDS}
+    metadata = (json.dumps(install_manifest, ensure_ascii=False, indent=2) + "\n").encode()
     if len(metadata) > 64 * 1024 or len(files) + 1 > 512:
         raise ValueError("plugin exceeds the manifest or TAR entry limit")
     if len(metadata) + sum(file.stat().st_size for file in files.values()) > MAX_ARCHIVE_BYTES:

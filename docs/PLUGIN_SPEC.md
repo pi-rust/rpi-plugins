@@ -33,6 +33,7 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 | `resources` | 可选，最多 16 项。每项声明 `kind`、`name`、精确 SemVer `version` 和 `source`。同种资源名唯一。 |
 | `contributions` | 可选，v1 最多 8 项，v2 最多 32 项。每项有插件内唯一的稳定 `id` 和明确的 `type`。 |
 | `screenshotCapture` | 源码清单中的采集配方。稳定发行必填。打包器将其从 TAR 内的安装清单移除。 |
+| `nameEn`、`descriptionZh`、`descriptionEn` | 官网用于上架的双语文案。`name` 是中文展示名。打包时移除这些文案字段和可选的 `description`。 |
 
 清单至少声明一项资源、界面贡献或 v2 原生资源依赖。`resources` 支持以下来源。
 
