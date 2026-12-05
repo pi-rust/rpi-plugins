@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import tarfile
 
+from release_tags import PLUGIN_ID, plugin_release_tag
 from screenshots import INDEX as SCREENSHOTS_INDEX, MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES, pack_screenshots
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,7 +117,7 @@ def pack(plugin, manifest, libraries, output, local_target):
     identity = manifest["id"]
     version = manifest["version"]
     if (len(identity) > 64
-            or not re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z](?:[a-z0-9-]*[a-z0-9])?)*", identity)
+            or not re.fullmatch(PLUGIN_ID, identity)
             or not re.fullmatch(r"[A-Za-z0-9.+-]+", version)):
         raise ValueError("invalid plugin ID or version")
     if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
@@ -155,23 +156,44 @@ def main():
     parser.add_argument("--libraries", type=Path, default=ROOT / "build/native")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--target", choices=sorted(TARGETS), help="pack one target for local testing")
-    parser.add_argument("--release-tag", help="pin the catalog to a stable GitHub release tag")
+    parser.add_argument("--release-tag", help="package the plugin and version named by this Git tag")
     args = parser.parse_args()
-    if args.release_tag and (args.target or not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.release_tag)):
-        parser.error("a stable vMAJOR.MINOR.PATCH release requires all targets")
-    manifests = sorted((ROOT / "plugins").glob("*/plugin.json"))
-    if not manifests:
+    identity = version = None
+    preview = False
+    if args.release_tag:
+        if args.target:
+            parser.error("a GitHub release requires all targets")
+        try:
+            identity, version, preview = plugin_release_tag(args.release_tag)
+        except ValueError as error:
+            parser.error(str(error))
+    paths = sorted((ROOT / "plugins").glob("*/plugin.json"))
+    if not paths:
         parser.error("no manifests under plugins/")
-    entries = []
-    galleries = []
-    for path in manifests:
+    manifests = []
+    for path in paths:
         try:
             manifest = json.loads(path.read_text(encoding="utf-8"))
+            if identity is None or manifest["id"] == identity:
+                manifests.append((path, manifest))
+        except (OSError, KeyError, ValueError) as error:
+            parser.error(f"{path.parent.name}: {error}")
+    if identity is not None:
+        if len(manifests) != 1:
+            parser.error(f"release tag must match exactly one plugin ID: {identity}")
+        if manifests[0][1].get("version") != version:
+            parser.error(f"release tag version does not match the {identity} manifest")
+        if args.out.exists() and any(args.out.iterdir()):
+            parser.error("release output directory must be empty")
+    entries = []
+    galleries = []
+    for path, manifest in manifests:
+        try:
             capture = manifest.pop("screenshotCapture", None)
             entry = pack(path.parent, manifest, args.libraries, args.out, args.target)
             entries.append(entry)
             if not args.target:
-                gallery = pack_screenshots(path.parent, entry, capture, args.out, required=bool(args.release_tag))
+                gallery = pack_screenshots(path.parent, entry, capture, args.out, required=bool(args.release_tag and not preview))
                 if gallery is not None:
                     galleries.append(gallery)
         except (OSError, KeyError, ValueError) as error:

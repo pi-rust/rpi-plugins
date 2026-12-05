@@ -75,19 +75,19 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包
    screencapture -x -o -l "$work_window_id" "plugins/$plugin_dir/screenshots/$shot_file"
    ```
 3. 按宣传图标准裁切并导出 PNG。逐张打开成品，确认内容符合 `expect`，关键文字清晰，画面只含可公开的内容。再以约 320 像素宽预览封面，检查功能焦点是否清楚。缺少桌面、截图权限或目标画面时，记录具体缺项，等实际画面可见后再提交对应 PNG。
-4. 提交清单和 PNG。常规构建校验已填写的配方，允许先提交配方，补齐图片后再发布。已有 `screenshots/` 的插件须提供配方声明的全部图片。稳定 tag 构建要求每个插件都提供配方和合格的 3–10 张图。构建校验图片数量和 PNG 文件，视觉质量按宣传图标准验收。
+4. 提交清单和 PNG。常规构建校验已填写的配方，允许先提交配方，补齐图片后再发布。已有 `screenshots/` 的插件须提供配方声明的全部图片。稳定发行只校验标签指定的插件，要求它提供配方和合格的 3–10 张图。构建校验图片数量和 PNG 文件，视觉质量按宣传图标准验收。
 
 ## GitHub 构建
 
 推送到 `main`、提交 PR 或手动触发时，Actions 在 macOS、Linux 和 Windows 的 ARM64 与 x86_64 原生运行器上构建 workspace。各 `cdylib` 需输出在 Cargo 的 `release/` 根目录。macOS 库使用 `.dylib`，Linux 使用 `.so`，Windows 使用 `.dll`。打包器从 `build/native/<平台>-<架构>/<库文件名>` 读取构件，按清单中的 `targets` 路径写入 TAR。
 
-汇总任务只在所有构建成功后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。截图 PNG 和 `plugin-screenshots.json` 作为独立发行资产，与安装 TAR 一起进入 Actions 的 `rpi-work-plugins` 构建产物。正式安装从 GitHub Release 下载对应的 TAR。
+分支和 PR 构建在六个平台全部通过后打包，每个清单生成一个 `<id>-<version>.tar` 和对应 `.sha256`。这些包和已有截图一起进入 Actions 的 `rpi-work-plugins` 构建产物，供官网发现和测试。
 
-## 发行 CLI 目录和 CDN 镜像
+## 独立插件发行和 CDN 镜像
 
-推送稳定 `vMAJOR.MINOR.PATCH` tag 触发六平台构建及发行。tag 标识整个目录快照，每个插件仍有各自的清单版本。发布流程校验 TAR、目录和 PNG 的 SHA-256，核对 GitHub 草稿资产后发布。同一插件版本的 TAR 发行字节固定，归档内容变化时递增对应插件版本。截图可以在新的目录 tag 更新，同一个 tag 的图片地址始终指向这次发行的内容。
+推送 `<插件 ID>-v<清单版本>` 标签发布单个插件的稳定版，例如 `agent-group-chat-v0.3.2`。用 `<插件 ID>-v<清单版本>-preview` 发布预览版。标签里的 ID 和版本必须与同一提交中的一个 `plugin.json` 一致。构建产物和 GitHub Release 各包含该插件的一份多平台 TAR、`.sha256`、安装索引、截图索引和已提供的 PNG。稳定版要求截图齐全，预览版允许先发布安装包。发布前校验资产的 SHA-256，并与 GitHub 草稿中的文件逐一核对。归档有改动时递增插件清单版本。
 
-官方 GitHub 和 CDN 都以 `/releases/latest/download/plugin-index.json` 提供当前目录。目录中的 `releaseTag` 将下载锁定到 `/releases/download/<tag>/<id>-<version>.tar`。镜像先上传版本路径并进行 HTTPS SHA-256 回读，只有 GitHub 当前最新稳定版才更新 `latest` 目录。提供 `RPI_RUSTFS_ENDPOINT`、`RPI_RUSTFS_BUCKET`、`RPI_RUSTFS_ACCESS_KEY`、`RPI_RUSTFS_SECRET_KEY` 后才会运行自动镜像，`RPI_CDN_BASE_URL` 可覆盖公开 CDN 入口。可从 `main` 手动触发工作流并填 `cdn_release_tag`，为已发布的版本补传镜像。
+独立发行的下载路径为 `/releases/download/<tag>/<id>-<version>.tar`。已有安装客户端继续使用 `/releases/latest/download/plugin-index.json` 中的旧版目录。独立 Release 不更新该入口。稳定版资产在配置 RustFS 后自动镜像到对应标签的版本路径，并通过 HTTPS 回读校验。提供 `RPI_RUSTFS_ENDPOINT`、`RPI_RUSTFS_BUCKET`、`RPI_RUSTFS_ACCESS_KEY`、`RPI_RUSTFS_SECRET_KEY` 后可从 `main` 手动触发工作流，填写 `cdn_release_tag` 补传已发布的稳定版本。`RPI_CDN_BASE_URL` 可覆盖公开 CDN 入口。
 
 ### 公开截图目录
 
@@ -98,9 +98,9 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包
 | GitHub | `https://github.com/pi-rust/rpi-plugins/releases/download/<releaseTag>/` |
 | CDN | `https://assets.bigfisharc.cn/rpi-plugins/releases/download/<releaseTag>/` |
 
-例如在 tag `v0.2.0` 中，评审工作台 `0.1.2` 的第一张 CDN 截图地址为 `https://assets.bigfisharc.cn/rpi-plugins/releases/download/v0.2.0/review-workbench-0.1.2-screenshot-01.png`。CDN 以 `image/png` 提供图片，并在更新 `latest` 安装目录前回读校验该 tag 的截图和截图目录。历史发行没有截图目录时，调用方仍可使用安装目录。
+例如标签 `review-workbench-v0.1.2` 的第一张 CDN 截图地址为 `https://assets.bigfisharc.cn/rpi-plugins/releases/download/review-workbench-v0.1.2/review-workbench-0.1.2-screenshot-01.png`。CDN 以 `image/png` 提供图片。历史发行没有截图目录时，调用方仍可使用安装目录。
 
-截图目录包含 `schemaVersion`（整数 `1`）、稳定发行 `releaseTag`，以及 `plugins` 数组。每项包含 `id`、`version` 和按显示顺序排列的 `screenshots`。截图条目包含 `file`（`<id>-<version>-screenshot-<两位序号>.png`，从 `01` 开始）、`alt`（替代文本）和 `sha256`（PNG 字节的小写十六进制 SHA-256）。采集步骤存放在源码清单的 `screenshotCapture` 字段。
+截图目录包含 `schemaVersion`（整数 `1`）、对应发行的 `releaseTag`，以及 `plugins` 数组。每项包含 `id`、`version` 和按显示顺序排列的 `screenshots`。截图条目包含 `file`（`<id>-<version>-screenshot-<两位序号>.png`，从 `01` 开始）、`alt`（替代文本）和 `sha256`（PNG 字节的小写十六进制 SHA-256）。采集步骤存放在源码清单的 `screenshotCapture` 字段。
 
 ## 本地构建和导入
 

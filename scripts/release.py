@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+from release_tags import PLUGIN_ID, is_catalog_tag, plugin_release_tag
 from screenshots import (
     INDEX as SCREENSHOTS_INDEX,
     MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES,
@@ -37,20 +38,15 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def tag_version(tag):
-    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
-        raise ValueError("Expected a stable vMAJOR.MINOR.PATCH catalog tag")
-    return tuple(map(int, tag[1:].split(".")))
-
-
-def verify_screenshots(assets, tag, entries):
+def verify_screenshots(assets, tag, entries, *, allow_empty):
     path = assets / SCREENSHOTS_INDEX
     if path.stat().st_size > MAX_SCREENSHOTS_INDEX_BYTES:
         raise ValueError("Plugin screenshot index exceeds the size limit")
     index = json.loads(path.read_bytes())
     galleries = index["plugins"]
     if (type(index["schemaVersion"]) is not int or index["schemaVersion"] != 1 or index["releaseTag"] != tag
-            or not isinstance(galleries, list) or len(galleries) != len(entries)):
+            or not isinstance(galleries, list)
+            or (len(galleries) != len(entries) and not (allow_empty and not galleries))):
         raise ValueError("Invalid screenshot index schema, tag or size")
     remaining = {entry["id"]: entry["version"] for entry in entries}
     expected = {SCREENSHOTS_INDEX: digest(path)}
@@ -71,19 +67,26 @@ def verify_screenshots(assets, tag, entries):
     return expected
 
 
-def verify_index(assets, tag, *, require_screenshots=True):
+def verify_index(assets, tag, *, legacy=False):
+    expected_plugin = None if legacy else plugin_release_tag(tag)
+    preview = expected_plugin is not None and expected_plugin[2]
     path = assets / INDEX
     if path.stat().st_size > 256 * 1024:
         raise ValueError("Plugin index exceeds the size limit")
     index = json.loads(path.read_bytes())
     entries = index["plugins"]
-    if index["schemaVersion"] != 1 or index["releaseTag"] != tag or not 1 <= len(entries) <= 512:
+    if (type(index["schemaVersion"]) is not int or index["schemaVersion"] != 1 or index["releaseTag"] != tag
+            or not isinstance(entries, list) or not 1 <= len(entries) <= 512):
         raise ValueError("Invalid plugin index schema, tag or size")
+    if expected_plugin is not None and (
+        len(entries) != 1 or (entries[0]["id"], entries[0]["version"]) != expected_plugin[:2]
+    ):
+        raise ValueError("Plugin index must contain only the ID and version named in the release tag")
     expected = {INDEX: digest(path)}
     seen = set()
     for entry in entries:
         identity, version = entry["id"], entry["version"]
-        if (not re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z](?:[a-z0-9-]*[a-z0-9])?)*", identity)
+        if (not re.fullmatch(PLUGIN_ID, identity)
                 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?", version)
                 or len(identity) > 64 or len(version) > 64 or identity in seen):
             raise ValueError("Invalid or duplicate plugin identity")
@@ -98,8 +101,8 @@ def verify_index(assets, tag, *, require_screenshots=True):
             raise ValueError(f"Plugin archive checksum mismatch: {name}")
         expected[name] = checksum
         expected[sidecar] = digest(assets / sidecar)
-    if require_screenshots or (assets / SCREENSHOTS_INDEX).exists():
-        expected.update(verify_screenshots(assets, tag, entries))
+    if not legacy or (assets / SCREENSHOTS_INDEX).exists():
+        expected.update(verify_screenshots(assets, tag, entries, allow_empty=preview))
     return expected
 
 
@@ -109,10 +112,7 @@ def latest(repo):
     return next((release["tagName"] for release in releases if release["isLatest"]), None)
 
 
-def metadata(repo, tag):
-    release = run_json("gh", "api", f"repos/{repo}/releases/tags/{tag}")
-    if release["tag_name"] != tag or release["draft"] or release["prerelease"]:
-        raise ValueError("Expected a published stable plugin release")
+def asset_digests(release):
     files = {}
     for asset in release["assets"]:
         name = asset["name"]
@@ -124,27 +124,54 @@ def metadata(repo, tag):
     return files
 
 
+def metadata(repo, tag):
+    release = run_json("gh", "api", f"repos/{repo}/releases/tags/{tag}")
+    if release["tag_name"] != tag or release["draft"] or release["prerelease"]:
+        raise ValueError("Expected a published stable plugin release")
+    return asset_digests(release)
+
+
+def find_release(repo, tag):
+    # The tag endpoint does not find drafts. Use the same lookup for both states.
+    found = subprocess.check_output([
+        "gh", "api", "--paginate", f"repos/{repo}/releases?per_page=100",
+        "--jq", f".[] | select(.tag_name == {json.dumps(tag)})",
+    ]).strip()
+    return json.loads(found) if found else None
+
+
 def publish(repo, tag, directory):
+    identity, version, preview = plugin_release_tag(tag)
     assets = verify_index(directory, tag)
-    previous = latest(repo)
-    if previous:
-        if tag_version(previous) >= tag_version(tag):
-            raise ValueError("Use a higher catalog tag for each stable plugin release")
-        old = metadata(repo, previous)
-        for name, checksum in assets.items():
-            if name.endswith(".tar") and name in old and old[name] != checksum:
-                raise ValueError(f"Already published with different bytes: {name}. Bump the plugin version.")
-    releases = run_json("gh", "release", "list", "--repo", repo, "--json", "tagName,isDraft")
-    if not any(release["tagName"] == tag and release["isDraft"] for release in releases):
+    existing = find_release(repo, tag)
+    if existing is not None and existing["prerelease"] != preview:
+        raise ValueError(f"Release type does not match the tag: {tag}")
+    if existing is not None and not existing["draft"]:
+        if asset_digests(existing) != assets:
+            raise ValueError(f"Already published with different assets: {tag}. Bump the plugin version.")
+        print(f"Verified existing release {tag}")
+        return
+
+    archive = f"{identity}-{version}.tar"
+    other_tag = tag.removesuffix("-preview") if preview else f"{tag}-preview"
+    other = find_release(repo, other_tag)
+    if other is not None and not other["draft"] and asset_digests(other).get(archive) != assets[archive]:
+        raise ValueError(f"Already published with different bytes: {archive}. Bump the plugin version.")
+
+    if existing is None:
+        title = f"{identity} {version}" + (" (preview)" if preview else "")
+        notes = f"Download `{archive}` and import it from the WorkrPi plugin catalog."
+        if preview:
+            notes = f"Preview build. Check the plugin documentation for host requirements.\n\n{notes}"
         subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--draft",
-                        "--title", f"RpiWork plugins {tag}", "--generate-notes"], check=True)
+                        "--latest=false", "--title", title, "--notes", notes,
+                        *(["--prerelease"] if preview else [])], check=True)
     subprocess.run(["gh", "release", "upload", tag, "--repo", repo, "--clobber",
                     *(str(directory / name) for name in assets)], check=True)
-    uploaded = run_json("gh", "release", "view", tag, "--repo", repo, "--json", "assets,isDraft")
-    published = {asset["name"]: asset["digest"] for asset in uploaded["assets"] if asset["state"] == "uploaded"}
-    if not uploaded["isDraft"] or published != {name: f"sha256:{checksum}" for name, checksum in assets.items()}:
-        raise ValueError("The draft assets differ from the verified plugin snapshot")
-    subprocess.run(["gh", "release", "edit", tag, "--repo", repo, "--draft=false", "--latest"], check=True)
+    uploaded = find_release(repo, tag)
+    if uploaded is None or not uploaded["draft"] or asset_digests(uploaded) != assets:
+        raise ValueError("The draft assets differ from the verified plugin release")
+    subprocess.run(["gh", "release", "edit", tag, "--repo", repo, "--draft=false", "--latest=false"], check=True)
 
 
 def checked_url(value, schemes):
@@ -182,6 +209,9 @@ def mirror_asset(path, key, checksum, immutable, storage, environ, base, readbac
 
 
 def mirror(repo, tag, require_config):
+    legacy = is_catalog_tag(tag)
+    if not legacy and plugin_release_tag(tag)[2]:
+        raise ValueError("CDN mirroring requires a stable release tag")
     settings = {key: os.environ.get(key, "").strip() for key in CREDENTIALS}
     if not any(settings.values()) and not require_config:
         print("RustFS credentials are unavailable. Skipping the optional CDN mirror.")
@@ -200,12 +230,12 @@ def mirror(repo, tag, require_config):
         assets = root / "assets"
         options = [arg for name in expected for arg in ("--pattern", name)]
         subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--dir", str(assets), *options], check=True)
-        if verify_index(assets, tag, require_screenshots=False) != expected:
+        if verify_index(assets, tag, legacy=legacy) != expected:
             raise ValueError("Downloaded plugin assets differ from their GitHub digests")
         for name, checksum in expected.items():
             mirror_asset(assets / name, f"{PREFIX}/download/{tag}/{name}", checksum, True,
                          storage, environ, base, root / "readback", bucket)
-        if latest(repo) == tag:
+        if legacy and latest(repo) == tag:
             mirror_asset(assets / INDEX, f"{PREFIX}/latest/download/{INDEX}", expected[INDEX], False,
                          storage, environ, base, root / "readback", bucket)
 
@@ -218,7 +248,6 @@ def main():
     parser.add_argument("--require-config", action="store_true")
     args = parser.parse_args()
     try:
-        tag_version(args.tag)
         repo = os.environ["GITHUB_REPOSITORY"]
         if args.action == "publish":
             publish(repo, args.tag, args.assets)
