@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "id": "session-trace",
+  "version": "0.2.0",
+  "name": "会话调用链",
+  "nameEn": "Session Trace",
+  "descriptionZh": "在会话中查看原生历史和 Langfuse 调用树，检查子步骤、耗时及输入输出。",
+  "descriptionEn": "Inspect native history and Langfuse traces from the conversation, including nested calls, timing, and inputs and outputs.",
+  "engines": { "work": ">=0.1.52, <0.2.0" },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open-trace",
+      "slot": "composer.actions",
+      "scope": "session",
+      "title": "调用链",
+      "action": { "type": "openPanel", "target": "trace" }
+    },
+    {
+      "type": "ui",
+      "id": "trace",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "会话调用链"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在 WorkrPi 0.1.52 或兼容版本中导入插件并授权。",
+      "在隔离测试节点准备公开演示会话和对应的 Langfuse 演示数据。保留两条 Trace、一个嵌套子 Agent 和成功及失败的工具结果。"
+    ],
+    "screenshots": [
+      {
+        "file": "trace-tree.png",
+        "alt": "Langfuse 调用树和耗时瀑布图展示一次模型请求和嵌套的子 Agent 调用",
+        "steps": ["在会话输入区点击「调用链」，切换到「Langfuse」。", "选择包含子 Agent 的 Trace，展开子 Agent 节点。"],
+        "expect": "当前 Trace 的调用树、子 Agent 内部调用和按记录时间绘制的瀑布图可见。"
+      },
+      {
+        "file": "tool-result.png",
+        "alt": "选中成功的工具节点，查看调用参数和返回结果",
+        "steps": ["切到「历史」，展开一轮对话。", "选择一个成功的文件读取调用。"],
+        "expect": "工具名、成功状态、参数和返回结果可见。"
+      },
+      {
+        "file": "tool-error.png",
+        "alt": "Langfuse 面板显示失败工具的状态、输入和错误输出",
+        "steps": ["切到「Langfuse」，选中带错误标记的工具。"],
+        "expect": "工具的失败状态、输入和错误输出可见。"
+      }
+    ]
+  }
+}

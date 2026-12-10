@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "session-trace",
+  "version": "0.2.0",
+  "title": "会话调用链",
+  "description": "读取当前会话的原生历史与 Langfuse 调用链。",
+  "panels": [
+    { "id": "trace", "title": "会话调用链", "slot": "inspector.tabs", "entry": "trace.html", "protocol": 1 }
+  ],
+  "actions": {
+    "read-trace": { "capability": "desktop.readSessionTrace" },
+    "read-langfuse": { "capability": "desktop.readLangfuseTrace" }
+  }
+}

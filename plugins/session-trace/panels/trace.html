@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会话调用链</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7;
+  --card: #f3f0e9;
+  --fg: #272923;
+  --muted: #646b61;
+  --line: #dedfd6;
+  --accent: #206d54;
+  --error: #a32e2b;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --bg: #20221f; --card: #292c27; --fg: #eef0e8; --muted: #abb3a6; --line: #42483f; --accent: #81cfad; --error: #f7918b; }
+}
+:root[data-theme="dark"] { --bg: #20221f; --card: #292c27; --fg: #eef0e8; --muted: #abb3a6; --line: #42483f; --accent: #81cfad; --error: #f7918b; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+button { color: inherit; font: inherit; background: transparent; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+button:disabled { opacity: .5; cursor: default; }
+[hidden] { display: none !important; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.sources { display: flex; gap: 2px; background: var(--card); border-radius: 6px; padding: 2px; }
+.source { border: 1px solid transparent; border-radius: 4px; padding: 3px 8px; color: var(--muted); }
+.source[aria-pressed="true"] { border-color: var(--line); background: var(--bg); color: var(--fg); }
+.source:enabled:hover { color: var(--accent); }
+.source-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.count { font-variant-numeric: tabular-nums; color: var(--muted); }
+.action { min-height: 28px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+.action:enabled:hover { background: var(--card); }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); flex: 1; min-height: 0; }
+.trace, .detail { overflow: auto; min-height: 0; min-width: 0; }
+.trace { padding: 8px; border-inline-end: 1px solid var(--line); }
+.detail { padding: 14px; }
+.trace > .action { width: 100%; margin-bottom: 8px; }
+.status { margin: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.status:empty { display: none; }
+.error { color: var(--error); }
+.turn { margin-block: 2px 8px; }
+.turn-head { display: flex; align-items: stretch; font-weight: 600; }
+.toggle { color: var(--muted); flex: 0 0 24px; border-radius: 5px; }
+.toggle:hover { background: var(--card); }
+.toggle:disabled { visibility: hidden; }
+.nodes { padding-inline-start: 7px; margin-inline-start: 11px; border-inline-start: 1px solid var(--line); }
+.row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; text-align: start; padding: 5px 6px; min-height: 28px; border-radius: 5px; border: 1px solid transparent; }
+.row:hover { background: var(--card); }
+.row[aria-pressed="true"] { border-color: var(--accent); background: var(--card); }
+.kind { font-size: 10px; font-weight: 600; color: var(--muted); flex: none; }
+.kind.model { color: var(--accent); }
+.row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row .error { margin-inline-start: auto; flex: none; font-size: 11px; }
+.detail h1 { font-size: 18px; line-height: 1.3; margin: 0 0 5px; overflow-wrap: anywhere; }
+.detail h2 { font-size: 12px; margin: 14px 0 4px; }
+.detail-type, .hint { font-size: 11px; color: var(--muted); }
+.detail-type { margin: 0 0 5px; }
+.hint { margin: 4px 0; }
+.meta { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 10px; margin-block: 12px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+pre { padding: 9px; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, monospace; }
+.langfuse-traces { padding: 8px; border-bottom: 1px solid var(--line); }
+.trace-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.trace-picker select { flex: 1 1 140px; min-width: 0; max-width: 100%; min-height: 28px; padding-inline: 5px; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; text-overflow: ellipsis; }
+.trace-picker select:focus-visible { outline: 2px solid var(--accent); }
+.langfuse-traces .status, .trace .status, .detail .status { margin: 6px 0; }
+.trace-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; margin: 0 0 5px; }
+.langfuse-node { position: relative; --indent: min(var(--depth-indent), 40px); }
+.langfuse-node .toggle { position: absolute; z-index: 1; inset-inline-start: var(--indent); top: 1px; width: 21px; height: calc(100% - 2px); padding: 0; }
+.langfuse-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(32px, 2fr); }
+.langfuse-label { min-width: 0; display: flex; align-items: center; gap: 4px; padding-inline-start: calc(var(--indent) + 17px); }
+.langfuse-label .kind { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.langfuse-row .error { margin-inline-start: 0; }
+.waterfall { position: relative; overflow: hidden; min-width: 0; height: 8px; background: var(--line); border-radius: 3px; }
+.waterfall > span { position: absolute; left: var(--start); width: var(--duration); min-width: 2px; max-width: 100%; height: 100%; border-radius: 3px; background: var(--accent); }
+.waterfall > .failed { background: var(--error); }
+.waterfall > .point { transform: translateX(-1px); }
+@media (max-width: 360px) {
+  .langfuse-node { --indent: min(var(--depth-indent), 24px); }
+  .langfuse-row { grid-template-columns: minmax(0, 7fr) minmax(27px, 3fr); }
+}
+@media (max-width: 520px) {
+  .layout { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
+  .trace { border-inline-end: 0; border-bottom: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header class="toolbar">
+  <div class="sources" role="group" aria-label="调用链来源">
+    <button id="history-source" class="source" type="button" aria-pressed="true">历史</button>
+    <button id="langfuse-source" class="source" type="button" aria-pressed="false" disabled>Langfuse</button>
+  </div>
+  <span id="count" class="count"></span>
+  <button id="refresh" class="action" type="button" disabled>刷新</button>
+</header>
+<div class="source-view" id="history-view">
+  <p id="status" class="status" role="status">正在连接 WorkrPi…</p>
+  <div class="layout" id="layout" hidden>
+    <nav class="trace" aria-label="调用树">
+      <button id="earlier" class="action" type="button" hidden>加载更早的记录</button>
+      <p id="earlier-unavailable" class="hint" hidden>当前节点无法继续读取更早的记录。</p>
+      <div id="tree"></div>
+    </nav>
+    <section class="detail" id="detail" aria-label="节点详情"></section>
+  </div>
+</div>
+<div class="source-view" id="langfuse-view" hidden>
+  <div class="langfuse-traces">
+    <div class="trace-picker">
+      <label for="trace-picker">调用链</label>
+      <select id="trace-picker" disabled></select>
+      <button id="more-traces" class="action" type="button" hidden>加载更多调用链</button>
+    </div>
+    <p id="langfuse-traces-status" class="status" role="status"></p>
+  </div>
+  <div class="layout" id="langfuse-layout" hidden>
+    <nav class="trace" id="langfuse-observations" aria-label="Langfuse 调用树">
+      <div class="trace-summary">
+        <span id="observation-count" class="count"></span>
+        <span id="time-scale" class="hint"></span>
+      </div>
+      <p id="langfuse-observations-status" class="status" role="status"></p>
+      <div id="langfuse-tree"></div>
+      <button id="more-observations" class="action" type="button" hidden>加载更多节点</button>
+    </nav>
+    <section class="detail" id="langfuse-detail" aria-label="Langfuse 节点详情"></section>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const refresh = $('refresh');
+const earlier = $('earlier');
+const tree = $('tree');
+const detail = $('detail');
+const status = $('status');
+const types = { turn: '轮次', model: '模型', tool: '工具', context: '上下文' };
+const stopReasons = new Map([
+  ['stop', '完成'], ['toolUse', '调用工具'], ['length', '达到输出上限'],
+  ['error', '失败'], ['aborted', '已停止'], ['pending', '等待中'], ['deferred', '已延后'],
+]);
+let port;
+let sequence = 0;
+let pending;
+let bridgeQueue = Promise.resolve();
+let source = 'history';
+let historyLoading = false;
+let historyScrollPending = false;
+let historyTurnCount = 0;
+let messages = [];
+let nextCursor = null;
+let olderUnavailable = false;
+let selected;
+const openTurns = new Set();
+let rows = new Map();
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function showStatus(node, text, error = false) {
+  node.textContent = text;
+  node.classList.toggle('error', error);
+}
+
+function setStatus(text, error = false) {
+  showStatus(status, text, error);
+}
+
+function callBridge(action, args, isCurrent = () => true) {
+  const call = bridgeQueue.then(() => {
+    if (!isCurrent()) return;
+    return new Promise((resolve, reject) => {
+      const id = String(++sequence);
+      const timer = setTimeout(() => {
+        pending = undefined;
+        reject(new Error('读取超时，请重试。'));
+      }, action === 'read-trace' ? 20000 : 30000);
+      pending = { id, timer, resolve, reject };
+      try {
+        port.postMessage({ type: 'call', id, action, arguments: args });
+      } catch (error) {
+        clearTimeout(timer);
+        pending = undefined;
+        reject(error);
+      }
+    });
+  });
+  bridgeQueue = call.catch(() => {});
+  return call;
+}
+
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  clearTimeout(connectTimer);
+  window.removeEventListener('message', connect);
+  port = event.ports[0];
+  port.onmessage = ({ data }) => {
+    if (data?.type === 'theme') {
+      const root = document.documentElement;
+      if (data.mode === 'light' || data.mode === 'dark') {
+        root.dataset.theme = data.mode;
+        root.style.colorScheme = data.mode;
+      }
+      for (const key of ['--bg', '--card', '--fg', '--muted', '--line', '--accent']) {
+        const value = data.values?.[key];
+        if (typeof value === 'string' && /^#[0-9a-f]{8}$/i.test(value)) root.style.setProperty(key, value);
+      }
+      return;
+    }
+    if (data?.type !== 'result' || !pending || data.id !== pending.id) return;
+    const request = pending;
+    pending = undefined;
+    clearTimeout(request.timer);
+    if (typeof data.error === 'string') request.reject(new Error(data.error));
+    else request.resolve(data.value);
+  };
+  $('langfuse-source').disabled = false;
+  void load(false);
+}
+
+async function load(older) {
+  historyLoading = earlier.disabled = true;
+  updateToolbar();
+  setStatus(older ? '正在读取更早的记录…' : '正在读取调用链…');
+  try {
+    const page = await callBridge('read-trace', older ? { cursor: nextCursor } : {});
+    if (!Array.isArray(page?.messages)) throw new Error('节点返回了无效的记录页。');
+    if (older) {
+      const loadedIds = new Set(messages.map(({ id }) => id));
+      if (page.nextCursor?.beforeId === nextCursor?.beforeId ||
+          page.messages.some(({ id }) => loadedIds.has(id))) {
+        throw new Error('记录页发生重叠，请刷新后重试。');
+      }
+      messages = [...page.messages, ...messages];
+    } else {
+      messages = page.messages;
+      openTurns.clear();
+    }
+    nextCursor = page.nextCursor;
+    olderUnavailable = page.olderUnavailable;
+    setStatus(messages.length || olderUnavailable ? '' : (nextCursor ? '这一页没有调用记录。' : '这个会话还没有调用记录。'));
+    render(!older);
+  } catch (error) {
+    setStatus(error.message || '读取调用链失败。', true);
+  } finally {
+    historyLoading = earlier.disabled = false;
+    updateToolbar();
+  }
+}
+
+function turnTitle(message) {
+  const text = message.text?.text?.trim();
+  return text ? text.replace(/\s+/g, ' ').slice(0, 120) : '用户消息';
+}
+
+function groupTurns(entries) {
+  const turns = [];
+  let turn;
+  const calls = new Map();
+  for (const entry of entries) {
+    if (entry.role === 'user' || !turn) {
+      const user = entry.role === 'user' ? entry : null;
+      turn = { key: `turn:${entry.id}`, kind: 'turn', title: user ? turnTitle(user) : '会话上下文', entry: user, children: [] };
+      turns.push(turn);
+      if (user) continue;
+    }
+    if (entry.role === 'assistant') {
+      const generation = {
+        key: `model:${entry.id}`, kind: 'model', title: entry.model?.text || '模型请求', entry,
+        failed: entry.stopReason?.text === 'error' || Boolean(entry.error?.text),
+        children: (entry.calls || []).map((call, index) => {
+          const tool = { key: `tool:${entry.id}:${index}`, kind: 'tool', title: call.name, call };
+          calls.set(call.id, tool);
+          return tool;
+        }),
+      };
+      turn.children.push(generation);
+    } else if (entry.role === 'toolResult') {
+      const tool = calls.get(entry.callId);
+      if (tool) {
+        tool.entry = entry;
+        tool.failed = entry.isError === true;
+        calls.delete(entry.callId);
+      } else {
+        turn.children.push({ key: `result:${entry.id}`, kind: 'tool', title: entry.name || '工具结果', entry, failed: entry.isError === true });
+      }
+    } else {
+      const title = entry.role === 'branchSummary' ? '分支摘要' : '上下文压缩';
+      turn.children.push({ key: `context:${entry.id}`, kind: 'context', title, entry });
+    }
+  }
+  return turns;
+}
+
+function row(node, turn) {
+  const button = element('button', undefined, 'row');
+  button.type = 'button';
+  button.title = node.title;
+  button.append(element('span', types[node.kind], `kind ${node.kind}`), element('span', node.title, 'row-label'));
+  if (node.failed) button.append(element('span', '失败', 'error'));
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => select(node.key));
+  rows.set(node.key, { button, node, turn });
+  return button;
+}
+
+function render(reset) {
+  const turns = groupTurns(messages);
+  historyTurnCount = turns.length;
+  const lastTurn = turns.at(-1);
+  const hadFocus = tree.contains(document.activeElement);
+  rows = new Map();
+  const sections = turns.map(turn => {
+    const section = element('div', undefined, 'turn');
+    const head = element('div', undefined, 'turn-head');
+    const toggle = element('button', undefined, 'toggle');
+    const branch = element('div', undefined, 'nodes');
+    toggle.type = 'button';
+    toggle.addEventListener('click', () => setOpen(!openTurns.has(turn.key)));
+    function setOpen(open) {
+      if (open) openTurns.add(turn.key);
+      else openTurns.delete(turn.key);
+      toggle.textContent = open ? '▾' : '▸';
+      toggle.setAttribute('aria-label', open ? '收起轮次' : '展开轮次');
+      toggle.setAttribute('aria-expanded', String(open));
+      branch.hidden = !open;
+    }
+    setOpen(openTurns.has(turn.key));
+    for (const node of turn.children) {
+      branch.append(row(node, turn));
+      if (!node.children?.length) continue;
+      const children = element('div', undefined, 'nodes');
+      for (const child of node.children) children.append(row(child, turn));
+      branch.append(children);
+    }
+    toggle.disabled = !turn.children.length;
+    head.append(toggle, row(turn, turn));
+    section.append(head, branch);
+    return { section, setOpen };
+  });
+  tree.replaceChildren(...sections.map(({ section }) => section));
+  earlier.hidden = !nextCursor;
+  $('earlier-unavailable').hidden = !olderUnavailable;
+  $('layout').hidden = !lastTurn && !nextCursor && !olderUnavailable;
+  updateToolbar();
+  const defaultNode = lastTurn?.children.at(-1)?.key ?? lastTurn?.key;
+  const target = rows.has(selected) ? selected : defaultNode;
+  if (target) {
+    const { turn, button } = rows.get(target);
+    if (reset || hadFocus || !rows.has(selected)) sections[turns.indexOf(turn)].setOpen(true);
+    select(target);
+    if (reset) {
+      historyScrollPending = source !== 'history';
+      if (!historyScrollPending) button.scrollIntoView({ block: 'nearest' });
+    }
+    if (hadFocus) button.focus({ preventScroll: true });
+  } else {
+    selected = undefined;
+    historyScrollPending = false;
+    detail.replaceChildren();
+  }
+}
+
+function select(key) {
+  rows.get(selected)?.button.setAttribute('aria-pressed', 'false');
+  const { button, node } = rows.get(key);
+  button.setAttribute('aria-pressed', 'true');
+  selected = key;
+  renderDetail(node);
+}
+
+function property(list, label, value) {
+  if (value === null || value === undefined || value === '') return;
+  list.append(element('dt', label), element('dd', String(value)));
+}
+
+function payload(title, value, target = detail) {
+  if (!value?.text && !value?.truncated) return;
+  target.append(element('h2', title));
+  if (value.text) target.append(element('pre', value.text));
+  if (value.truncated) target.append(element('p', '内容已截断', 'hint'));
+}
+
+function renderDetail(node) {
+  const entry = node.entry;
+  const reason = entry?.stopReason?.text;
+  detail.replaceChildren(element('p', types[node.kind], 'detail-type'), element('h1', node.title));
+  const meta = element('dl', undefined, 'meta');
+  if (Number.isFinite(entry?.timestamp)) {
+    const time = new Date(entry.timestamp);
+    if (Number.isFinite(time.getTime())) property(meta, node.kind === 'tool' ? '结果时间' : '记录时间', time.toLocaleString());
+  }
+  if (node.kind === 'model') {
+    property(meta, '状态', stopReasons.get(reason) ?? reason ?? (node.failed ? '失败' : null));
+    property(meta, '供应商', entry.provider?.text);
+  } else if (node.kind === 'tool') {
+    const state = entry?.isError === true ? '失败' : entry?.isError === false ? '完成' : '未知';
+    property(meta, '状态', entry ? state : '暂无结果记录');
+    property(meta, '调用 ID', node.call?.id ?? entry?.callId);
+  }
+  const usage = entry?.usage;
+  if (usage) {
+    for (const [label, value] of [
+      ['总 Token', usage.totalTokens], ['输入', usage.input], ['输出', usage.output],
+      ['缓存读取', usage.cacheRead], ['缓存写入', usage.cacheWrite], ['费用（美元）', usage.cost],
+    ]) property(meta, label, value);
+  }
+  if (meta.childElementCount) detail.append(meta);
+  if (node.kind === 'tool') {
+    payload('调用参数', node.call?.input);
+    payload('返回结果', entry?.text);
+  } else {
+    const label = node.kind === 'turn' ? '用户输入' : node.kind === 'context' ? '摘要' : '模型输出';
+    payload(label, entry?.text);
+    payload('错误', entry?.error);
+  }
+  detail.scrollTop = 0;
+}
+
+const tracePicker = $('trace-picker');
+const remoteTree = $('langfuse-tree');
+const remoteDetail = $('langfuse-detail');
+const remoteTypes = new Map([
+  ['SPAN', 'Span'], ['GENERATION', '生成'], ['EVENT', '事件'], ['AGENT', '智能体'],
+  ['TOOL', '工具'], ['CHAIN', '链式调用'], ['RETRIEVER', '检索'], ['EMBEDDING', '嵌入'],
+  ['EVALUATOR', '评估'], ['GUARDRAIL', '防护'],
+]);
+const remoteLevels = new Map([
+  ['ERROR', '失败'], ['WARNING', '警告'], ['DEFAULT', '正常'], ['DEBUG', '调试'],
+]);
+const remoteTraces = pageState();
+let remoteObservations;
+
+function pageState() {
+  return { rows: new Map(), cursor: null, seenCursors: new Set(), ready: false, request: null, error: null };
+}
+
+function updateToolbar() {
+  const history = source === 'history';
+  refresh.disabled = !port || (history ? historyLoading : Boolean(remoteTraces.request));
+  $('count').textContent = history
+    ? (historyTurnCount ? `已加载 ${historyTurnCount} 组 · ${rows.size} 个节点` : '')
+    : (remoteTraces.rows.size ? `已加载 ${remoteTraces.rows.size} 条调用链` : '');
+}
+
+function switchSource(next) {
+  if (next === source) return;
+  source = next;
+  const history = source === 'history';
+  $('history-view').hidden = !history;
+  $('langfuse-view').hidden = history;
+  $('history-source').setAttribute('aria-pressed', String(history));
+  $('langfuse-source').setAttribute('aria-pressed', String(!history));
+  if (history) {
+    remoteTraces.request = null;
+    if (remoteObservations) {
+      remoteObservations.request = null;
+      remoteObservations.detailRequest = null;
+    }
+    if (historyScrollPending) {
+      historyScrollPending = false;
+      rows.get(selected)?.button.scrollIntoView({ block: 'nearest' });
+    }
+  } else {
+    renderRemoteTraces();
+    if (!remoteTraces.ready && !remoteTraces.error) loadRemoteTraces(false);
+    if (remoteObservations) {
+      renderObservationControls();
+      if (!remoteObservations.ready && !remoteObservations.error) loadRemoteObservations(false);
+      showSelectedObservation();
+    }
+  }
+  updateToolbar();
+}
+
+function updateRemotePage(view, page, more, getKey) {
+  const cursor = page?.nextCursor;
+  if (!Array.isArray(page?.rows) ||
+      (cursor !== null && (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)))) {
+    throw new Error('节点返回了无效的 Langfuse 记录页。');
+  }
+  const seen = more ? new Set(view.seenCursors) : new Set();
+  if (cursor) {
+    const key = JSON.stringify([cursor.token, cursor.beforeMs]);
+    if (seen.has(key)) throw new Error('Langfuse 返回了重复的分页游标，请重试。');
+    seen.add(key);
+  }
+  const entries = more ? new Map(view.rows) : new Map();
+  for (const item of page.rows) {
+    const key = getKey(item);
+    if (typeof key !== 'string' || !key) throw new Error('Langfuse 记录页缺少有效的 ID。');
+    if (!entries.has(key)) entries.set(key, item);
+  }
+  Object.assign(view, { rows: entries, cursor, seenCursors: seen, ready: true });
+}
+
+async function loadRemotePage(view, args, more, getKey, renderControls, onPage) {
+  if (view.request || (more && !view.cursor)) return;
+  const request = { more };
+  view.request = request;
+  view.error = null;
+  const isCurrent = () => source === 'langfuse' && view.request === request;
+  renderControls();
+  try {
+    const page = await callBridge('read-langfuse', more ? { ...args, cursor: view.cursor } : args, isCurrent);
+    if (!isCurrent()) return;
+    updateRemotePage(view, page, more, getKey);
+  } catch (error) {
+    if (!isCurrent()) return;
+    view.error = { message: error.message || '读取 Langfuse 失败。', more };
+  }
+  view.request = null;
+  renderControls();
+  if (!view.error) onPage();
+}
+
+function renderPageControls(view, statusNode, button, label) {
+  const { cursor, request, ready, rows: entries, error } = view;
+  let message = '';
+  if (request) message = request.more ? `正在加载更多${label}…` : `正在读取${label}…`;
+  else if (error) message = error.message;
+  else if (ready && !entries.size) message = cursor ? `这一页没有${label}，可继续加载。` : `没有可显示的${label}。`;
+  showStatus(statusNode, message, Boolean(error));
+  button.hidden = !cursor && !error;
+  button.disabled = Boolean(request);
+  button.textContent = error ? (error.more ? `重试加载更多${label}` : `重试读取${label}`) : `加载更多${label}`;
+}
+
+function traceKey(item) {
+  return item?.traceId || item?.id;
+}
+
+function dateValue(value) {
+  return typeof value === 'string' ? Date.parse(value) : NaN;
+}
+
+function renderRemoteTraces() {
+  const entries = [...remoteTraces.rows];
+  entries.sort(([, a], [, b]) => (dateValue(b.startTime) || 0) - (dateValue(a.startTime) || 0));
+  const options = entries.map(([id, item]) => {
+    const time = dateValue(item.startTime);
+    const name = item.traceName || item.name || id;
+    const option = element('option', Number.isFinite(time) ? `${name} · ${new Date(time).toLocaleString()}` : name);
+    option.value = id;
+    option.title = id;
+    return option;
+  });
+  if (!options.length) options.push(element('option', remoteTraces.request ? '正在加载…' : '暂无调用链'));
+  tracePicker.replaceChildren(...options);
+  tracePicker.disabled = !entries.length;
+  if (remoteObservations && remoteTraces.rows.has(remoteObservations.traceId)) {
+    tracePicker.value = remoteObservations.traceId;
+  }
+  renderPageControls(remoteTraces, $('langfuse-traces-status'), $('more-traces'), '调用链');
+  updateToolbar();
+}
+
+function loadRemoteTraces(more) {
+  void loadRemotePage(remoteTraces, { type: 'traces' }, more, traceKey, renderRemoteTraces, () => {
+    if (!more || !remoteObservations) {
+      const latest = tracePicker.disabled ? null : tracePicker.options[0].value;
+      if (latest) tracePicker.value = latest;
+      chooseRemoteTrace(latest);
+    }
+  });
+}
+
+function chooseRemoteTrace(traceId) {
+  if (remoteObservations) {
+    remoteObservations.request = null;
+    remoteObservations.detailRequest = null;
+  }
+  remoteTree.replaceChildren();
+  remoteDetail.replaceChildren();
+  $('langfuse-observations').scrollTop = 0;
+  remoteDetail.scrollTop = 0;
+  $('langfuse-layout').hidden = !traceId;
+  remoteObservations = traceId ? {
+    ...pageState(), traceId, selected: null, collapsed: new Set(), issues: new Map(),
+    buttons: new Map(), details: new Map(), detailRequest: null, detailError: '',
+  } : undefined;
+  if (remoteObservations) {
+    $('time-scale').textContent = '';
+    loadRemoteObservations(false);
+  }
+}
+
+function renderObservationControls() {
+  const view = remoteObservations;
+  $('observation-count').textContent = view.rows.size ? `已加载 ${view.rows.size} 个节点` : '';
+  renderPageControls(view, $('langfuse-observations-status'), $('more-observations'), '节点');
+}
+
+function loadRemoteObservations(more) {
+  const view = remoteObservations;
+  void loadRemotePage(view, { type: 'observations', traceId: view.traceId }, more,
+    item => item?.id, renderObservationControls, () => {
+      renderRemoteTree(view);
+      showSelectedObservation();
+    });
+}
+
+function remoteGraph(view) {
+  const ordered = [...view.rows.values()];
+  ordered.sort((a, b) => {
+    const aStart = dateValue(a.startTime);
+    const bStart = dateValue(b.startTime);
+    if (!Number.isFinite(aStart)) return Number.isFinite(bStart) ? 1 : 0;
+    return Number.isFinite(bStart) ? aStart - bStart : -1;
+  });
+  const parents = new Map();
+  view.issues.clear();
+  for (const item of ordered) {
+    if (!item.parentObservationId) continue;
+    if (view.rows.has(item.parentObservationId)) parents.set(item.id, item.parentObservationId);
+    else view.issues.set(item.id, view.cursor ? '父节点尚未加载。' : '未找到父节点。');
+  }
+  const resolved = new Set();
+  for (const item of ordered) {
+    const path = new Set();
+    let id = item.id;
+    while (id && !resolved.has(id)) {
+      if (path.has(id)) {
+        parents.delete(id);
+        view.issues.set(id, '父节点关系存在循环，此节点已作为根节点显示。');
+        break;
+      }
+      path.add(id);
+      id = parents.get(id);
+    }
+    for (const key of path) resolved.add(key);
+  }
+  const roots = [];
+  const children = new Map();
+  for (const item of ordered) {
+    const parentId = parents.get(item.id);
+    if (!parentId) roots.push(item);
+    else {
+      if (!children.has(parentId)) children.set(parentId, []);
+      children.get(parentId).push(item);
+    }
+  }
+  return { ordered, roots, children };
+}
+
+function timeline(items, trace) {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const item of [trace, ...items]) {
+    if (!item) continue;
+    const first = dateValue(item.startTime);
+    const last = dateValue(item.endTime);
+    if (!Number.isFinite(first)) continue;
+    start = Math.min(start, first);
+    end = Math.max(end, first, Number.isFinite(last) ? last : first);
+  }
+  return { start, end };
+}
+
+function observationType(item) {
+  return remoteTypes.get(item.type?.toUpperCase()) ?? item.type ?? '节点';
+}
+
+function observationName(item) {
+  return item.name || observationType(item);
+}
+
+function durationText(ms) {
+  return `${ms.toLocaleString()} 毫秒`;
+}
+
+function waterfall(item, range, failed) {
+  const track = element('span', undefined, 'waterfall');
+  track.setAttribute('aria-hidden', 'true');
+  const start = dateValue(item.startTime);
+  if (!Number.isFinite(start)) return track;
+  const end = dateValue(item.endTime);
+  const duration = Math.max(0, end - start) || 0;
+  const scale = (range.end - range.start) || 1;
+  const mark = element('span');
+  mark.classList.toggle('failed', failed);
+  mark.classList.toggle('point', duration === 0);
+  mark.style.setProperty('--start', `${(start - range.start) / scale * 100}%`);
+  mark.style.setProperty('--duration', `${duration / scale * 100}%`);
+  track.append(mark);
+  return track;
+}
+
+function renderRemoteTree(view) {
+  const { ordered, roots, children } = remoteGraph(view);
+  const range = timeline(ordered, remoteTraces.rows.get(view.traceId));
+  $('time-scale').textContent = ordered.length && Number.isFinite(range.start) ? `时间范围 ${durationText(range.end - range.start)}` : '';
+  view.selected ??= roots[0]?.id;
+  view.buttons.clear();
+  const fragment = document.createDocumentFragment();
+  const stack = roots.map(item => ({ item, depth: 0 })).reverse();
+  while (stack.length) {
+    const { item, depth } = stack.pop();
+    const node = element('div', undefined, 'langfuse-node');
+    node.style.setProperty('--depth-indent', `${Math.min(depth, 5) * 8}px`);
+    const branch = children.get(item.id);
+    if (branch) {
+      const open = !view.collapsed.has(item.id);
+      const toggle = element('button', open ? '▾' : '▸', 'toggle');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-label', `${open ? '收起' : '展开'} ${observationName(item)}`);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.addEventListener('click', () => {
+        if (open) view.collapsed.add(item.id);
+        else view.collapsed.delete(item.id);
+        renderRemoteTree(view);
+        view.buttons.get(item.id)?.previousElementSibling?.focus({ preventScroll: true });
+      });
+      if (open) {
+        for (let i = branch.length - 1; i >= 0; i--) stack.push({ item: branch[i], depth: depth + 1 });
+      }
+      node.append(toggle);
+    }
+    const button = element('button', undefined, 'row langfuse-row');
+    button.type = 'button';
+    const duration = dateValue(item.endTime) - dateValue(item.startTime);
+    button.title = Number.isFinite(duration) && duration >= 0
+      ? `${observationName(item)} · ${durationText(duration)}` : observationName(item);
+    button.setAttribute('aria-pressed', String(view.selected === item.id));
+    const label = element('span', undefined, 'langfuse-label');
+    label.append(element('span', observationType(item), 'kind'), element('span', observationName(item), 'row-label'));
+    const failed = item.level?.toUpperCase() === 'ERROR';
+    if (failed) label.append(element('span', '失败', 'error'));
+    button.append(label, waterfall(item, range, failed));
+    button.addEventListener('click', () => selectObservation(view, item.id));
+    view.buttons.set(item.id, button);
+    node.append(button);
+    fragment.append(node);
+  }
+  remoteTree.replaceChildren(fragment);
+}
+
+function selectObservation(view, id) {
+  if (view.selected === id) return;
+  view.buttons.get(view.selected)?.setAttribute('aria-pressed', 'false');
+  view.selected = id;
+  view.buttons.get(id)?.setAttribute('aria-pressed', 'true');
+  view.detailRequest = null;
+  view.detailError = '';
+  remoteDetail.scrollTop = 0;
+  showSelectedObservation();
+}
+
+function showSelectedObservation() {
+  const view = remoteObservations;
+  const item = view.rows.get(view.selected);
+  if (!item) {
+    remoteDetail.replaceChildren();
+    return;
+  }
+  if (!view.details.has(item.id) && !view.detailRequest && !view.detailError) {
+    void loadRemoteDetail(view, item);
+  } else renderRemoteDetail(view, item);
+}
+
+async function loadRemoteDetail(view, item) {
+  const request = {};
+  view.detailRequest = request;
+  view.detailError = '';
+  const isCurrent = () => source === 'langfuse' && view.detailRequest === request;
+  renderRemoteDetail(view, item);
+  try {
+    const page = await callBridge('read-langfuse', {
+      type: 'detail', traceId: view.traceId, observationId: item.id,
+    }, isCurrent);
+    if (!isCurrent()) return;
+    const result = Array.isArray(page?.rows) && page.rows.find(row => row?.id === item.id && row.traceId === view.traceId);
+    if (!result) throw new Error('Langfuse 未返回所选节点的详情。');
+    view.details.set(item.id, result);
+  } catch (error) {
+    if (!isCurrent()) return;
+    view.detailError = error.message || '读取节点详情失败。';
+  }
+  view.detailRequest = null;
+  renderRemoteDetail(view, item);
+}
+
+function renderRemoteDetail(view, item) {
+  const response = view.details.get(item.id);
+  const node = { ...item, ...response };
+  const scrollTop = remoteDetail.scrollTop;
+  remoteDetail.replaceChildren(element('p', observationType(node), 'detail-type'), element('h1', observationName(node)));
+  const meta = element('dl', undefined, 'meta');
+  const level = remoteLevels.get(node.level?.toUpperCase()) ?? node.level;
+  const duration = dateValue(node.endTime) - dateValue(node.startTime);
+  const firstOutput = dateValue(node.completionStartTime) - dateValue(node.startTime);
+  for (const [label, value] of [
+    ['状态', level], ['状态信息', node.statusMessage], ['模型', node.model],
+    ['开始时间', node.startTime || '暂无'], ['结束时间', node.endTime || '暂无'],
+    ['耗时', Number.isFinite(duration) && duration >= 0 ? durationText(duration) : null],
+    ['首个输出时间', node.completionStartTime],
+    ['首个输出延迟', Number.isFinite(firstOutput) && firstOutput >= 0 ? durationText(firstOutput) : null],
+    ['输入用量', node.inputUsage], ['输出用量', node.outputUsage], ['总用量', node.totalUsage],
+    ['费用（美元）', node.totalCost], ['节点 ID', node.id], ['父节点 ID', node.parentObservationId],
+    ['调用链 ID', view.traceId],
+  ]) property(meta, label, value);
+  remoteDetail.append(meta);
+  if (view.issues.has(node.id)) remoteDetail.append(element('p', view.issues.get(node.id), 'hint'));
+  if (view.detailRequest || view.detailError) {
+    const notice = element('p', view.detailError || '正在读取节点详情…', view.detailError ? 'status error' : 'status');
+    notice.setAttribute('role', 'status');
+    remoteDetail.append(notice);
+  }
+  if (view.detailError) {
+    const retry = element('button', '重试读取节点详情', 'action');
+    retry.type = 'button';
+    retry.addEventListener('click', () => void loadRemoteDetail(view, item));
+    remoteDetail.append(retry);
+  }
+  payload('输入', node.input, remoteDetail);
+  payload('输出', node.output, remoteDetail);
+  payload('元数据', node.metadata, remoteDetail);
+  if (response && ![node.input, node.output, node.metadata].some(value => value?.text || value?.truncated)) {
+    remoteDetail.append(element('p', '此节点没有输入、输出或元数据。', 'hint'));
+  }
+  remoteDetail.scrollTop = scrollTop;
+}
+
+$('history-source').addEventListener('click', () => switchSource('history'));
+$('langfuse-source').addEventListener('click', () => switchSource('langfuse'));
+refresh.addEventListener('click', () => source === 'history' ? void load(false) : loadRemoteTraces(false));
+earlier.addEventListener('click', () => void load(true));
+tracePicker.addEventListener('change', () => chooseRemoteTrace(tracePicker.value));
+$('more-traces').addEventListener('click', () => loadRemoteTraces(remoteTraces.error?.more ?? true));
+$('more-observations').addEventListener('click', () => loadRemoteObservations(remoteObservations.error?.more ?? true));
+const connectTimer = setTimeout(() => setStatus('请从 WorkrPi 的会话输入区打开调用链。'), 5000);
+window.addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</body>
+</html>
