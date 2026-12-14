@@ -6,20 +6,36 @@
 
 ![An expanded session shows tokens, cache activity, request count, and cost](screenshots/token-session-en.png)
 
-![The dashboard filters usage to demo / Cedar over the last 30 days](screenshots/token-filter-en.png)
+![Usage and sessions for demo / Cedar over the last five hours](screenshots/token-filter-en.png)
+
+Screenshots use demo data.
 
 ## Installation
 
-Use WorkrPi 0.1.39 or a newer compatible version. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.0.2.tar`. Confirm read access to the node list and usage history, then open **Token Usage** from the home sidebar.
+Use a WorkrPi build with `chartColumn` and closable plugin tabs. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.1.3.tar`. Confirm read access to the node list and usage history. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see the plugin name.
 
-You can also install it with the matching CLI.
+Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab.
+
+You can also install it with a CLI that supports `chartColumn`.
 
 ```sh
-rpi-work install token-usage-1.0.2.tar \
+rpi-work install token-usage-1.1.3.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsage
 ```
 
-- Choose the last 7, 30, or 90 days using local dates. Filter by connected node, provider, or model. Expand a session to see its token usage, cache activity, requests, and cost.
-- Totals come from the original node records. Missing fields appear as `—`. The panel shows gaps in historical coverage reported by nodes.
-- Load trends on demand. The 90-day view groups results into three-day intervals. The current host queries one interval at a time, so loading several intervals can take a while. The chart marks intervals left uncovered after a query failure or scan limit.
-- The current API provides session IDs. Sessions are sorted by usage. Light and dark themes follow the WorkrPi appearance setting.
+## Time ranges
+
+The dashboard opens at `1h`. Each range ends when the panel opens or you click Refresh. Times are displayed in local time. Filter by node or model and expand a session to see tokens, cache activity, request count, and cost.
+
+| Range | Duration | Trend interval |
+| --- | --- | --- |
+| `1h` | 1 hour | 10 minutes |
+| `5h` | 5 hours | 1 hour |
+| `1d` | 24 hours | 3 hours |
+| `7d` | 168 hours | 24 hours |
+
+A spinner shows the current node and elapsed time. The panel displays partial totals as each node responds. Refresh keeps the previous results visible until new data arrives. The panel flags gaps in coverage and displays missing fields as `—`.
+
+Switching filters reuses queries for the same node and interval. Trends request only missing or truncated intervals. Stop loading skips subsequent queries and lets the current request finish. When a complete report has no usage, the panel skips queries for intervals within that range.
+
+Refresh clears the cache and requests the node list and selected range again. The cache lasts only as long as the panel instance.
