@@ -189,8 +189,19 @@ def mirror_asset(path, key, checksum, immutable, storage, environ, base, readbac
         result = subprocess.run([*storage, "head-object", *destination], env=environ, capture_output=True, text=True)
         if result.returncode == 0:
             old = json.loads(result.stdout)
-            if old["ContentLength"] != path.stat().st_size or old.get("Metadata", {}).get("sha256") != checksum:
-                raise ValueError(f"CDN object differs from published release: {key}")
+            metadata = {name.lower(): value for name, value in (old.get("Metadata") or {}).items()}
+            size = old.get("ContentLength")
+            recorded = str(metadata.get("sha256", "")).strip().lower()
+            try:
+                same_size = int(size) == path.stat().st_size
+            except (TypeError, ValueError):
+                same_size = False
+            if not same_size or recorded != checksum:
+                raise ValueError(
+                    f"CDN object differs from published release: {key} "
+                    f"(cdn bytes: {size!r}, expected: {path.stat().st_size}, "
+                    f"cdn sha256: {recorded or 'missing'}, expected: {checksum})"
+                )
             exists = True
         elif not re.search(r"NoSuchKey|\(404\)|status code: 404", result.stderr, re.IGNORECASE):
             raise RuntimeError(f"Unable to inspect RustFS object: {key}")
