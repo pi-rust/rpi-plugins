@@ -12,15 +12,17 @@ Screenshots use demo data.
 
 ## Installation
 
-Use a WorkrPi build with `chartColumn` and closable plugin tabs. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.1.3.tar`. Confirm read access to the node list and usage history. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see the plugin name.
+Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.2.0.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see the plugin name.
 
 Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab.
 
-You can also install it with a CLI that supports `chartColumn`.
+You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.1.3.tar \
-  --grant-panel desktop.usageNodes --grant-panel desktop.queryUsage
+rpi-work install token-usage-1.2.0.tar \
+  --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
+  --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
+  --grant-panel desktop.storage.delete
 ```
 
 ## Time ranges
@@ -34,8 +36,6 @@ The dashboard opens at `1h`. Each range ends when the panel opens or you click R
 | `1d` | 24 hours | 3 hours |
 | `7d` | 168 hours | 24 hours |
 
-A spinner shows the current node and elapsed time. The panel displays partial totals as each node responds. Refresh keeps the previous results visible until new data arrives. The panel flags gaps in coverage and displays missing fields as `—`.
+On first open, the panel reads seven days of usage per node and displays partial totals as data arrives. On subsequent opens it displays cached results while syncing additions, updates and deletions. Trends and filters use the records in memory. Refresh advances the end time and syncs again.
 
-Switching filters reuses queries for the same node and interval. Trends request only missing or truncated intervals. Stop loading skips subsequent queries and lets the current request finish. When a complete report has no usage, the panel skips queries for intervals within that range.
-
-Refresh clears the cache and requests the node list and selected range again. The cache lasts only as long as the panel instance.
+The device cache stores node, session and entry IDs, timestamps, model information, usage, costs and sync metadata. It excludes conversation content. A successful sync prunes expired records. After a node restart or cursor expiry, the previous complete cache stays available until the replacement is complete. Stripes signal gaps and missing fields appear as `—`.

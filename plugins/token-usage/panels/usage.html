@@ -58,8 +58,6 @@
   .card { padding: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   .metric strong { display: block; margin: 3px 0; font-size: 23px; line-height: 1.2; letter-spacing: -.4px; overflow-wrap: anywhere; }
   .metric strong, td.num, dd { font-variant-numeric: tabular-nums; }
-  .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
-  .card-top .control { flex-shrink: 0; }
   #trend-status { overflow-wrap: anywhere; }
   .chart { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; margin-top: 14px; }
   .scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 10px; text-align: right; }
@@ -126,10 +124,8 @@
   </section>
   <div class="overview">
     <section class="card" aria-labelledby="trend-title">
-      <div class="card-top">
-        <div><h2 id="trend-title">用量趋势</h2><p class="hint" id="trend-status" role="status">按时间段汇总</p></div>
-        <button type="button" id="trend" class="control" disabled>加载趋势</button>
-      </div>
+      <h2 id="trend-title">用量趋势</h2>
+      <p class="hint" id="trend-status">按时间段汇总</p>
       <div id="chart-view" hidden>
         <div class="chart" aria-label="堆叠用量柱状图">
           <div class="scale" aria-hidden="true"><span id="peak"></span><span>0</span></div><div class="bars" id="bars"></div>
@@ -165,7 +161,7 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const nodePicker = makePicker($('node'), () => void loadUsage());
+const nodePicker = makePicker($('node'), () => { sessionLimit = sessionBatch; render(); });
 const modelPicker = makePicker($('model'), () => {
   sessionLimit = sessionBatch;
   drawSummary();
@@ -194,14 +190,11 @@ const sessionBatch = 25;
 const pending = new Map();
 let port;
 let sequence = 0;
-let queue = Promise.resolve();
 let nodes = [];
-let nodeListRequest;
-let revision = 0;
+let syncing = false;
+let progress = '';
 let range = '1h';
-// All ranges in a snapshot share an exclusive endpoint. The sandbox has no persistent storage.
-let snapshotEnd;
-let reportsByInterval = new Map();
+let snapshotEnd = Date.now();
 let current;
 let chart = [];
 let selectedBucket = -1;
@@ -210,18 +203,18 @@ let sessionLimit = sessionBatch;
 const dashboard = document.querySelector('main');
 const metrics = document.querySelector('.metrics');
 let busyTimer;
-function setBusy(id) {
+function setBusy(active) {
+  syncing = active;
   clearInterval(busyTimer);
-  for (const status of [$('status'), $('trend-status')]) {
-    status.classList.toggle('busy', status.id === id);
-    delete status.dataset.time;
-  }
-  metrics.setAttribute('aria-busy', String(id === 'status'));
-  $('chart-view').setAttribute('aria-busy', String(id === 'trend-status'));
-  if (!id) return;
+  const status = $('status');
+  status.classList.toggle('busy', active);
+  delete status.dataset.time;
+  metrics.setAttribute('aria-busy', String(active));
+  $('refresh').disabled = active;
+  if (!active) return;
   const started = performance.now();
   busyTimer = setInterval(() => {
-    $(id).dataset.time = `${Math.floor((performance.now() - started) / 1000)} 秒`;
+    status.dataset.time = `${Math.floor((performance.now() - started) / 1000)} 秒`;
   }, 1000);
 }
 
@@ -306,14 +299,6 @@ function wireCall(action, args) {
   });
 }
 
-// The host processes panel calls serially. Drop obsolete queued work and reuse
-// completed calls even when the user changed filters while a scan was running.
-function enqueue(task) {
-  const request = queue.then(task);
-  queue = request.catch(() => {});
-  return request;
-}
-
 function applyTheme(message) {
   if (!['light', 'dark'].includes(message.mode)) return;
   const root = document.documentElement.style;
@@ -339,7 +324,7 @@ function connect(event) {
     if (typeof data.error === 'string') request.reject(new Error(data.error));
     else request.resolve(data.value);
   };
-  void loadUsage(true);
+  void loadUsage();
 }
 
 function modelKey(row) {
@@ -414,12 +399,15 @@ function drawModelRows(groups, sum) {
 
 function drawSessionRows(groups) {
   const container = $('sessions');
+  const expanded = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.session));
   container.replaceChildren();
   if (!groups.length) container.append(label('p', '没有用量记录', 'hint'));
   for (const { row, items, usage } of groups.slice(0, sessionLimit)) {
     const details = document.createElement('details');
+    details.dataset.session = JSON.stringify([row.nodeId, row.sessionId]);
+    details.open = expanded.has(details.dataset.session);
     const summary = label('summary', `${row.sessionId} · ${display(usage.total, compact)} Token`);
-    const info = label('p', `${row.nodeName} · ${items.map(modelName).join('、')}`, 'hint');
+    const info = label('p', `${row.nodeName} · ${[...new Set(items.map(modelName))].join('、')}`, 'hint');
     const list = document.createElement('dl');
     for (const [name, value] of [['总 Token', display(usage.total)],
       ...series.map(([key, name]) => [name, display(usage[key])]),
@@ -434,7 +422,7 @@ function drawSessionRows(groups) {
 
 function drawSummary() {
   const rows = forModel(current?.rows ?? []);
-  const available = current?.reports.length > 0;
+  const available = current?.available;
   const usage = available ? totals(rows) : {};
   const buckets = series.map(([key, name]) => [key, name, usage[key]]);
   const denominator = usage.input + usage.cache;
@@ -472,168 +460,245 @@ function chooseModel(rows) {
   modelPicker.disabled = !choices.length;
 }
 
-function reportKey(node, start, end) {
-  return JSON.stringify([node.id, start, end]);
+// Persist only normalized usage fields. The host scopes storage to this plugin.
+const fields = ['sessionId', 'entryId', 'timestamp', 'provider', 'model',
+  'input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens', 'cost'];
+const week = ranges['7d'].duration;
+const encoder = new TextEncoder();
+const storageKey = node => `usage-v1:${node.id}`;
+const keyOf = row => JSON.stringify([row.sessionId, row.entryId]);
+const packRow = row => fields.map(field => row[field] ?? null);
+const unpackRow = values => Object.fromEntries(fields.map((field, i) => [field, values[i]]));
+
+async function readValue(key) {
+  const response = await wireCall('cache-get', { key });
+  return response.found ? response.value : null;
 }
 
-function cachedReport(cache, node, start, end) {
-  const key = reportKey(node, start, end);
-  if (cache.has(key)) return cache.get(key);
-  // Only a complete, empty parent range proves that its subranges are empty.
-  for (const { duration } of Object.values(ranges)) {
-    const from = snapshotEnd - duration;
-    if (start < from || end > snapshotEnd) continue;
-    const report = cache.get(reportKey(node, from, snapshotEnd));
-    if (report && !report.sessions.length && !report.truncated &&
-        !report.incompleteSessions && !report.skippedRecords) return report;
+async function writeValue(key, value) {
+  const result = await wireCall('cache-set', { key, value });
+  if (!result.stored) throw new Error('未能保存缓存');
+}
+
+async function restore(node) {
+  const key = storageKey(node);
+  const index = await readValue(key);
+  if (!index) return;
+  const { bank, count, stamp, cursor, start, end } = index;
+  if (![0, 1].includes(bank) || !Number.isInteger(count) || count < 0 || count > 1023 ||
+      !Number.isSafeInteger(end) || !Number.isSafeInteger(start) || start >= end || !cursor) {
+    throw new Error('无效的用量缓存');
   }
-}
-
-function collectReports(start, end, selection, failures = []) {
-  const reports = [];
-  for (const node of selection) {
-    const report = cachedReport(reportsByInterval, node, start, end);
-    if (report) reports.push({ node, report });
+  node.index = index;
+  if (end <= snapshotEnd - week) {
+    for (let i = 0; i < count; i++) await wireCall('cache-delete', { key: `${key}:${bank}:${i}` });
+    await wireCall('cache-delete', { key });
+    node.index = undefined;
+    return;
   }
-  const rows = reports.flatMap(({ node, report }) => report.sessions.map(row => ({
-    ...row, nodeId: node.id, nodeName: node.name,
-  })));
-  return { reports, rows, failures };
-}
-
-async function queryNodes(start, end, selection, load, onProgress) {
-  const failures = [];
-  const cache = reportsByInterval;
-  // Keep partial summaries until refresh. Retrying a trend may rescan truncated buckets.
-  const needsScan = node => {
-    const report = cachedReport(cache, node, start, end);
-    return !report || (!onProgress && report.truncated);
-  };
-  const missing = selection.filter(needsScan);
-  for (const node of missing) {
-    if (load !== revision) return;
-    const key = reportKey(node, start, end);
-    onProgress?.(collectReports(start, end, selection, failures), node);
-    try {
-      await enqueue(async () => {
-        if (load !== revision || !needsScan(node)) return;
-        const report = await wireCall('query-usage', { nodeId: node.id, startMs: start, endMs: end });
-        if (!Array.isArray(report?.sessions)) throw new Error('用量响应格式无效。');
-        cache.set(key, report);
-      });
-    } catch (error) {
-      failures.push(`${node.name}：${error.message}`);
+  if (end > snapshotEnd) return;
+  const rows = new Map();
+  for (let i = 0; i < count; i++) {
+    const part = await readValue(`${key}:${bank}:${i}`);
+    if (!part || part.stamp !== stamp) throw new Error('缓存分块不完整');
+    for (const values of part.rows) {
+      const row = unpackRow(values);
+      if (row.timestamp >= snapshotEnd - week) rows.set(keyOf(row), row);
+      else node.needsPrune = true;
+    }
+    // Newest records are stored first. Display the first hour before loading older chunks.
+    if (!node.view && rows.size && part.rows.at(-1)[2] < snapshotEnd - hour) {
+      node.view = { rows, start: end - hour, end };
+      render();
     }
   }
-  return collectReports(start, end, selection, failures);
+  node.snapshot = node.view = { rows, start, end, cursor };
+  render();
 }
 
-function showStatus(result) {
-  const notices = [];
-  if (result.reports.length) {
-    const incomplete = result.failures.length || result.reports.some(({ report }) =>
-      report.truncated || report.incompleteSessions || report.skippedRecords);
-    notices.push(incomplete ? '仅显示已读取的部分记录。' : result.rows.length
-      ? `已读取 ${result.reports.length} 个节点的记录。` : '所选范围暂无用量记录。');
+async function persist(node, changed) {
+  const { rows, start, end, cursor } = node.snapshot;
+  const key = storageKey(node);
+  const old = node.index;
+  if (!changed && old) {
+    const index = { ...old, start, end, cursor };
+    await writeValue(key, index);
+    node.index = index;
+    return;
   }
-  for (const { node, report } of result.reports) {
-    const parts = [];
-    if (report.incompleteSessions) parts.push(`${display(report.incompleteSessions)} 个会话的记录不完整`);
-    if (report.skippedRecords) parts.push(`跳过 ${display(report.skippedRecords)} 条记录`);
-    if (report.truncated) parts.push('查询达到上限，结果仅覆盖部分历史');
-    if (parts.length) notices.push(`${node.name}：${parts.join('，')}。`);
+  // Write the inactive bank first. A crash must never advance the cursor past saved data.
+  const bank = old?.bank === 0 ? 1 : 0;
+  const stamp = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const sorted = [...rows.values()].sort((a, b) => b.timestamp - a.timestamp);
+  let count = 0, chunk = [], bytes = 0;
+  async function flush() {
+    await writeValue(`${key}:${bank}:${count}`, { stamp, rows: chunk });
+    count++;
+    chunk = [];
+    bytes = 0;
   }
-  $('status').textContent = [...notices, ...result.failures].join(' ');
+  for (const row of sorted) {
+    const values = packRow(row);
+    const size = encoder.encode(JSON.stringify(values)).length + 1;
+    if (bytes + size > 14 * 1024 && chunk.length) await flush();
+    chunk.push(values);
+    bytes += size;
+  }
+  if (chunk.length) await flush();
+  const index = { bank, count, stamp, start, end, cursor };
+  await writeValue(key, index);
+  node.index = index;
+  for (let i = 0; i < (old?.count ?? 0); i++) {
+    await wireCall('cache-delete', { key: `${key}:${old.bank}:${i}` });
+  }
 }
 
-async function loadUsage(refreshNodes = false) {
-  if (!port) return;
-  const previous = refreshNodes && current?.reports.length ? current : undefined;
-  const load = ++revision;
-  if (refreshNodes) {
-    reportsByInterval = new Map();
-    nodeListRequest = undefined;
-    snapshotEnd = Date.now();
-  }
+function render() {
   const { duration, step, label } = ranges[range];
-  const end = snapshotEnd;
-  const start = end - duration;
-  $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(end)} · 刷新可更新时段`;
-  $('refresh').disabled = true;
-  $('trend').disabled = true;
-  $('trend').textContent = '加载趋势';
-  $('trend-status').textContent = `${label}汇总`;
-  setBusy('status');
-  dashboard.classList.toggle('loading', !previous);
-  $('status').textContent = previous ? '正在刷新，暂时显示上次结果' : '正在读取历史用量…';
-  modelPicker.disabled = true;
-  current = previous;
-  sessionLimit = sessionBatch;
-  chart = [];
-  selectedBucket = -1;
-  $('chart-view').hidden = true;
-  try {
-    if (!nodeListRequest) {
-      nodePicker.disabled = true;
-      nodeListRequest = enqueue(() => wireCall('list-nodes', {}));
+  const start = snapshotEnd - duration;
+  const selected = nodes.filter(node => !nodePicker.value || node.id === nodePicker.value);
+  const available = selected.filter(node => node.view);
+  const rows = [];
+  const buckets = Array.from({ length: duration / step }, (_, i) => ({
+    start: start + i * step, end: start + (i + 1) * step, rows: [], partial: false,
+  }));
+  let stale = false, partial = available.length < selected.length;
+  for (const node of available) {
+    const view = node.view;
+    stale ||= view.end < snapshotEnd;
+    partial ||= view.partial || view.start > start;
+    for (const entry of view.rows.values()) {
+      if (entry.timestamp < start || entry.timestamp >= snapshotEnd) continue;
+      const row = { ...entry, nodeId: node.id, nodeName: node.name, requests: 1 };
+      rows.push(row);
+      buckets[Math.floor((entry.timestamp - start) / step)].rows.push(row);
     }
-    const available = await nodeListRequest;
-    if (load !== revision) return;
-    if (!Array.isArray(available)) throw new Error('节点列表格式无效。');
-    if (nodes !== available) {
-      nodes = available;
-      nodePicker.setOptions(nodes.map(node => [node.id, node.name]));
-    }
-    nodePicker.disabled = nodes.length < 2;
-    const selection = nodes.filter(node => !nodePicker.value || node.id === nodePicker.value);
-    if (!selection.length) {
-      $('status').textContent = '连接 WorkrPi 节点后，点击刷新读取历史用量。';
-      current = undefined;
-      chooseModel([]);
-      drawSummary();
-      return;
-    }
-    // Avoid sending an expensive scan for each passing click on the range selector.
-    if (!refreshNodes && selection.some(node => !cachedReport(reportsByInterval, node, start, end))) {
-      await new Promise(resolve => setTimeout(resolve, 120));
-      if (load !== revision) return;
-    }
-    const result = await queryNodes(start, end, selection, load, (partial, node) => {
-      const count = partial.reports.length;
-      if (count) {
-        current = partial;
-        drawSummary();
-        dashboard.classList.remove('loading');
-      }
-      const progress = selection.length > 1 ? `已返回 ${count}/${selection.length} 个节点 · ` : '';
-      const note = count ? '（部分统计）' : previous ? '（显示上次结果）' : '';
-      $('status').textContent = `${progress}正在读取 ${node.name} 的 ${range} 用量${note}`;
+  }
+  for (const bucket of buckets) {
+    bucket.partial = selected.some(({ view }) => !view || view.partial ||
+      view.start > bucket.start || view.end < bucket.end);
+  }
+  dashboard.classList.toggle('loading', syncing && !available.length);
+  current = { rows, available: available.length > 0 };
+  chart = available.length ? buckets : [];
+  $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(snapshotEnd)}`;
+  $('trend-status').textContent = `${label}汇总${partial || stale ? ' · 斜纹表示覆盖不完整' : ''}`;
+  const notes = [];
+  if (stale) notes.push('显示缓存');
+  if (partial && available.length) notes.push('部分统计');
+  if (syncing) notes.push(progress);
+  else if (!selected.length) notes.push('连接节点后点击刷新');
+  else if (available.length && !partial && !stale) notes.push(rows.length ? `已同步 ${available.length} 个节点` : '所选范围暂无用量记录');
+  for (const node of selected) {
+    if (node.warning) notes.push(`${node.name}：${node.warning}`);
+    if (node.cacheError) notes.push(`${node.name}：缓存不可用，本次使用内存`);
+  }
+  $('status').textContent = notes.join(' · ');
+  chooseModel(rows);
+  drawSummary();
+}
+
+async function syncNode(node, duration) {
+  const start = snapshotEnd - duration;
+  const prior = node.snapshot;
+  let cursor = prior?.cursor;
+  let rows = new Map(prior?.rows);
+  let changed = !prior || node.needsPrune || node.index?.cursor !== prior.cursor;
+  let incomplete = false, truncated = false, page = 0;
+  do {
+    const data = await wireCall('usage-entries', {
+      nodeId: node.id, startMs: start, endMs: snapshotEnd, cursor, limit: 128,
     });
-    if (load !== revision) return;
-    current = { ...result, start, end, selection, step, label };
-    chooseModel(result.rows);
-    showStatus(result);
-    $('trend').disabled = !result.reports.length;
-    if (result.reports.length) {
-      const buckets = trendBuckets(current);
-      if (buckets.some(bucket => bucket.result)) {
-        chart = buckets;
-        showTrendStatus();
-      }
+    if (data.nodeId !== node.id || typeof data.hasMore !== 'boolean' || typeof data.reset !== 'boolean' ||
+        typeof data.nextCursor !== 'string' || !data.nextCursor || data.nextCursor === cursor ||
+        !Array.isArray(data.entries) || !Array.isArray(data.removed)) throw new Error('增量响应无效');
+    if (!cursor && !data.reset) throw new Error('缺少首次同步标记');
+    if (data.reset) {
+      if (page) throw new Error('同步游标已失效，请刷新');
+      rows = new Map();
+      changed = true;
     }
-    drawSummary();
-  } catch (error) {
-    if (load !== revision) return;
-    nodeListRequest = undefined;
-    current = undefined;
-    drawSummary();
-    $('status').textContent = error.message;
-  } finally {
-    if (load === revision) {
-      setBusy();
-      dashboard.classList.remove('loading');
-      $('refresh').disabled = false;
+    page++;
+    for (const item of data.removed) rows.delete(keyOf(item));
+    for (const entry of data.entries) {
+      if (!entry.entryId || !entry.sessionId || !Number.isSafeInteger(entry.timestamp) ||
+          entry.timestamp < start || entry.timestamp >= snapshotEnd) throw new Error('用量记录无效');
+      rows.set(keyOf(entry), unpackRow(packRow(entry)));
     }
+    changed ||= data.entries.length > 0 || data.removed.length > 0;
+    truncated ||= data.truncated;
+    incomplete ||= Boolean(data.incompleteSessions || data.skippedRecords || data.truncated);
+    cursor = data.nextCursor;
+    progress = `${node.name} · 同步${duration === hour ? '最近 1 小时' : '近 7 天'} · 第 ${page} 页`;
+    if (!data.hasMore) break;
+    if (!prior && rows.size && (!node.view || node.view.end < snapshotEnd ||
+        (node.view.rows === rows && data.entries.some(row => row.timestamp >= snapshotEnd - hour)))) {
+      node.view = { rows, start, end: snapshotEnd, partial: true };
+      render();
+    } else {
+      $('status').textContent = `${node.view ? '显示缓存或部分统计 · ' : ''}${progress}`;
+    }
+  } while (true);
+  for (const [id, row] of rows) {
+    if (row.timestamp < start || row.timestamp >= snapshotEnd) {
+      rows.delete(id);
+      changed = true;
+    }
+  }
+  if (incomplete) {
+    node.warning = truncated ? '已达读取上限，结果不完整' : '同步不完整，未覆盖原缓存';
+    if (!prior) node.view = { rows, start, end: snapshotEnd, partial: true };
+    render();
+    return truncated;
+  }
+  node.warning = '';
+  node.snapshot = node.view = { rows, start, end: snapshotEnd, cursor };
+  render();
+  try {
+    await persist(node, changed);
+    node.needsPrune = false;
+    node.cacheError = false;
+  } catch { node.cacheError = true; }
+}
+
+async function loadUsage() {
+  if (!port || syncing) return;
+  snapshotEnd = Date.now();
+  progress = '正在读取节点与缓存…';
+  selectedBucket = -1;
+  setBusy(true);
+  $('status').textContent = progress;
+  nodePicker.disabled = true;
+  let error;
+  try {
+    const available = await wireCall('list-nodes', {});
+    if (!Array.isArray(available)) throw new Error('节点列表格式无效');
+    const previous = new Map(nodes.map(node => [node.id, node]));
+    nodes = available.map(({ id, name }) => ({ ...previous.get(id), id, name, warning: '', cacheError: false }));
+    nodePicker.setOptions(nodes.map(node => [node.id, node.name]));
+    nodePicker.disabled = nodes.length < 2;
+    for (const node of nodes) {
+      if (node.snapshot) continue;
+      try { await restore(node); } catch { node.view = undefined; node.cacheError = true; }
+    }
+    render();
+    // The node visits recently active sessions first. Only narrow a truncated cold read.
+    for (const node of nodes) {
+      progress = `${node.name} · 正在同步近 7 天`;
+      render();
+      try {
+        const truncated = await syncNode(node, week);
+        if (truncated && !node.snapshot) {
+          await syncNode(node, hour);
+          node.warning = '七天数据达到上限，已尝试仅同步最近一小时';
+        }
+      } catch (e) { node.warning = e.message; }
+    }
+  } catch (e) { error = e.message; }
+  finally {
+    setBusy(false);
+    render();
+    if (error) $('status').textContent = error;
   }
 }
 
@@ -643,7 +708,6 @@ function bucketLabel(bucket) {
 
 function bucketDescription(bucket, usage) {
   const date = bucketLabel(bucket);
-  if (!usage) return `${date} · 趋势数据不完整`;
   const metrics = series.filter(([key]) => visibleSeries.has(key))
     .map(([key, name]) => `${name} ${display(usage[key])}`);
   if (bucket.partial) metrics.push('含不完整会话记录');
@@ -653,7 +717,7 @@ function bucketDescription(bucket, usage) {
 function drawChart() {
   $('chart-view').hidden = !chart.length;
   if (!chart.length) return;
-  const buckets = chart.map(bucket => bucket.result ? totals(forModel(bucket.result.rows)) : null);
+  const buckets = chart.map(bucket => totals(forModel(bucket.rows)));
   const height = usage => series.reduce((sum, [key]) => sum + (visibleSeries.has(key) ? usage?.[key] ?? 0 : 0), 0);
   const peak = Math.max(1, ...buckets.map(height));
   $('peak').textContent = compact.format(peak);
@@ -686,81 +750,22 @@ function drawChart() {
   $('chart-detail').textContent = selectedBucket < 0 ? '选择柱条查看明细' : bucketDescription(chart[selectedBucket], buckets[selectedBucket]);
 }
 
-function trendBucket(start, end, result, nodeCount) {
-  const limited = result.reports.length !== nodeCount || result.failures.length > 0 ||
-    result.reports.some(({ report }) => report.truncated);
-  const partial = result.reports.some(({ report }) => report.incompleteSessions || report.skippedRecords);
-  return { start, end, result: limited ? null : result, partial };
-}
-
-function trendBuckets({ start, end, step, selection }) {
-  const buckets = [];
-  for (let time = start; time < end; time += step) {
-    const result = collectReports(time, time + step, selection);
-    buckets.push(trendBucket(time, time + step, result, selection.length));
-  }
-  return buckets;
-}
-
-function showTrendStatus() {
-  const count = chart.filter(bucket => bucket.result).length;
-  const complete = count === chart.length;
-  $('trend').disabled = complete;
-  $('trend').textContent = complete ? '趋势已加载' : '补全趋势';
-  const coverage = complete ? '' : ` · 已读取 ${count}/${chart.length} 段`;
-  const partial = chart.some(bucket => bucket.partial) ? '，含不完整记录' : '';
-  $('trend-status').textContent = `${current.label}汇总${coverage}${partial}`;
-}
-
-async function loadTrend() {
-  if (!current || $('trend').disabled) return;
-  if ($('trend-status').classList.contains('busy')) {
-    ++revision;
-    setBusy();
-    showTrendStatus();
-    return;
-  }
-  const load = revision;
-  const { selection } = current;
-  chart = trendBuckets(current);
-  selectedBucket = -1;
-  setBusy('trend-status');
-  $('trend').textContent = '停止加载';
-  drawChart();
-  for (let index = chart.length - 1; index >= 0; index--) {
-    const { start, end, result } = chart[index];
-    if (result) continue;
-    $('trend-status').textContent = `已读取 ${chart.filter(b => b.result).length}/${chart.length} 段`;
-    const data = await queryNodes(start, end, selection, load);
-    if (load !== revision) return;
-    chart[index] = trendBucket(start, end, data, selection.length);
-    drawChart();
-    if (!chart[index].result) {
-      setBusy();
-      showTrendStatus();
-      $('trend-status').textContent += ` · ${data.failures.join(' ') || '已达扫描上限'}`;
-      return;
-    }
-  }
-  setBusy();
-  showTrendStatus();
-}
-
 for (const button of rangeButtons) {
   button.addEventListener('click', () => {
     const next = button.dataset.range;
     if (!port || next === range) return;
     range = next;
     for (const option of rangeButtons) option.setAttribute('aria-pressed', String(option === button));
-    void loadUsage();
+    sessionLimit = sessionBatch;
+    selectedBucket = -1;
+    render();
   });
 }
 $('more').addEventListener('click', () => {
   sessionLimit += sessionBatch;
   drawSessionRows(group(forModel(current.rows), row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage));
 });
-$('refresh').addEventListener('click', () => void loadUsage(true));
-$('trend').addEventListener('click', () => void loadTrend());
+$('refresh').addEventListener('click', () => void loadUsage());
 for (const button of document.querySelectorAll('[data-series]')) {
   button.addEventListener('click', () => {
     const key = button.dataset.series;

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "token-usage",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "name": "Token 用量",
   "nameEn": "Token Usage",
   "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细。",
@@ -28,15 +28,15 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在支持 chartColumn 和关闭插件标签的隔离 WorkrPi 环境中导入当前 Token 用量 TAR，授予 desktop.usageNodes 和 desktop.queryUsage。",
+      "在支持 chartColumn 和关闭插件标签的隔离 WorkrPi 环境中导入当前 Token 用量 TAR，授权读取节点、增量用量和插件本地存储的读写与删除。",
       "连接只含公开演示会话记录的本机节点。让最近 7 天涵盖 demo / Atlas、demo / Cedar、demo / Nova，最近 5 小时含一条 demo-review-02 会话。",
-      "点击窗口最左侧图标栏中提示为「Token 用量」的柱状图图标，等待节点历史查询结束。以下英文宣传图保留实拍界面，采用英文标题与标注。"
+      "点击窗口最左侧图标栏中提示为「Token 用量」的柱状图图标，等待面板完成缓存同步并显示「已同步」。以下英文宣传图保留实拍界面，采用英文标题与标注。"
     ],
     "screenshots": [
       {
         "file": "token-overview.png",
         "alt": "Token 用量面板显示近七天的每日趋势、构成、缓存命中率和费用",
-        "steps": ["切换为浅色外观，保持全部节点和全部模型，选择「7d」。", "点击「加载趋势」，待逐日查询完成后采集用量面板。"],
+        "steps": ["切换为浅色外观，保持全部节点和全部模型，选择「7d」。", "等待七天同步完成，采集自动生成的趋势。"],
         "expect": "四项汇总指标、七天趋势、Token 构成、模型用量和会话用量同时可见。"
       },
       {
@@ -54,7 +54,7 @@
       {
         "file": "token-overview-en.png",
         "alt": "Seven days of token trends, token mix, cache hits, and cost in the WorkrPi dashboard",
-        "steps": ["Reproduce the light-mode seven-day dashboard with all nodes and models selected.", "Load trends, then lay out the captured dashboard with the English title and labels."],
+        "steps": ["Reproduce the light-mode seven-day dashboard with all nodes and models selected.", "Wait for sync to complete, then lay out the captured dashboard with the English title and labels."],
         "expect": "The dashboard shows summary metrics, daily trends, token mix, models, and sessions."
       },
       {
