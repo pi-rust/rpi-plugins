@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "rpi-agent-flow",
-  "version": "0.2.13",
+  "version": "0.13.2",
   "title": "rpi-agent-flow",
-  "description": "编排并行任务，检查依赖并对比成员报告。",
+  "description": "连接 Mess 房间并处理 A2A 任务，按角色编排独立会话和验收交付。",
   "panels": [
     {
       "id": "flow",
@@ -22,6 +22,22 @@
     },
     "session": {
       "capability": "desktop.observeSession"
+    },
+    "flow-start": {
+      "capability": "desktop.startAgentFlow",
+      "localOnly": true
+    },
+    "flow-state": {
+      "capability": "desktop.observeAgentFlow",
+      "localOnly": true
+    },
+    "flow-open": {
+      "capability": "desktop.openAgentFlowWorker",
+      "localOnly": true
+    },
+    "flow-control": {
+      "capability": "desktop.controlAgentFlow",
+      "localOnly": true
     }
   }
 }

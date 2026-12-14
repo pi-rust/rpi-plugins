@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "rpi-agent-flow",
-  "version": "0.2.13",
+  "version": "0.13.2",
   "name": "rpi-agent-flow",
   "nameEn": "rpi-agent-flow",
-  "descriptionZh": "在 WorkrPi 中拆分任务，让多个 Agent 并行工作，按依赖顺序汇总报告并重派未完成项。",
-  "descriptionEn": "Plan and run parallel agents in WorkrPi, coordinate dependencies, compare reports and retry unfinished tasks.",
+  "descriptionZh": "预览版需增强宿主。支持独立工作树、Mess 团队和 A2A 任务。",
+  "descriptionEn": "Preview for Agent Flow hosts with native worktrees, Mess teams and A2A support.",
   "engines": {
     "work": ">=0.1.59, <0.2.0"
   },
@@ -32,6 +32,7 @@
       "type": "ui",
       "id": "flow-open",
       "slot": "composer.actions",
+      "icon": "workflow",
       "scope": "session",
       "title": "rpi-agent-flow",
       "action": {
@@ -45,15 +46,41 @@
       "slot": "inspector.tabs",
       "scope": "session",
       "title": "rpi-agent-flow",
-      "text": "编排并行任务，检查依赖并对比成员报告。"
+      "text": "打开本机 Git 项目，编辑分工后启动独立会话。"
     }
   ],
   "screenshotCapture": {
     "setup": [
-      "使用公开演示项目和支持 IndependentRun 的本机 rpi，加载随包扩展。",
-      "在本机对话中打开 rpi-agent-flow，使用演示数据核对界面。"
+      "使用具有 Agent Flow 接口、workflow 图标及本机 Mess 程序的 WorkrPi 开发版。",
+      "准备独立演示仓库、回环模型和两位无工具 Worker，使用公开示例数据。"
     ],
     "screenshots": [
+      {
+        "file": "worktrees.png",
+        "alt": "在独立的工作树和会话中并行跟踪项目审查任务",
+        "steps": [
+          "在本机 Git 项目选择独立工作树，填写文档审查任务并执行。",
+          "打开分屏视图。"
+        ],
+        "expect": "成员卡片显示各自的状态、工具活动和分支入口。"
+      },
+      {
+        "file": "create-room.png",
+        "alt": "从已有批次一键创建本机临时 Mess 团队",
+        "steps": [
+          "在独立批次中切换到「团队通信」。"
+        ],
+        "expect": "一键创建本机团队和连接已有房间两个入口。"
+      },
+      {
+        "file": "local-room.png",
+        "alt": "核对自动匹配的成员并设置自动问答预算",
+        "steps": [
+          "确认创建本机团队，等协助者完成并让提问者向 #2 提出问题。",
+          "选择「指定求助」。"
+        ],
+        "expect": "看到提问草稿、自动问答授权和清理按钮。"
+      },
       {
         "file": "timeline.png",
         "alt": "文档与测试任务并行完成后，汇总任务接收两份报告",
