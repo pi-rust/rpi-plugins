@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "id": "rpi-agent-flow",
+  "version": "0.2.13",
+  "name": "rpi-agent-flow",
+  "nameEn": "rpi-agent-flow",
+  "descriptionZh": "在 WorkrPi 中拆分任务，让多个 Agent 并行工作，按依赖顺序汇总报告并重派未完成项。",
+  "descriptionEn": "Plan and run parallel agents in WorkrPi, coordinate dependencies, compare reports and retry unfinished tasks.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "rpi-agent-flow-extension-0-1-0",
+      "version": "0.1.0",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/librpi_agent_flow.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/librpi_agent_flow.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/librpi_agent_flow.so",
+          "linux-x86_64": "resources/native/linux-x86_64/librpi_agent_flow.so",
+          "windows-aarch64": "resources/native/windows-aarch64/rpi_agent_flow.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/rpi_agent_flow.dll"
+        }
+      }
+    }
+  ],
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "flow-open",
+      "slot": "composer.actions",
+      "scope": "session",
+      "title": "rpi-agent-flow",
+      "action": {
+        "type": "openPanel",
+        "target": "flow"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "flow",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "rpi-agent-flow",
+      "text": "编排并行任务，检查依赖并对比成员报告。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "使用公开演示项目和支持 IndependentRun 的本机 rpi，加载随包扩展。",
+      "在本机对话中打开 rpi-agent-flow，使用演示数据核对界面。"
+    ],
+    "screenshots": [
+      {
+        "file": "timeline.png",
+        "alt": "文档与测试任务并行完成后，汇总任务接收两份报告",
+        "steps": [
+          "设置审查项目文档的目标，先并行检查安装步骤和测试命令，再由汇总成员合并报告。",
+          "发送执行草稿，等三个任务完成后打开「协作与记录」。"
+        ],
+        "expect": "成功 3/3，时间线显示两个并行任务，汇总任务最后启动。"
+      },
+      {
+        "file": "plan.png",
+        "alt": "按角色安排任务并设置汇总依赖",
+        "steps": [
+          "打开「任务编排」，点击「载入示例」。"
+        ],
+        "expect": "可看到团队目标、角色和依赖关系。"
+      },
+      {
+        "file": "compare.png",
+        "alt": "在同一面板查看两位成员的交付，撰写反馈",
+        "steps": [
+          "在「协作与记录」中选择一份交付，选择另一项对比，在反馈栏输入「请补充验证证据」。"
+        ],
+        "expect": "两份任务报告和反馈输入框同时可见。"
+      }
+    ]
+  }
+}

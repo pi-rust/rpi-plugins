@@ -948,6 +948,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpi-agent-flow"
+version = "0.1.0"
+dependencies = [
+ "rpi-plugin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rpi-cron"
 version = "0.1.0"
 dependencies = [

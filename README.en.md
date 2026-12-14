@@ -6,6 +6,10 @@ Source repository for WorkrPi desktop plugins. Each directory under `plugins/<na
 
 ## Plugin showcase
 
+### Agent Flow
+
+[Plan parallel tasks, inspect dependencies and compare deliveries](plugins/rpi-agent-flow/README.en.md)
+
 ### Agent Group Chat
 
 [![Three Agents share their views on a community book club in WorkrPi](plugins/agent-group-chat/promo/agent-group-chat-en.png)](plugins/agent-group-chat/README.en.md)

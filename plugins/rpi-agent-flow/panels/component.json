@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "rpi-agent-flow",
+  "version": "0.2.13",
+  "title": "rpi-agent-flow",
+  "description": "编排并行任务，检查依赖并对比成员报告。",
+  "panels": [
+    {
+      "id": "flow",
+      "title": "rpi-agent-flow",
+      "slot": "inspector.tabs",
+      "entry": "flow.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "draft": {
+      "capability": "desktop.insertDraft"
+    },
+    "trace": {
+      "capability": "desktop.readSessionTrace"
+    },
+    "session": {
+      "capability": "desktop.observeSession"
+    }
+  }
+}

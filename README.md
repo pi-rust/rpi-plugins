@@ -6,6 +6,10 @@ WorkrPi 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 ## 插件展示
 
+### Agent Flow
+
+[编排并行任务、查看依赖和对比交付报告](plugins/rpi-agent-flow/README.md)
+
 ### Agent 群聊
 
 [![同一个问题，三个视角。WorkrPi 中三位 Agent 对社区读书会的实际回复](plugins/agent-group-chat/promo/agent-group-chat.png)](plugins/agent-group-chat/README.md)
