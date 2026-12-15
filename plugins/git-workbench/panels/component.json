@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "git-workbench",
+  "version": "0.2.1",
+  "title": "Git 变更审查",
+  "description": "区分暂存与未暂存差异，查看文件历史，核对变更后生成评审或分组提交建议草稿。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "Git 变更审查",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "status": {
+      "capability": "desktop.git.status",
+      "localOnly": true
+    },
+    "diff": {
+      "capability": "desktop.git.diff",
+      "localOnly": true
+    },
+    "history": {
+      "capability": "desktop.git.history",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

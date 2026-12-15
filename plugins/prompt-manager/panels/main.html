@@ -1,0 +1,385 @@
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#202328;--muted:#626871;--card:#f5f6f8;--line:#dcdfe4;--accent:#295bbc;--green:#127551;--red:#b8392f;--gold:#935707;font:13px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1f23;--fg:#eee;--card:#282b30;--muted:#b4bac4;--line:#454950;--accent:#98bbff;--green:#77d7aa;--red:#ff9f93;--gold:#efbe7d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;padding:16px;max-width:960px;overflow-wrap:anywhere}
+h1,h2,p,pre{margin:0}
+h1{font-size:17px;letter-spacing:.02em}h2{font-size:13px}
+header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.between{justify-content:space-between}
+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.stack{display:grid;gap:10px}
+button,select,input,textarea{border:1px solid var(--line);color:inherit;background:var(--bg);border-radius:7px;font:inherit;padding:6px 10px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--card);border-color:var(--muted)}
+button.primary{color:var(--bg);background:var(--fg);border-color:var(--fg);font-weight:600}
+button.primary:hover:not(:disabled){background:var(--fg);opacity:.85}
+button:disabled,select:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:block;width:100%;resize:vertical}
+small,.sub{font-size:12px;color:var(--muted)}
+pre,code,.mono{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.box{padding:12px;background:var(--card);border-radius:9px}
+pre.box{overflow:auto;max-height:42vh;user-select:text}
+.error{color:var(--red)}
+#message:not(:empty){margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:330px){body{padding:10px}button{padding:6px 8px}}
+
+#search{flex:1}
+#list{display:grid;gap:8px}
+article{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:9px}
+article strong{flex:1}
+article p{white-space:pre-wrap;max-height:4.65em;overflow:hidden;color:var(--muted)}
+article button[aria-pressed=true]{color:var(--gold)}
+label{display:grid;gap:5px}
+#project{color:var(--muted)}
+#body{min-height:160px}
+#preview{white-space:pre-wrap}
+#danger{border:1px solid var(--red)}
+#erase{color:var(--red)}
+</style>
+<header><h1>提示词管理</h1><button id="reload">重新加载</button></header>
+<div id="project"></div>
+<p id="message" role="status">正在连接…</p>
+<main id="library" hidden>
+  <section class="stack">
+    <div class="row"><input id="search" type="search" aria-label="搜索提示词" placeholder="查找名称或正文">
+    <select id="filter" aria-label="收藏筛选"><option value="all">全部</option><option value="star">仅收藏</option></select></div>
+    <div class="row between"><small id="amount"></small><button id="create" class="primary">新建模板</button></div>
+    <div id="list"></div>
+  </section>
+</main>
+<section id="edit" hidden class="stack">
+  <div class="row between"><h2 id="heading"></h2><select id="revisions" aria-label="模板版本"></select></div>
+  <label>名称<input id="title" maxlength="80" placeholder="例如 变更审查"></label>
+  <label>模板正文<textarea id="body" spellcheck="false" placeholder="请检查 {{模块}} 的边界条件，并给出测试建议。"></textarea></label>
+  <small>用双花括号定义变量，例如 {{模块}}。本机保存最近 3 版，请勿保存密钥。</small>
+  <div class="row"><button class="primary" id="save">保存</button><button id="back">放弃编辑</button><button id="remove">删除</button></div>
+  <button id="recover" hidden>读取最新模板，保留编辑为新副本</button>
+  <div id="danger" class="box stack" hidden>
+    <strong>删除此模板及其全部历史？</strong>
+    <div class="row"><button id="erase">确认删除</button><button id="keep">保留</button></div>
+  </div>
+</section>
+<section id="use" hidden class="stack">
+  <h2 id="name"></h2>
+  <div id="fields" class="stack"></div>
+  <div class="row between"><strong>草稿预览</strong><small id="count"></small></div>
+  <pre class="box" id="preview"></pre>
+  <small>变量值不会保存。请检查替换结果，写入后仍需在会话中手动发送。</small>
+  <div class="row"><button id="insert" class="primary">写入草稿</button><button id="exit">返回</button></div>
+</section>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const bytes = text => new TextEncoder().encode(text).length;
+const message = (text, error = false) => {
+  $('message').textContent = text;
+  $('message').classList.toggle('error', error);
+};
+const pending = new Map();
+let port, sequence = 0;
+function call(action, args = {}, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    if (!port) return reject(Error('面板已断开，请重新打开。'));
+    if (pending.size >= 8) return reject(Error('请求过多，请稍后重试。'));
+    if (bytes(JSON.stringify(args)) > 16384) return reject(Error('请求超过 16 KiB，请减少内容。'));
+    const id = String(++sequence);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(Error('请求超时，结果未知。请核对后再操作。'));
+    }, timeout);
+    pending.set(id, {resolve, reject, timer});
+    try { port.postMessage({type:'call', id, action, arguments:args}); }
+    catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
+  });
+}
+async function draft(text) {
+  if (!text.trim() || bytes(text) > 4096) throw Error('草稿须为 1–4096 字节。');
+  const result = await call('draft', {text});
+  if (result?.inserted !== true) throw Error('未确认写入，请检查当前草稿。');
+  message('已追加到当前草稿，请核对后发送。');
+}
+function theme(data) {
+  if (!['dark','light'].includes(data.mode)) return;
+  const root = document.documentElement;
+  root.dataset.theme = data.mode;
+  for (const name of ['bg','card','fg','muted','line','accent','red','green','gold']) {
+    const key = '--' + name, value = data.values?.[key];
+    if (/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value)) root.style.setProperty(key, value);
+    else root.style.removeProperty(key);
+  }
+}
+const handshake = setTimeout(() => message('未连接到 WorkrPi，请检查宿主版本并重开面板。', true), 8000);
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  removeEventListener('message', connect);
+  clearTimeout(handshake);
+  port = event.ports[0];
+  port.onmessage = ({data}) => {
+    if (data?.type === 'theme') return theme(data);
+    if (data?.type === 'hostState') return window.dispatchEvent(new CustomEvent('panelstate',{detail:data}));
+    if (data?.type !== 'result') return;
+    const request = pending.get(data.id);
+    if (!request) return;
+    clearTimeout(request.timer);
+    pending.delete(data.id);
+    if (typeof data.error === 'string') request.reject(Error(data.error));
+    else request.resolve(data.value);
+  };
+  message('');
+  Promise.resolve().then(start).catch(error => message(error.message, true));
+}
+addEventListener('message', connect);
+addEventListener('pagehide', () => {
+  clearTimeout(handshake);
+  port?.close();
+  port = null;
+  for (const req of pending.values()) {
+    clearTimeout(req.timer);
+    req.reject(Error('面板已关闭。'));
+  }
+  pending.clear();
+}, {once:true});
+parent.postMessage({type:'rpi-component-ready',protocol:1}, '*');
+
+const pattern = /\{\{([^{}\n]{1,48})\}\}/gu;
+const newStore = () => ({schema:1,revision:0,items:[]});
+let key='', epoch=0, store, index=-1, working=false, view='library';
+function project(w) {
+  return w?.local===true && w.connected && w.project?.id ?
+    JSON.stringify(['prompts.v1',w.nodeId||'local',w.project.id]) : '';
+}
+function variables(body){
+  const names=[...new Set(Array.from(body.matchAll(pattern),match=>match[1].trim()))];
+  if(names.length>16 || names.includes('') || /\{\{|\}\}/.test(body.replace(pattern,'')))
+    throw Error('请核对双花括号，变量名为 1–48 个字符，最多 16 个变量。');
+  return names;
+}
+function validate(x){
+  if(x?.schema!==1||!Number.isSafeInteger(x.revision)||x.revision<0||!Array.isArray(x.items)||
+      !x.items.every(item => typeof item?.favorite==='boolean' && Array.isArray(item.versions) &&
+        item.versions.length>=1 && item.versions.length<=3 && item.versions.every(v=>
+          typeof v?.title==='string'&&typeof v.body==='string'&&v.title.trim()&&v.title.length<=80&&
+          v.body.trim()&&bytes(v.body)<=4096&&Number.isSafeInteger(v.time)))||
+      new Set(x.items.map(item=>item.versions[0].title.trim())).size!==x.items.length)
+    throw Error('本机模板格式无法识别，未覆盖原数据。');
+  for(const item of x.items) for(const v of item.versions) variables(v.body);
+  return x;
+}
+function snapshot(data){
+  return JSON.stringify([data.revision,data.items.map(item=>
+    [item.favorite,item.versions.map(v=>[v.title,v.body,v.time])])]);
+}
+async function read(k){
+  const r=await call('get',{key:k});
+  if (r?.found===false) return newStore();
+  if (r?.found!==true) throw Error('读取失败，请重新加载。');
+  return validate(r.value);
+}
+function clear() {
+  for (const id of ['body','title','search']) $(id).value='';
+  for (const id of ['list','fields','name','preview','revisions']) $(id).replaceChildren();
+  $('filter').value='all';
+  $('library').hidden=$('edit').hidden=$('use').hidden=$('danger').hidden=true;
+  store=null; index=-1;
+}
+function controls() {
+  for (const element of document.querySelectorAll('button,input,select,textarea')) element.disabled=working;
+  $('reload').disabled=working || (store && view!=='library');
+  if (view==='use' && store) preview();
+}
+async function run(fn) {
+  if(working) return;
+  const n=epoch;
+  working=true;
+  controls();
+  message('');
+  try { await fn(n); }
+  catch(e) { if (n===epoch) message(e.message,true); }
+  finally { if(n===epoch) {working=false;controls()} }
+}
+async function load(w) {
+  const n=++epoch;
+  key=project(w);
+  clear();
+  view='library';
+  $('project').textContent=w?.project?.name||'';
+  working=false;
+  if (!key||bytes(key)>128) {
+    message('请连接受支持的本机项目。',true);
+    controls();
+    return;
+  }
+  await run(async()=>{
+    const data=await read(key);
+    if(n===epoch) {store=data; library()}
+  });
+}
+async function current(n) {
+  const result=await call('workspace',{subscribe:true});
+  if(n!==epoch || !key || project(result.value)!==key) throw Error('所在项目已变化，请刷新。');
+}
+async function latest(n){
+  await current(n);
+  const fresh=await read(key);
+  if(n!==epoch) throw Error('项目已切换。');
+  return fresh;
+}
+async function check(n){
+  const fresh=await latest(n);
+  if(n!==epoch) throw Error('项目已切换。');
+  if(snapshot(fresh)!==snapshot(store)){
+    $('recover').hidden=view!=='edit';
+    throw Error('其他窗口已修改模板。请重新加载，或将编辑内容保留为副本。');
+  }
+}
+async function recover(n){
+  const fresh=await latest(n);
+  if(n!==epoch) return;
+  const body=$('body').value, title=$('title').value.trim();
+  store=fresh;
+  edit(-1);
+  $('body').value=body;
+  const name=title+' 副本';
+  $('title').value=name.length<=80?name:title;
+  message('已载入最新列表。请为副本确认新名称并保存。');
+}
+async function commit(items,n) {
+  const value=validate({schema:1,revision:store.revision+1,items});
+  if(bytes(JSON.stringify(value))>15360) throw Error('模板及历史超过 15 KiB，未保存。请缩短内容或先移除不用的模板。');
+  await check(n);
+  if(n!==epoch) return;
+  const response=await call('set',{key,value});
+  if(n!==epoch) return;
+  if(response?.stored!==true) throw Error('未确认保存，请重新加载核对。');
+  const saved=await latest(n);
+  if(n!==epoch) return;
+  if(snapshot(saved)!==snapshot(value)){
+    $('recover').hidden=view!=='edit';
+    throw Error('回读与保存内容不一致，可能发生并发修改。请先保留编辑内容。');
+  }
+  store=value;
+  library();
+  message('已保存到本机。');
+}
+function button(title,fn) {
+  const b=document.createElement('button');
+  b.textContent=title;b.onclick=fn;return b;
+}
+function library(){
+  view='library';
+  $('library').hidden=false;
+  $('edit').hidden=$('use').hidden=$('danger').hidden=true;
+  $('fields').replaceChildren();$('preview').textContent='';
+  $('title').value=$('body').value='';
+  message('');
+  const q=$('search').value.trim().toLowerCase();
+  const items=store.items.map((item,i)=>({item,i})).filter(({item})=>{
+    const v=item.versions[0];
+    return ($('filter').value==='all'||item.favorite) && (v.title+'\n'+v.body).toLowerCase().includes(q);
+  }).sort((a,b)=>Number(b.item.favorite)-Number(a.item.favorite));
+  $('amount').textContent=items.length+' 个模板 · '+(bytes(JSON.stringify(store))/1024).toFixed(1)+' / 15 KiB';
+  $('list').replaceChildren(...items.map(({item,i})=>{
+    const v=item.versions[0];
+    const card=document.createElement('article'), head=document.createElement('div'), row=document.createElement('div');
+    head.className=row.className='row';
+    const title=document.createElement('strong'),body=document.createElement('p');
+    title.textContent=v.title;body.textContent=v.body;
+    const star=button(item.favorite?'★ 已收藏':'☆ 收藏',()=>run(n=>commit(store.items.map((x,k)=>k===i?{...x,favorite:!x.favorite}:x),n)));
+    star.setAttribute('aria-pressed',String(item.favorite));
+    head.append(title,star);
+    row.append(button('使用',()=>use(i)),button('编辑',()=>edit(i)));
+    card.append(head,body,row);
+    return card;
+  }));
+  if (!items.length) $('list').textContent=store.items.length?'没有匹配的模板。':'为当前项目创建第一个提示词模板。';
+  controls();
+}
+function edit(i) {
+  view='edit'; index=i;
+  message('');
+  $('library').hidden=true;$('edit').hidden=false;
+  $('heading').textContent=i<0?'新建模板':'编辑模板';
+  $('remove').hidden=i<0;
+  $('recover').hidden=true;
+  const versions=store.items[i]?.versions||[];
+  $('revisions').replaceChildren(...versions.map((v,k)=>new Option(k?'历史 · '+new Date(v.time).toLocaleString():'当前版本',String(k))));
+  $('revisions').hidden=versions.length<2;
+  revision();
+  controls();
+  $('title').focus();
+}
+function revision(){
+  const k=Number($('revisions').value);
+  const v=store.items[index]?.versions[k];
+  $('title').value=v?.title||'';
+  $('body').value=v?.body||'';
+  $('save').textContent=k?'恢复为新版本':'保存';
+  $('danger').hidden=true;
+}
+function save(n) {
+  const title=$('title').value.trim(),body=$('body').value;
+  if(!title||!body.trim()) throw Error('请填写名称和正文。');
+  if(bytes(body)>4096) throw Error('模板正文最多 4096 字节。');
+  variables(body);
+  if(store.items.some((x,i)=>i!==index&&x.versions[0].title===title)) throw Error('已有同名模板，请换一个名称。');
+  const previous=store.items[index],items=store.items.slice();
+  if(previous?.versions[0].title===title&&previous.versions[0].body===body) return library();
+  const value={favorite:previous?.favorite||false,versions:[{title,body,time:Date.now()},...(previous?.versions||[])].slice(0,3)};
+  if(index<0) items.unshift(value); else items[index]=value;
+  return commit(items,n);
+}
+function preview(){
+  const fields=Array.from($('fields').querySelectorAll('input'));
+  const values=new Map(fields.map(el=>[el.name,el.value]));
+  const text=store.items[index].versions[0].body.replace(pattern,(_,key)=>values.get(key.trim())||'');
+  $('preview').textContent=text;
+  $('count').textContent=bytes(text)+' / 4096 字节';
+  $('insert').disabled=working||!text.trim()||bytes(text)>4096||fields.some(el=>!el.value.trim());
+}
+function use(i) {
+  const v=store.items[i].versions[0];
+  const names=variables(v.body);
+  message('');view='use';index=i;
+  $('library').hidden=true;$('use').hidden=false;
+  $('name').textContent=v.title;
+  $('fields').replaceChildren(...names.map(name=>{
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.name=name;input.maxLength=4096;input.autocomplete='off';input.oninput=preview;
+    label.textContent=name;label.append(input);return label;
+  }));
+  controls();
+}
+function refresh() {
+  const n=epoch;
+  run(async()=>{
+    const result=await call('workspace',{subscribe:true});
+    if(n===epoch) await load(result.value);
+  });
+}
+function start(){
+  $('reload').onclick=refresh;
+  $('search').oninput=$('filter').onchange=library;
+  $('create').onclick=()=>edit(-1);
+  $('save').onclick=()=>run(save);
+  $('recover').onclick=()=>run(recover);
+  $('back').onclick=$('exit').onclick=library;
+  $('revisions').onchange=revision;
+  $('remove').onclick=()=>{$('danger').hidden=false};
+  $('keep').onclick=()=>{$('danger').hidden=true};
+  $('erase').onclick=()=>run(n=>commit(store.items.filter((_,i)=>i!==index),n));
+  $('insert').onclick=()=>run(async n=>{
+    await check(n);
+    if(n!==epoch) return;
+    await draft($('preview').textContent);
+    if(n===epoch) {library();message('已写入当前草稿，请核对后发送。')}
+  });
+  addEventListener('panelstate',({detail})=>{
+    if(detail.field==='workspace' && project(detail.value)!==key) load(detail.value);
+  });
+  refresh();
+}
+</script>

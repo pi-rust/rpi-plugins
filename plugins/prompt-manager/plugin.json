@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "id": "prompt-manager",
+  "version": "0.2.1",
+  "name": "提示词管理",
+  "nameEn": "Prompt Library",
+  "descriptionZh": "按本机项目保存提示词，管理变量、收藏与版本，预览后写入当前会话草稿。",
+  "descriptionEn": "Manage project prompts, variables, favorites and revisions. Preview before inserting a draft.",
+  "engines": {
+    "work": ">=0.1.61, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "提示词管理",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "提示词管理",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在本机项目中准备一个空白可编辑会话。"
+    ],
+    "screenshots": [
+      {
+        "file": "library.png",
+        "alt": "项目提示词与收藏",
+        "steps": [
+          "新建一个使用 {{模块}} 的模板并收藏。"
+        ],
+        "expect": "列表中可见项目和收藏标记"
+      },
+      {
+        "file": "preview.png",
+        "alt": "填入变量后预览草稿",
+        "steps": [
+          "使用模板，输入模块名「购物车」。"
+        ],
+        "expect": "预览中已替换变量"
+      },
+      {
+        "file": "restore.png",
+        "alt": "查看提示词历史版本",
+        "steps": [
+          "修改保存后选取前一版。"
+        ],
+        "expect": "可以预览旧版本并恢复"
+      }
+    ]
+  }
+}

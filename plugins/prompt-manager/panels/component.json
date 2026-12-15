@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "prompt-manager",
+  "version": "0.2.1",
+  "title": "提示词管理",
+  "description": "按本机项目保存提示词，管理变量、收藏与版本，预览后写入当前会话草稿。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "提示词管理",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "workspace": {
+      "capability": "desktop.observeWorkspace",
+      "localOnly": true
+    },
+    "get": {
+      "capability": "desktop.storage.get",
+      "localOnly": true
+    },
+    "set": {
+      "capability": "desktop.storage.set",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

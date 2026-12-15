@@ -1,0 +1,180 @@
+<style>
+/* include theme.css */
+#input,#output{min-height:160px;white-space:pre;overflow:auto;tab-size:2}
+details>*,details textarea{margin-top:8px}
+#query{width:100%}
+#tree{max-height:35vh;overflow:auto}
+#tree div{border-bottom:1px solid var(--line);padding:5px 0}
+#tree button{color:var(--accent);font-weight:500;display:block;white-space:pre-wrap;text-align:left}
+select{flex:1}
+</style>
+<header><h1>JSON / YAML 工具箱</h1><button id="clear">清空</button></header>
+<section class="stack">
+  <div class="row"><select id="from" aria-label="输入格式"><option>JSON</option><option>YAML</option></select>
+    <span>→</span><select id="to" aria-label="输出格式"><option>JSON</option><option>YAML</option><option>紧凑 JSON</option></select></div>
+  <textarea id="input" class="mono" rows="8" spellcheck="false" aria-label="输入" placeholder="粘贴 JSON 或 YAML"></textarea>
+  <div class="row between"><small id="size"></small><button class="primary" id="process">校验并处理</button></div>
+  <small>在面板内处理。仅转换数据值，不保留注释和排版。YAML 使用 JSON 兼容子集。</small>
+</section>
+<p id="message" role="status">正在连接…</p>
+<section class="stack" id="result" hidden>
+  <div class="row between"><h2 id="summary"></h2><button id="select">选中输出</button></div>
+  <textarea id="output" rows="8" class="mono" readonly spellcheck="false" aria-label="输出"></textarea>
+  <div class="row"><button id="reuse">用作输入</button><button id="prepare">准备提问</button></div>
+  <details><summary>结构与路径</summary>
+    <label>JSON Pointer<textarea rows="2" class="mono" id="pointer" spellcheck="false" placeholder="例如 /items/0，空路径表示根节点"></textarea></label>
+    <div class="row"><button id="extract">提取为 JSON</button><button hidden id="copy">选中提取结果</button></div>
+    <textarea hidden id="fragment" class="mono" rows="5" readonly aria-label="提取的 JSON"></textarea>
+    <small id="info" role="status"></small>
+    <input id="query" type="search" placeholder="搜索路径或值" aria-label="搜索结构">
+    <div id="tree" class="mono"></div><button id="more">更多路径</button>
+  </details>
+</section>
+<section class="stack" id="editor" hidden>
+  <textarea id="text" rows="6" aria-label="草稿"></textarea>
+  <small>默认只写入格式和结构统计，不附内容。自行添加示例前请移除机密信息。</small>
+  <div class="row"><button class="primary" id="insert">写入草稿</button><button id="cancel">取消</button></div>
+</section>
+<script>
+/* include js-yaml */
+</script>
+<script>
+'use strict';
+/* include client.js */
+let rows=[], shown=0, working=false;
+/* include strict-json.js */
+function parseYAML(input) {
+  const stack=[];
+  const value=jsyaml.load(input,{
+    schema:jsyaml.JSON_SCHEMA,maxDepth:48,maxTotalMergeKeys:0,
+    listener(event,s){
+      if(event==='open'){stack.push({offset:s.position,children:[]});return}
+      const node=stack.pop();
+      if(s.anchor!=null)throw Error('不支持 YAML 锚点和别名。');
+      const wrapped=node.children.length===1&&node.children[0]===s.result;
+      if(s.kind==='sequence'&&!wrapped&&node.children.length>s.result.length)
+        throw Error('请使用花括号明确数组中的键值对。');
+      if(s.kind==='mapping'&&!wrapped){
+        if(node.children.length!==Object.keys(s.result).length*2)
+          throw Error('请明确书写每个键的值，空值可填写 null。');
+        for(let i=0;i<node.children.length;i+=2) {
+          const k=node.children[i];
+          if(typeof k!=='string'||k==='<<') throw Error('仅支持字符串键，不支持合并键。');
+        }
+      }
+      if(typeof s.result==='number' && !node.children.length){
+        const raw=s.input.slice(node.offset,s.position).trim().split(/\s+/).at(-1);
+        if(/^[+-]?0\d/.test(raw))throw Error('数字包含前导零，请加引号保留原值。');
+        scalar(s.result,raw);
+      }
+      if(stack.length) stack.at(-1).children.push(s.result);
+    }
+  });
+  if(value===undefined)throw Error('没有可解析的 YAML 数据。');
+  return value;
+}
+function inspect(value,path='',depth=0) {
+  if(depth>48||rows.length>=10000) throw Error('最多支持 48 层、10000 个节点。');
+  const group=value!==null && typeof value==='object';
+  const display=group?(Array.isArray(value)?'数组':'对象')+' · '+Object.keys(value).length:JSON.stringify(value);
+  if(bytes(path)>4096) throw Error('结构路径过长。');
+  if(/[\uD800-\uDFFF]/u.test(path)||(typeof value==='string'&&/[\uD800-\uDFFF]/u.test(value)))
+    throw Error('输入包含孤立的 Unicode 代理字符，请检查转义。');
+  rows.push({path,display,value});
+  if(group)for(const [key,v] of Object.entries(value)){
+    inspect(v,path+'/'+key.replace(/~/g,'~0').replace(/\//g,'~1'),depth+1);
+  }
+}
+function tree(reset=true) {
+  if(reset){shown=0;$('tree').replaceChildren()}
+  let count=0;
+  const q=$('query').value.toLowerCase();
+  while(shown<rows.length&&count<100){
+    const {path,display}=rows[shown++];
+    if(q&&!path.toLowerCase().includes(q)&&!display.toLowerCase().includes(q))continue;
+    const item=document.createElement('div'),title=document.createElement('button');
+    title.onclick=()=>{$('pointer').value=path;extract(path)};
+    title.textContent=path||'根节点';item.append(title,display);
+    $('tree').append(item);count++;
+  }
+  $('more').hidden=shown===rows.length;
+  if(!$('tree').childElementCount)$('tree').textContent='无匹配项';
+}
+function clearFragment(){
+  $('fragment').hidden=$('copy').hidden=true;
+  $('fragment').value=$('info').textContent='';
+}
+function extract(path){
+  clearFragment();
+  if((path&&!path.startsWith('/'))||/~(?![01])/.test(path)){
+    $('info').textContent='路径以 / 开头，键中的 ~ 写为 ~0，/ 写为 ~1。';return;
+  }
+  // Match the exact pointer produced by traversal, including own keys such as __proto__.
+  const row=rows.find(r=>r.path===path);
+  if(!row){$('info').textContent='路径不存在，请检查键名或数组下标。';return}
+  let text=JSON.stringify(row.value,null,2);
+  if(bytes(text)>524288)text=JSON.stringify(row.value);
+  if(bytes(text)>524288){$('info').textContent='结果超过 512 KiB，请缩小范围。';return}
+  $('fragment').hidden=$('copy').hidden=false;
+  $('fragment').value=text;
+  $('info').textContent='已提取 '+bytes(text)+' 字节。输入和完整输出保持原样。';
+}
+function reset(){
+  clearFragment();$('pointer').value='';
+  $('result').hidden=$('editor').hidden=true;
+  $('output').value=$('text').value=$('query').value='';
+  $('tree').replaceChildren();rows=[];
+  const n=bytes($('input').value);
+  $('size').textContent=n+' / 131072 字节';
+  $('process').disabled=!n||n>131072;
+  message(n>131072?'输入超过 128 KiB。':'',true);
+}
+function processData(){
+  reset();
+  try{
+    const input=$('input').value;
+    if(!input||bytes(input)>131072)throw Error('请输入 1–131072 字节的数据。');
+    const value=$('from').value==='JSON'?parseJSON(input):parseYAML(input);
+    inspect(value);
+    const yaml=$('to').value==='YAML';
+    const output=yaml?jsyaml.dump(value,{schema:jsyaml.JSON_SCHEMA,noRefs:true,lineWidth:-1,forceQuotes:true}):
+      JSON.stringify(value,null,$('to').value==='JSON'?2:0);
+    if(bytes(output)>524288) throw Error('输出超过 512 KiB，请缩小输入。');
+    const back=yaml?parseYAML(output):parseJSON(output);
+    if(JSON.stringify(back)!==JSON.stringify(value))throw Error('转换前后数据不一致，已停止输出。');
+    $('output').value=output;
+    $('summary').textContent=$('to').value+' · '+rows.length+' 个节点 · '+bytes(output)+' 字节';
+    $('result').hidden=false;tree();message('校验通过，已回读核对数据。');
+  }catch(e){reset();message(e.message,true)}
+}
+function start(){
+  $('input').oninput=$('from').onchange=$('to').onchange=reset;
+  $('clear').onclick=()=>{$('input').value='';reset();$('input').focus()};
+  $('process').onclick=processData;
+  $('select').onclick=()=>{$('output').focus();$('output').select()};
+  $('reuse').onclick=()=>{
+    if(bytes($('output').value)>131072){message('输出超过输入上限，请先选中输出并手动精简。',true);return}
+    $('from').value=$('to').value==='YAML'?'YAML':'JSON';
+    $('input').value=$('output').value;reset();
+  };
+  $('query').oninput=()=>tree();
+  $('pointer').oninput=clearFragment;
+  $('extract').onclick=()=>extract($('pointer').value);
+  $('copy').onclick=()=>{$('fragment').focus();$('fragment').select()};
+  $('more').onclick=()=>tree(false);
+  $('prepare').onclick=()=>{
+    $('text').value='请说明如何检查以下数据的结构与边界条件。\n'+$('summary').textContent;
+    $('editor').hidden=false;$('text').focus();
+  };
+  $('cancel').onclick=()=>{$('editor').hidden=true;$('text').value=''};
+  $('insert').onclick=async()=>{
+    if(working)return;
+    working=true;
+    document.querySelectorAll('input,button,textarea,select').forEach(el=>el.disabled=true);
+    try{await draft($('text').value);$('cancel').onclick()}
+    catch(e){message(e.message,true)}
+    finally{working=false;document.querySelectorAll('input,button,textarea,select').forEach(el=>el.disabled=false)}
+  };
+  reset();
+}
+</script>

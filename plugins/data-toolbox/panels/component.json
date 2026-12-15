@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "data-toolbox",
+  "version": "0.2.1",
+  "title": "JSON / YAML 工具箱",
+  "description": "校验并转换 JSON 和 YAML，按 JSON Pointer 定位和提取数据。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "JSON / YAML 工具箱",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

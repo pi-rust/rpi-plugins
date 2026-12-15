@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "id": "git-workbench",
+  "version": "0.2.1",
+  "name": "Git 变更审查",
+  "nameEn": "Git Change Review",
+  "descriptionZh": "区分暂存与未暂存差异，查看文件历史，核对变更后生成评审或分组提交建议草稿。",
+  "descriptionEn": "Inspect staged and unstaged patches, browse file history and prepare a review or commit grouping request.",
+  "engines": {
+    "work": ">=0.1.61, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "Git 变更审查",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Git 变更审查",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在本机 Git 演示项目中修改一个有历史的文件，暂存后再修改，另准备一个新文件。"
+    ],
+    "screenshots": [
+      {
+        "file": "changes.png",
+        "alt": "分别列出的暂存与工作区变更",
+        "steps": [
+          "在项目树打开 Git 变更审查，选择已暂存文件。"
+        ],
+        "expect": "分支、两种范围和逐行差异"
+      },
+      {
+        "file": "history.png",
+        "alt": "选中文件的提交历史",
+        "steps": [
+          "点击文件历史。"
+        ],
+        "expect": "提交摘要和短哈希"
+      },
+      {
+        "file": "draft.png",
+        "alt": "带有核对范围的评审草稿",
+        "steps": [
+          "打开完整差异后点击准备评审。"
+        ],
+        "expect": "草稿、差异摘要及核对按钮"
+      }
+    ]
+  }
+}

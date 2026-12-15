@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "id": "data-toolbox",
+  "version": "0.2.1",
+  "name": "JSON / YAML 工具箱",
+  "nameEn": "JSON / YAML Toolkit",
+  "descriptionZh": "校验并转换 JSON 和 YAML，按 JSON Pointer 定位和提取数据。",
+  "descriptionEn": "Validate and convert JSON and YAML, then inspect and extract values by JSON Pointer.",
+  "engines": {
+    "work": ">=0.1.61, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "JSON / YAML 工具箱",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "JSON / YAML 工具箱",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "打开本机项目，准备一个包含数组与嵌套对象的公开配置样例。"
+    ],
+    "screenshots": [
+      {
+        "file": "format.png",
+        "alt": "结构化结果与格式化输出",
+        "steps": [
+          "粘贴 JSON，点击处理。"
+        ],
+        "expect": "输出为格式化的 JSON"
+      },
+      {
+        "file": "convert.png",
+        "alt": "转换到 YAML",
+        "steps": [
+          "选择 YAML 输出并处理。"
+        ],
+        "expect": "显示 YAML 文本"
+      },
+      {
+        "file": "errors.png",
+        "alt": "无效输入提示",
+        "steps": [
+          "输入重复 JSON 键并处理。"
+        ],
+        "expect": "显示校验错误且无旧输出"
+      },
+      {
+        "file": "pointer.png",
+        "alt": "从嵌套对象提取一条记录",
+        "steps": [
+          "校验 {\"items\":[{\"price\":104}]}，展开结构与路径。",
+          "输入 /items/0/price，点击提取为 JSON。"
+        ],
+        "expect": "输出提取值 104，原文保留。"
+      }
+    ]
+  }
+}
