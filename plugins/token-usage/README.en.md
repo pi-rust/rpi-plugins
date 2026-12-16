@@ -12,14 +12,14 @@ Screenshots use demo data.
 
 ## Installation
 
-Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.2.0.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see the plugin name.
+Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.2.1.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
 
 Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.2.0.tar \
+rpi-work install token-usage-1.2.1.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete

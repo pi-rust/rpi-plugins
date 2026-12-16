@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "token-usage",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "name": "Token 用量",
   "nameEn": "Token Usage",
   "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细。",
@@ -14,7 +14,7 @@
       "slot": "sidebar.rail.actions",
       "icon": "chartColumn",
       "scope": "device",
-      "title": "Token 用量",
+      "title": "Token 用量（图标栏）",
       "action": { "type": "openPanel", "target": "usage" }
     },
     {
@@ -30,7 +30,7 @@
     "setup": [
       "在支持 chartColumn 和关闭插件标签的隔离 WorkrPi 环境中导入当前 Token 用量 TAR，授权读取节点、增量用量和插件本地存储的读写与删除。",
       "连接只含公开演示会话记录的本机节点。让最近 7 天涵盖 demo / Atlas、demo / Cedar、demo / Nova，最近 5 小时含一条 demo-review-02 会话。",
-      "点击窗口最左侧图标栏中提示为「Token 用量」的柱状图图标，等待面板完成缓存同步并显示「已同步」。以下英文宣传图保留实拍界面，采用英文标题与标注。"
+      "点击窗口最左侧图标栏中提示为「Token 用量（图标栏）」的柱状图图标，等待面板完成缓存同步并显示「已同步」。以下英文宣传图保留实拍界面，采用英文标题与标注。"
     ],
     "screenshots": [
       {

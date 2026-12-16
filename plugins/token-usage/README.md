@@ -12,14 +12,14 @@
 
 ## 安装
 
-需要支持增量用量查询和插件存储的 WorkrPi 桌面端及支持增量查询的节点。通过「设置 → 集成 → 资源目录 → 插件」导入 `token-usage-1.2.0.tar`，确认读取节点、增量用量以及读写和删除插件缓存的权限。点击窗口最左侧图标栏中的柱状图图标即可打开面板。悬停时会显示「Token 用量」。
+需要支持增量用量查询和插件存储的 WorkrPi 桌面端及支持增量查询的节点。通过「设置 → 集成 → 资源目录 → 插件」导入 `token-usage-1.2.1.tar`，确认读取节点、增量用量以及读写和删除插件缓存的权限。点击窗口最左侧图标栏中的柱状图图标即可打开面板。悬停时会显示「Token 用量（图标栏）」。
 
 点击「Token 用量」标签上的 `×` 关闭标签，也可以在右栏「⋯」菜单中选择「关闭当前标签」。点击左侧柱状图图标即可重新打开。
 
 也可以使用与桌面版本匹配的 CLI 安装。
 
 ```sh
-rpi-work install token-usage-1.2.0.tar \
+rpi-work install token-usage-1.2.1.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete

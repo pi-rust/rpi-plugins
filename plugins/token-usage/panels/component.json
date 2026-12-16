@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "token-usage",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "title": "Token 用量",
   "description": "查看已连接节点的历史 Token 用量和记录费用。",
   "panels": [
