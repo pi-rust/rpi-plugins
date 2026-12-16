@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "rpi-agent-flow",
-  "version": "0.2.13",
+  "version": "0.2.49",
   "name": "rpi-agent-flow",
   "nameEn": "rpi-agent-flow",
-  "descriptionZh": "在 WorkrPi 中拆分任务，让多个 Agent 并行工作，按依赖顺序汇总报告并重派未完成项。",
-  "descriptionEn": "Plan and run parallel agents in WorkrPi, coordinate dependencies, compare reports and retry unfinished tasks.",
+  "descriptionZh": "在项目里创建可复用的 Bot，分配任务、并行执行并核对交付报告。",
+  "descriptionEn": "Create reusable project bots, assign parallel tasks and review their results.",
   "engines": {
     "work": ">=0.1.59, <0.2.0"
   },
@@ -30,28 +30,36 @@
   "contributions": [
     {
       "type": "ui",
-      "id": "flow-open",
-      "slot": "composer.actions",
-      "scope": "session",
-      "title": "rpi-agent-flow",
+      "id": "bots-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bots",
       "action": {
         "type": "openPanel",
-        "target": "flow"
+        "target": "bots"
       }
+    },
+    {
+      "type": "ui",
+      "id": "bots",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bots",
+      "text": "为当前项目创建 Bot，分配职责和任务。"
     },
     {
       "type": "ui",
       "id": "flow",
       "slot": "inspector.tabs",
       "scope": "session",
-      "title": "rpi-agent-flow",
+      "title": "任务与记录",
       "text": "编排并行任务，检查依赖并对比成员报告。"
     }
   ],
   "screenshotCapture": {
     "setup": [
       "使用公开演示项目和支持 IndependentRun 的本机 rpi，加载随包扩展。",
-      "在本机对话中打开 rpi-agent-flow，使用演示数据核对界面。"
+      "在本机对话的「任务与记录」页签中使用演示数据核对界面。"
     ],
     "screenshots": [
       {

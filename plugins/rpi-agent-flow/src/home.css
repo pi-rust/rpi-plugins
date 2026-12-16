@@ -1,0 +1,117 @@
+.home-summary,
+.transfer-map {
+  padding: 12px;
+  background: var(--card);
+  border-radius: 11px;
+  gap: 8px;
+}
+.home-summary:empty {
+  display: none;
+}
+.home-summary progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--green);
+}
+.home-summary h2 {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.home-stats button {
+  padding: 6px 1px;
+  background: var(--bg);
+  display: grid;
+  gap: 3px;
+}
+.home-stats strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.home-stats small {
+  font-size: 11px;
+}
+#board .plan-line,
+#board .lead-items,
+#board .transfer-line,
+#board .member-run {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+#board .plan-line {
+  padding-left: 8px;
+  border-left: 3px solid var(--muted);
+  margin-top: 5px;
+}
+#board .plan-line[data-phase='complete'] {
+  border-left-color: var(--green);
+}
+#board .plan-line[data-phase='risk'] {
+  border-left-color: var(--red);
+}
+#board .plan-line[data-phase='ready'] {
+  border-left-color: var(--accent);
+}
+#board :is(.plan-line, .lead-items, .transfer-line, .member-run) .detail-link {
+  padding: 3px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+.transfer-route {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.transfer-stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.transfer-stops small {
+  padding: 3px 6px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+.transfer-stops small + small:before {
+  content: '› ';
+  color: var(--accent);
+}
+.transfer-stops small:last-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+#center .transfer-route button:last-child {
+  text-align: right;
+}
+
+.transfer-map {
+  grid-column: 1/-1;
+  background: transparent;
+  padding: 0;
+}
+#center .transfer-line {
+  padding: 12px;
+}
+#center .transfer-line .body {
+  white-space: pre-wrap;
+}
+.transfer-line details[open] {
+  display: grid;
+  gap: 8px;
+}
+@container (min-width:680px) {
+  .transfer-map {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .transfer-map > .row {
+    grid-column: 1/-1;
+  }
+}

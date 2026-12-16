@@ -1,0 +1,205 @@
+
+
+  <button id="toggleNav" aria-controls="routes" aria-expanded="true" hidden>收起导航</button>
+  <div id="workspaceStatus" role="status" aria-live="polite" hidden></div>
+  <section id="board" hidden>
+    <button id="newTask" class="primary" hidden>＋ 新建任务</button>
+    <div id="pointer" class="row between" hidden>
+      <small id="pointed"></small><button id="clearPointer" class="plain">取消定位</button>
+    </div>
+    <div id="workspace">
+    <aside id="routes" aria-label="工作区导航">
+    <nav class="panel-tabs four" id="views" aria-label="项目视图">
+      <button data-view="center">协作中心</button><button data-view="tasks">任务看板</button><button data-view="history">协作时间线</button
+      ><button data-view="load">成员负载</button>
+    </nav>
+    <nav id="sections" aria-label="协作视图"></nav>
+    <nav id="roster" aria-label="项目成员"></nav>
+    </aside>
+    <div id="overview">
+    <div id="filters">
+      <select id="person" aria-label="筛选 Bot"></select
+      ><select id="group" aria-label="筛选团队"></select
+      ><select id="topic" aria-label="筛选专题"></select
+      ><select id="goal" aria-label="筛选目标"></select>
+    </div>
+    <div class="row between">
+      <input
+        type="search"
+        id="query"
+        style="flex: 1; min-width: 100px"
+        placeholder="搜索当前视图"
+        aria-label="搜索看板"
+      /><button id="filtersToggle" aria-controls="filters">筛选</button><button id="reset" class="plain">清除</button>
+    </div>
+    <div id="filterChips" class="row" hidden></div>
+
+    <details id="connections">
+      <summary id="coverage"></summary>
+      <small>关联后可查看批次。确认后可能新建对话，不写草稿。</small>
+      <section id="scopes"></section>
+    </details>
+    <p id="warning" class="warn" role="status"></p>
+    <button id="backCenter" hidden>返回协作中心 · 恢复筛选</button>
+    <nav id="stages" aria-label="筛选状态"></nav>
+    <section id="content"></section>
+    <details id="navigationHelp">
+      <summary>项目流程与右栏标签</summary>
+      <section>
+        <small>首次启动 · Bot 工作流 → 编排 → 项目启动向导</small>
+        <small>管理成员 · Bots 编辑角色，Bot 工作台核对团队和负载</small>
+        <small>规划阶段 · Bot 规划维护目标与依赖，Bot 工作流核对并派发</small>
+        <small>跟进交付 · 本页查看任务，Bot 收件箱处理交接和项目报告</small>
+        <small>复盘归档 · 项目知识 → 团队复盘，Bot 收件箱 → 项目报告 → 归档</small>
+      </section>
+      <small>先保存草稿。已关闭的标签可从右栏菜单恢复。</small>
+    </details>
+    </div>
+    <section id="detailPane" hidden aria-label="工作区详情"></section>
+    </div>
+
+  </section>
+</main>
+<script>
+'use strict';
+// project-panel.js
+// collaboration.js
+const appendTo=(parent,...children)=>parent.append(...children);
+const element = (tag) => (text, cls) => node(tag, text, cls);
+const pressed=(el,active)=>el.setAttribute('aria-pressed',active),
+      ariaLabel=(el,text)=>el.setAttribute('aria-label',text),
+      busy=value=>$('board').setAttribute('aria-busy',value);
+const titleText=element('h2'),hint=element('small'),paragraph=element('p'),strongText=element('strong'),article=element('article'),sectionBox=element('section'),spanText=element('span');
+const lanes = {
+  approval: '待审批',
+  blocked: '阻塞',
+  review: '待复核',
+  active: '执行中',
+  todo: '待办',
+  done: '已完成',
+  unknown: '待核对',
+};
+const workerLabels = {
+  waiting: '等待中',
+  running: '执行中',
+  preparing: '准备中',
+  reconnecting: '重连中',
+  approval: '待审批',
+  question: '待答复',
+  blocked: '依赖阻塞',
+  failed: '失败',
+  cancelled: '已取消',
+  stopped: '已停止',
+  unknown: '状态未知',
+  done: '已交付',
+};
+const caption = (t) => t.name + ' · ' + t.title;
+const targetId = (t, id) => link(t) + '/' + id;
+const cleanGoal = (text) => text.split('\nBot 职责与已确认的项目约定：')[0];
+const brief = (text) => (text.length > 40 ? Array.from(text).slice(0, 40).join('') + '…' : text);
+const clock = (v) =>
+  timeOk(v) && v <= 8640000000000000 ? new Date(v).getFullYear() + '年 ' + formatTime(v) : '';
+function row(...children) {
+  const div = node('div', '', 'row between');
+  appendTo(div,...children);
+  return div;
+}
+function button(text, fn, cls = 'plain') {
+  const b = node('button', text, cls);
+  b.onclick = () => {
+    if (b.isConnected) fn();
+  };
+  return b;
+}
+function block(title) {
+  const d = node('details');
+  appendTo(d,node('summary', title));
+  return d;
+}
+function options(id, name, items) {
+  const field = $(id),
+    value = field.value;
+  const list = [new Option(name, '')];
+  for (const [id, text] of items) list.push(new Option(text, id));
+  if (value && !items.has(value)) list.push(new Option('原筛选项已失效', value));
+  field.replaceChildren(...list);
+  field.value = value;
+}
+function clearFilters() {
+  for (const id of ['person', 'group', 'topic', 'goal', 'query']) $(id).value = '';
+  ctx.lane = '';
+  ctx.priority = '';
+  ctx.pendingOnly=false;
+}
+async function load(w) {
+  clearTimeout(timer);
+  clearTimeout(ctx?.focusTimer);
+  foldNav(false);
+  routeCounts();
+  document.querySelector('dialog')?.remove();
+  const project = profileKey(w),
+    c = (ctx = { project, key: project.replace('bots.v1', 'mail.v1'), bookKey:project.replace('bots.v1','facts.v1'), view: 'center', path: [] });
+  $('toggleNav').hidden=$('newTask').hidden=$('board').hidden = true;
+  $('workspaceStatus').hidden=true;
+  renderDetail(c);
+  $('connections').open = false;
+  $('filterChips').replaceChildren();
+  $('pointer').hidden = true;
+  $('pointed').textContent = '';
+  clearFilters();
+  for (const id of ['roster', 'content', 'scopes', 'stages', 'coverage', 'warning', 'person', 'topic', 'group', 'goal'])
+    $(id).replaceChildren();
+  $('project').textContent = w?.project?.name || '';
+  if (!project) return message('请连接并选择本机项目。');
+  if (bytes(project) > 128) return message('项目标识过长。', true);
+  message();
+  await refresh(c, true);
+  if (c === ctx && c.ready) {
+    const pointer=await get(c,focusKey(c),null).catch(()=>null);
+    if(c===ctx && !c.focus && recentFocus(c,pointer)) showPointer(c,pointer);
+  }
+}
+$('backCenter').onclick=()=>{
+  const c=ctx;
+  if(!c.ready||!c.back)return;
+  closeDetail(c,true);
+  clearFilters();
+  for(const [id,value] of Object.entries(c.back)){
+    $(id).value=value;
+    if(value&&$(id).value!==value){$(id).add(new Option('原筛选项已失效',value));$(id).value=value;}
+  }
+  c.back=null;c.view='center';draw(c);
+};
+for (const id of ['person', 'group', 'topic', 'goal'])
+  $(id).onchange = () => {
+    ctx.lane = '';
+    ctx.priority = '';
+    draw(ctx);
+  };
+$('filtersToggle').onclick = () => {
+  ctx.filtersOpen = !ctx.filtersOpen;
+  draw(ctx);
+};
+$('query').oninput = () => {ctx.priority='';draw(ctx);};
+$('reset').onclick = () => {
+  clearFilters();
+  draw(ctx);
+};
+bindRoutes();
+$('reload').before($('toggleNav'));
+$('reload').after($('newTask'));
+$('project').after($('workspaceStatus'));
+$('toggleNav').onclick=()=>foldNav(!$('board').classList.contains('folded'));
+$('newTask').onclick=()=>compose(ctx);
+
+$('reload').onclick = () => {
+  if (!ctx?.ready) reload();
+  else if (!ctx.busy && !ctx.scan) {
+    message();
+    refresh(ctx, true);
+  }
+};
+addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</html>

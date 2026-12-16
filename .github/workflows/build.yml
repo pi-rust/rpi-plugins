@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   native:
-    if: ${{ !inputs.cdn_release_tag }}
+    if: ${{ !inputs.cdn_release_tag && github.ref != 'refs/tags/rpi-agent-flow-v0.52.0-preview' }}
     name: Native crates / ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -66,15 +66,34 @@ jobs:
   bundles:
     name: Assemble plugin TARs and screenshots
     needs: native
+    if: >-
+      ${{ !cancelled() && (needs.native.result == 'success' ||
+          (needs.native.result == 'skipped' && github.ref == 'refs/tags/rpi-agent-flow-v0.52.0-preview')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        if: github.ref == 'refs/tags/rpi-agent-flow-v0.52.0-preview'
+        with:
+          node-version: '22'
+      - name: Rebuild the validated Agent Flow preview
+        if: github.ref == 'refs/tags/rpi-agent-flow-v0.52.0-preview'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agent-flow-build" --no-save esbuild@0.25.12
+          export ESBUILD="$RUNNER_TEMP/agent-flow-build/node_modules/.bin/esbuild"
+          python3 plugins/rpi-agent-flow/build_panel.py --check
+          python3 plugins/rpi-agent-flow/pack_panel.py --enhanced --release-assets dist
+          cd dist
+          sha256sum -c -- *.sha256
+          printf '%s\n' '1c0f976e7aaa476747708a62027854de785ecf17c6f144fe545ce9cb42edaee6  rpi-agent-flow-0.52.0.tar' | sha256sum -c
       - uses: actions/download-artifact@v4
+        if: needs.native.result == 'success'
         with:
           pattern: native-*
           path: build/artifacts
       - name: Package plugins and verify release assets
+        if: needs.native.result == 'success'
         shell: bash
         run: |
           mkdir -p build/native

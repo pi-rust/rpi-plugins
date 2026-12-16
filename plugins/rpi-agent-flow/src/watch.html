@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bot 巡检</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #fff;
+      --card: #f2f2f2;
+      --fg: #202020;
+      --muted: #6b6b6b;
+      --line: #e3e3e3;
+      --accent: #202020;
+      --red: #a03c35;
+      --green: #13775d;
+    }
+    :root[data-theme='dark'] {
+      color-scheme: dark;
+      --bg: #191919;
+      --card: #2c2c2c;
+      --fg: #eee;
+      --muted: #aaa;
+      --line: #373737;
+      --accent: #eee;
+      --red: #ff9288;
+      --green: #5dd8b6;
+    }
+    * {
+      box-sizing: border-box;
+      min-width: 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font:
+        13px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        'Segoe UI',
+        sans-serif;
+      overflow-wrap: anywhere;
+    }
+    main {
+      margin: auto;
+      max-width: 680px;
+      padding: 12px;
+    }
+    main,
+    section,
+    article,
+    label,
+    .watchBlock,
+    #jobs {
+      display: grid;
+      gap: 10px;
+    }
+    section {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    article {
+      padding: 12px;
+      background: var(--card);
+      border-radius: 10px;
+      gap: 8px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .between {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 15px;
+    }
+    h2 {
+      font-size: 14px;
+    }
+    small,
+    p {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .error {
+      color: var(--red);
+    }
+    .on {
+      color: var(--green);
+    }
+    button,
+    input,
+    select,
+    textarea {
+      color: inherit;
+      font: inherit;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 5px 8px;
+    }
+    input,
+    select,
+    textarea {
+      width: 100%;
+    }
+    textarea {
+      resize: vertical;
+    }
+    label {
+      gap: 4px;
+    }
+    button {
+      font-size: 12px;
+      min-height: 28px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+    .plain {
+      background: transparent;
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .primary {
+      background: var(--fg);
+      border-color: transparent;
+      color: var(--bg);
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .pill {
+      border: 1px solid var(--line);
+      padding: 1px 7px;
+      border-radius: 12px;
+      font-size: 12px;
+    }
+    #summary {
+      white-space: pre-wrap;
+    }
+    #result:empty {
+      display: none;
+    }
+    /* desk-style */
+  </style>
+  <main>
+    <header>
+      <div class="row between">
+        <h1>Bot 巡检</h1>
+        <button id="reload" class="plain">重新读取</button>
+      </div>
+      <small id="project"></small>
+    </header>
+    <p id="result" role="status"></p>
+    <!-- desk-body -->
+    <div id="watchArea" class="watchBlock">
+      <p>仅打开巡检页时计时，重开时合并补查一次。待办写入「Bots → 目标队列」，不调用模型或派发任务。</p>
+      <section id="board" hidden>
+        <div class="row between">
+          <h2 id="summary">巡检计划</h2>
+          <button class="primary" id="add">＋ 新建巡检</button>
+        </div>
+        <p id="empty"></p>
+        <div id="jobs"></div>
+      </section>
+      <section id="editor" hidden>
+        <div class="row between">
+          <h2 id="heading">新建巡检</h2>
+          <button id="cancel" class="plain">取消</button>
+        </div>
+        <label>接收待办的 Bot<select id="bot"></select></label>
+        <label>对话<select id="topic"></select></label>
+        <label
+          >触发条件<select id="event">
+            <option value="change">Git 变更列表或暂存状态有变化</option>
+            <option value="branch">当前分支变化</option>
+            <option value="dirty">到点仍有未提交变更</option>
+            <option value="timer">到点提醒，无需 Git</option>
+          </select></label
+        >
+        <small id="explain"></small>
+        <label
+          >检查时间<select id="when">
+            <option value="every">固定间隔</option>
+            <option value="at">指定时刻 · 一次</option>
+          </select></label
+        >
+        <label id="period"
+          >间隔（分钟）<input id="minutes" type="number" min="1" max="10080" step="1" value="15"
+        /></label>
+        <label id="once" hidden>本机时间<input id="at" type="datetime-local" /></label>
+        <label
+          >待办内容<textarea
+            id="goal"
+            rows="3"
+            placeholder="例如，检查未提交的变更并列出缺失的测试。"
+          ></textarea>
+        </label>
+        <small>最多 900 字节。只写入上述文字，不附加文件名、分支名或代码。请勿填写密钥。</small>
+        <button id="save" class="primary">保存并启用</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    'use strict';
+    const dashboardMode = !!document.getElementById('dashboard');
+    // project-panel.js
+    const events = {
+      change: 'Git 变更列表变化',
+      branch: '分支变化',
+      dirty: '有未提交变更',
+      timer: '定时提醒',
+    };
+    const tips = {
+      change: '首次检查有变更时提醒。以后只在可见文件列表或状态变化且仍有变更时提醒，不比较文件正文。',
+      branch: '保存时读取当前分支，之后在分支名称变化时提醒。不跟踪同一分支的新提交。',
+      dirty: '到点检查当前项目的 Git 状态，存在可见变更时生成待办。',
+      timer: '无需读取项目文件，按时生成待办。',
+    };
+    // Keep the every/at wire formats and interval labels used by job-scheduler.
+    function scheduleLabel(schedule) {
+      if (schedule.type === 'at') return '一次 · ' + formatTime(schedule.time);
+      const seconds = schedule.seconds;
+      if (seconds % 3600 === 0) return `每 ${seconds / 3600} 小时`;
+      if (seconds % 60 === 0) return `每 ${seconds / 60} 分钟`;
+      return `每 ${seconds} 秒`;
+    }
+    function next(schedule, now, base = now) {
+      if (schedule.type === 'at') return Date.parse(schedule.time);
+      const interval = schedule.seconds * 1000;
+      return base + (Math.floor(Math.max(0, now - base) / interval) + 1) * interval;
+    }
+    function target(c, j) {
+      const b = c.bots.find((b) => b.key === j.bot);
+      if (!b || (b.tools || 'read') !== j.tools) return;
+      const title = j.topic ? b.chats?.find((t) => t.id === j.topic)?.title : '主对话';
+      if (title)
+        return b.name + ' · ' + title + ' · ' + { none: '无工具', read: '只读', edit: '读写' }[j.tools];
+    }
+    function validJob(j) {
+      const s = j?.schedule;
+      return (
+        idOk(j?.id) &&
+        idOk(j.bot) &&
+        (j.topic === '' || idOk(j.topic)) &&
+        ['none', 'read', 'edit'].includes(j.tools) &&
+        textOk(j.goal) &&
+        Object.hasOwn(events, j.event) &&
+        typeof j.enabled === 'boolean' &&
+        (s?.type === 'every'
+          ? Number.isInteger(s.seconds) && s.seconds >= 60 && s.seconds <= 604800
+          : s?.type === 'at' && Number.isFinite(Date.parse(s.time))) &&
+        (j.next === null
+          ? !j.enabled
+          : Number.isSafeInteger(j.next) && j.next > 0 && j.next <= 8640000000000000) &&
+        (!j.last || (Number.isSafeInteger(j.last) && j.last > 0 && j.last <= 8640000000000000))
+      );
+    }
+    async function saveJobs(c, jobs) {
+      await commit(c, c.key, c.jobs, jobs, []);
+      check(c);
+      c.jobs = jobs;
+    }
+    function locked(c, value) {
+      c.busy = value;
+      for (const el of document.querySelectorAll('input,textarea,button,select')) el.disabled = value;
+      if (dashboardMode && !value) $('newGoal').disabled = !c.scopes?.length;
+    }
+    function arm(c) {
+      if (ctx !== c) return;
+      clearTimeout(timer);
+      if (!c.ready || c.busy || (dashboardMode && c.view !== 'watch')) return;
+      const times = c.jobs.filter((j) => j.enabled).map((j) => j.next);
+      if (times.length)
+        timer = setTimeout(() => run(c), Math.min(2147483647, Math.max(0, Math.min(...times) - Date.now())));
+    }
+    async function transact(c, fn) {
+      if (!c?.ready || ctx !== c || c.busy) return;
+      clearTimeout(timer);
+      locked(c, true);
+      try {
+        await fn();
+      } catch (e) {
+        if (c === ctx) {
+          c.ready = false;
+          message(e.message + ' 已停止当前面板计时，请重读。', true);
+        }
+      } finally {
+        if (c === ctx) {
+          locked(c, false);
+          render(c);
+          if (!c.ready) $('save').disabled = true;
+          arm(c);
+        }
+      }
+    }
+    function render(c) {
+      if (c !== ctx) return;
+      const root = $('jobs');
+      root.replaceChildren();
+      $('summary').textContent = c.ready
+        ? `巡检计划 · ${c.jobs.filter((j) => j.enabled).length} 已启用`
+        : '计时已停止';
+      $('empty').textContent = !c.bots.length
+        ? '请先在 Bots 创建并保存本机 Bot。'
+        : !c.jobs.length
+          ? '还没有计划。新建后可立即检查，或等下一次触发。'
+          : '';
+      $('add').disabled = !c.ready || !c.bots.length || c.jobs.length >= 8;
+      const button = (text, fn) => {
+        const b = node('button', text);
+        b.onclick = () => {
+          if (c === ctx && !c.busy && c.ready) fn();
+        };
+        b.disabled = !c.ready;
+        return b;
+      };
+      for (const j of c.jobs) {
+        const row = node('article'),
+          head = node('div', '', 'row between'),
+          dest = target(c, j);
+        head.append(
+          node('strong', events[j.event]),
+          node(
+            'small',
+            j.enabled ? '已启用' : j.next === null ? '已结束' : '已暂停',
+            j.enabled ? 'pill on' : 'pill',
+          ),
+        );
+        row.append(
+          head,
+          node('small', dest || '成员、专题或权限范围已改变，请编辑计划。', dest ? '' : 'error'),
+          node('div', j.goal),
+          node('small', scheduleLabel(j.schedule) + (j.enabled ? ' · 下次 ' + formatTime(j.next) : '')),
+        );
+        if (j.last) row.append(node('small', formatTime(j.last) + ' · ' + j.result, j.failed ? 'error' : ''));
+        const controls = node('div', '', 'row');
+        if (c.removing === j.id) {
+          controls.append(
+            button('取消', () => {
+              c.removing = null;
+              render(c);
+            }),
+            button('确认删除计划', () =>
+              transact(c, async () => {
+                await saveJobs(
+                  c,
+                  c.jobs.filter((x) => x !== j),
+                );
+                c.removing = null;
+                message('已删除计划，原有待办保留。');
+              }),
+            ),
+          );
+        } else {
+          controls.append(
+            button('立即检查', () => run(c, j.id)),
+            button('编辑', () => edit(c, j)),
+          );
+          if (j.next !== null)
+            controls.append(
+              button(j.enabled ? '暂停' : '恢复', () =>
+                transact(c, async () => {
+                  const updated = { ...j, enabled: !j.enabled };
+                  if (updated.enabled && j.schedule.type === 'every')
+                    updated.next = next(j.schedule, Date.now());
+                  await saveJobs(
+                    c,
+                    c.jobs.map((x) => (x === j ? updated : x)),
+                  );
+                  message(updated.enabled ? '已恢复计划。' : '已暂停计划，原有待办保留。');
+                }),
+              ),
+            );
+          controls.append(
+            button('删除', () => {
+              c.removing = j.id;
+              render(c);
+            }),
+          );
+        }
+        row.append(controls);
+        root.append(row);
+      }
+    }
+    function drawTopics(value = '') {
+      const b = ctx.bots.find((b) => b.key === $('bot').value);
+      $('topic').replaceChildren(
+        new Option('主对话', ''),
+        ...(b?.chats || []).map((t) => new Option(t.title, t.id)),
+      );
+      $('topic').value = value;
+    }
+    function fields() {
+      $('explain').textContent = tips[$('event').value];
+      $('once').hidden = $('when').value !== 'at';
+      $('period').hidden = !$('once').hidden;
+    }
+    function edit(c, j) {
+      if (!c?.ready || c.busy) return;
+      c.edit = j?.id || '';
+      c.removing = null;
+      $('editor').hidden = false;
+      $('board').hidden = true;
+      message();
+      $('heading').textContent = j ? '编辑巡检' : '新建巡检';
+      $('bot').replaceChildren(...c.bots.map((b) => new Option(b.name, b.key)));
+      if (j) $('bot').value = j.bot;
+      drawTopics(j?.topic);
+      $('goal').value = j?.goal || '检查项目中未提交的变更，列出风险和需要补充的测试。';
+      $('event').value = j?.event || 'change';
+      $('when').value = j?.schedule.type || 'every';
+      $('minutes').value = j?.schedule.seconds / 60 || 15;
+      const date = new Date(j?.schedule.time || Date.now() + 3600000);
+      $('at').value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      fields();
+      $('bot').focus();
+    }
+    function closeEditor() {
+      ctx.edit = null;
+      $('editor').hidden = true;
+      $('board').hidden = false;
+    }
+    $('editor').oninput = () => {
+      if (ctx?.ready) message();
+    };
+    $('bot').onchange = () => drawTopics();
+    $('when').onchange = $('event').onchange = fields;
+    $('cancel').onclick = () => {
+      closeEditor();
+      render(ctx);
+      message();
+    };
+    $('add').onclick = () => edit(ctx);
+    $('save').onclick = () => {
+      const c = ctx,
+        bot = $('bot').value,
+        topic = $('topic').value,
+        goal = $('goal').value.trim(),
+        event = $('event').value;
+      const b = c.bots.find((x) => x.key === bot);
+      if (!b || $('topic').selectedIndex < 0) return message('请重新选择 Bot 和对话。', true);
+      if (!textOk(goal)) return message('请填写 1–900 字节的待办内容。', true);
+      const now = Date.now(),
+        type = $('when').value;
+      let schedule;
+      if (type === 'at') {
+        const t = Date.parse($('at').value);
+        if (!Number.isFinite(t) || t <= now) return message('请填写未来的本机时间。', true);
+        schedule = { type, time: new Date(t).toISOString() };
+      } else {
+        const minutes = Number($('minutes').value);
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080)
+          return message('间隔应为 1–10080 分钟的整数。', true);
+        schedule = { type, seconds: minutes * 60 };
+      }
+      const j = {
+        id: c.edit || randomId(),
+        bot,
+        topic,
+        tools: b.tools || 'read',
+        goal,
+        event,
+        schedule,
+        enabled: true,
+        next: next(schedule, now),
+      };
+      if (!validJob(j) || !target(c, j)) return message('请核对计划配置。', true);
+      if (c.jobs.some((x) => x.id !== j.id && x.bot === bot && x.topic === topic && x.goal === goal))
+        return message('该对话已有相同目标的计划。', true);
+      transact(c, async () => {
+        c.bots = await profiles(c);
+        if (!target(c, j)) throw Error('目标已变化。');
+        if (j.event === 'branch') {
+          try {
+            j.mark = (await gitStatus(c)).branch;
+          } catch (e) {
+            if (c === ctx) message('无法记录初始分支。' + e.message, true);
+            return;
+          }
+        }
+        await saveJobs(c, c.edit ? c.jobs.map((x) => (x.id === j.id ? j : x)) : [...c.jobs, j]);
+        check(c);
+        closeEditor();
+        message('已启用，下次检查 ' + formatTime(j.next));
+      });
+    };
+    async function gitStatus(c) {
+      let offset = 0,
+        branch;
+      const rows = [];
+      for (let page = 0; page < 50; page++) {
+        check(c);
+        const state = await call('watch-git', { offset });
+        check(c);
+        if (!state?.isRepository) throw Error('当前项目没有可用的 Git 仓库');
+        if (!Array.isArray(state.files) || (page && branch !== state.branch))
+          throw Error('Git 状态已变化，请重试');
+        branch = state.branch;
+        for (const f of state.files) {
+          if (typeof f?.path !== 'string' || typeof f.staged !== 'boolean' || typeof f.unstaged !== 'boolean')
+            throw Error('文件状态不完整');
+          rows.push(JSON.stringify([f.path, f.originalPath, f.staged, f.unstaged, f.status]));
+        }
+        if (state.nextOffset == null)
+          return {
+            count: rows.length,
+            branch: fingerprint(branch),
+            change: fingerprint([branch, rows.sort()]),
+          };
+        if (
+          !Number.isSafeInteger(state.nextOffset) ||
+          state.nextOffset !== rows.length ||
+          state.nextOffset <= offset
+        )
+          throw Error('Git 分页不完整');
+        offset = state.nextOffset;
+      }
+      throw Error('变更过多，未完成检查');
+    }
+    function evaluate(j, status) {
+      if (j.event === 'timer') return { fire: true };
+      if (j.event === 'branch')
+        return {
+          fire: !!j.mark && j.mark !== status.branch,
+          mark: status.branch,
+          info: j.mark ? '分支未变' : '已记录当前分支',
+        };
+      const fire = status.count > 0 && (j.event === 'dirty' || j.mark !== status.change);
+      return { fire, mark: status.change, info: status.count ? '变更列表未变' : '没有可见变更' };
+    }
+    async function enqueue(c, j, manual) {
+      const key = 'flow.goals.v1:' + source(j.bot, j.topic, j.tools);
+      const old = await get(c, key, null);
+      const items = old === null ? [] : old?.items;
+      if (
+        old !== null &&
+        (old?.project !== c.project ||
+          !Array.isArray(items) ||
+          !items.every(validItem) ||
+          new Set(items.map((i) => i.id)).size !== items.length)
+      )
+        throw Error('目标队列数据异常，未写入');
+      // A retry of an interrupted scheduled occurrence can find its prior receipt.
+      const id = manual ? randomId() : j.id.slice(0, 16) + fingerprint([j.id, j.next]);
+      if (items.some((i) => i.id === id || (!i.batch && i.text === j.goal))) return false;
+      if (items.length >= 12) throw Error('目标队列已满，请先整理');
+      if (canonical(await get(c, c.key, [])) !== canonical(c.jobs)) throw Error('巡检计划已变化');
+      c.bots = await profiles(c);
+      check(c);
+      if (!target(c, j)) throw Error('成员或工具范围已变化');
+      await commit(c, key, old, { project: c.project, items: [...items, { id, text: j.goal, watch: j.event, detected: Date.now() }] }, null);
+      return true;
+    }
+    async function run(c, manualId) {
+      if (c !== ctx || (dashboardMode && c.view !== 'watch')) return;
+      const now = Date.now(),
+        due = c.jobs.filter((j) => (manualId ? j.id === manualId : j.enabled && j.next <= now));
+      if (!due.length) {
+        arm(c);
+        return;
+      }
+      await transact(c, async () => {
+        c.bots = await profiles(c);
+        check(c);
+        if (dashboardMode && canonical(await readJobs(c)) !== canonical(c.jobs))
+          throw Error('巡检计划已变化。');
+        let snapshot,
+          gitError,
+          added = 0,
+          failed = 0,
+          newError = false;
+        if (due.some((j) => j.event !== 'timer' && target(c, j))) {
+          try {
+            snapshot = await gitStatus(c);
+          } catch (e) {
+            gitError = e.message;
+          }
+        }
+        const jobs = c.jobs.slice();
+        for (const j of due) {
+          check(c);
+          const item = { ...j, last: now, failed: false };
+          try {
+            if (!target(c, j)) {
+              item.enabled = false;
+              throw Error('接收目标已改变，计划已暂停');
+            }
+            if (j.event !== 'timer' && gitError) throw Error(gitError);
+            const { fire, mark, info } = evaluate(j, snapshot);
+            item.result = info;
+            if (fire) {
+              const created = await enqueue(c, j, !!manualId);
+              if (created) added++;
+              item.result = created ? '已加入目标队列' : '队列已有相同待办，已跳过';
+            }
+            if (mark) item.mark = mark;
+          } catch (e) {
+            check(c);
+            item.failed = true;
+            failed++;
+            item.result = String(e.message).slice(0, 96);
+            if (!j.failed || j.result !== item.result) newError = true;
+          }
+          if (!manualId) {
+            if (j.schedule.type === 'at') {
+              item.enabled = false;
+              item.next = null;
+            } else item.next = next(j.schedule, Date.now(), j.next);
+          }
+          jobs[c.jobs.indexOf(j)] = item;
+        }
+        await saveJobs(c, jobs);
+        check(c);
+        const summary =
+          `已检查 ${due.length} 项 · 新增 ${added} 条待办` + (failed ? ` · ${failed} 项异常` : '');
+        message(summary, !!failed);
+        if (added || newError) {
+          const receipt = await call('watch-notify', { text: 'Bot 巡检 · ' + summary }).catch(() => null);
+          if (ctx === c && !receipt?.shown)
+            message(summary + '。工作台未显示提醒，请查看下方记录。', !!failed);
+        }
+      });
+    }
+    async function readJobs(c) {
+      const jobs = await get(c, c.key, []);
+      check(c);
+      if (
+        !Array.isArray(jobs) ||
+        jobs.length > 8 ||
+        !jobs.every(validJob) ||
+        new Set(jobs.map((j) => j.id)).size !== jobs.length
+      )
+        throw Error('巡检配置异常，已停止计时。');
+      return jobs;
+    }
+    // desk-script
+    async function load(w, resume) {
+      clearTimeout(timer);
+      if (dashboardMode) {
+        deskReset();
+        $('watchArea').hidden = true;
+      }
+      const project = profileKey(w),
+        c = (ctx = {
+          project,
+          checkProfiles: dashboardMode,
+          workspace: w,
+          resume,
+          key: project.replace('bots.v1', 'scan.v1'),
+          jobs: [],
+          bots: [],
+        });
+      locked(c, false);
+      $('project').textContent = w?.project?.name || '';
+      $('board').hidden = $('editor').hidden = true;
+      $('jobs').replaceChildren();
+      $('goal').value = '';
+      $('bot').replaceChildren();
+      $('topic').replaceChildren();
+      if (!project) return message('请连接并选择本机项目。');
+      if (bytes(project) > 128) return message('项目标识过长。', true);
+      message('正在读取计划…');
+      try {
+        c.bots = await profiles(c);
+        const jobs = await readJobs(c);
+        c.jobs = jobs;
+        c.ready = true;
+        $('board').hidden = false;
+        message();
+        render(c);
+        if (dashboardMode) deskInit(c);
+        else arm(c);
+      } catch (e) {
+        if (c === ctx) message(e.message, true);
+      }
+    }
+    $('reload').onclick = () => {
+      if (dashboardMode && ctx?.ready) {
+        if (ctx.handling) return;
+        if (!$('composeGoal').hidden || !$('editor').hidden) return notice('请先保存或取消当前编辑。', true);
+      }
+      reload();
+    };
+    addEventListener('message', connect);
+    parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+  </script>
+</html>

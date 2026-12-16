@@ -1,0 +1,719 @@
+<!-- Appended to the shared project header in pack_panel.py. -->
+  <style>
+    #result:not(:empty) {
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      padding: 7px 0;
+      border-bottom: 1px solid var(--line);
+      z-index: 2;
+    }
+    #mailList article.unread {
+      border-left: 3px solid var(--accent);
+    }
+    #mailList .copy {
+      white-space: pre-wrap;
+      color: var(--fg);
+      max-height: 180px;
+      overflow: auto;
+    }
+    #mailList .thread {
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--bg);
+    }
+    #mailFilter > * {
+      flex: 1;
+      min-width: 100px;
+    }
+    #addresses label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #addresses input {
+      width: auto;
+    }
+    #mailCompose {
+      padding: 10px;
+      background: var(--card);
+      border-radius: 8px;
+    }
+    #mailList summary {
+      cursor: pointer;
+    }
+    #mailList details[open] summary {
+      margin-bottom: 8px;
+    }
+    .assignment-chain small {
+      display: block;
+      margin-block: 4px;
+      overflow-wrap: anywhere;
+    }
+    #mailList h3 {
+      margin: 0;
+      font-size: 13px;
+    }
+    #mailList button:disabled {
+      opacity: 0.55;
+    }
+  </style>
+  <!-- project-reports -->
+  <section id="mail" hidden>
+    <div class="row between">
+      <strong>项目内协作</strong><button id="showReport">项目报告</button><button class="primary" id="newMail">＋ 新建协作</button>
+    </div>
+    <small>这里记录本机项目内的交接。不会自动派发、调用模型或向 Mess 发送消息。</small>
+    <section id="mailCompose" hidden>
+      <label>发起对话<select id="sender"></select></label>
+      <label>关联目标<select id="origin"></select></label>
+      <label
+        >协作类型<select id="kind">
+          <option value="transfer">转派原任务</option>
+          <option value="handoff">转交任务</option>
+          <option value="help">请求协助</option>
+          <option value="review">提交复核</option>
+        </select></label
+      >
+      <small id="limits"></small>
+      <section id="addresses"></section>
+      <label
+        >交接说明<textarea
+          id="request"
+          rows="4"
+          placeholder="说明任务、期望结果与验收条件。最多 900 字节，请勿包含凭据。"
+        ></textarea>
+      </label>
+      <small id="mailEffect"></small>
+      <div class="row between">
+        <button id="discard">取消</button><button class="primary" id="submitMail">发送到项目收件箱</button>
+      </div>
+    </section>
+    <section id="mailBrowser">
+      <button id="pick" hidden>载入工作台目标</button>
+      <label>查看成员<select id="mailBot"></select></label>
+      <nav class="panel-tabs" id="mailTabs">
+        <button data-box="in">收件箱</button><button data-box="out">已发出</button
+        ><button data-box="all">项目记录</button>
+      </nav>
+      <div class="row" id="mailFilter">
+        <select id="phase" aria-label="按状态筛选">
+          <option value="">全部状态</option>
+          <option>待处理</option>
+          <option>已入队</option>
+          <option>待确认交付</option>
+          <option>已退回</option>
+          <option>待核对</option>
+          <option>已答复</option>
+          <option>已完成</option></select
+        ><input type="search" id="query" placeholder="搜索协作记录" aria-label="搜索协作记录" />
+      </div>
+      <small id="mailSummary"></small>
+      <section id="mailList"></section>
+    </section>
+  </section>
+</main>
+<script>
+'use strict';
+// project-panel.js
+// collaboration.js
+// project-reports.js
+// assignment-inbox.js
+async function verify(c) {
+  await profiles(c);
+  check(c);
+  if (canonical(await ledger(c)) !== canonical(c.data)) throw Error('协作记录已更新，请重新读取。');
+}
+async function store(c, items) {
+  c.data = await saveLedger(c,c.key,c.data,items);
+}
+async function update(c, m, r, patch) {
+  const items = records(c).map((x) =>
+    x.id !== m.id ? x : { ...x, to: x.to.map((a) => (a.id !== r.id ? a : { ...a, ...patch })) },
+  );
+  await store(c, items);
+}
+function busy(c, value) {
+  c.busy = value;
+  $('mail').setAttribute('aria-busy', String(value));
+  $('reload').disabled = value;
+  $('mail').inert = value;
+}
+async function act(c, fn) {
+  if (c !== ctx || c.busy || !c.ready) return;
+  busy(c, true);
+  message();
+  try {
+    await verify(c);
+    check(c);
+    await fn();
+  } catch (e) {
+    if (c === ctx) message(e.message, true);
+  } finally {
+    if (c === ctx) busy(c, false);
+  }
+}
+async function alertLocal(c, text) {
+  check(c);
+  const receipt = await call('watch-notify', { text: 'Bot 收件箱 · ' + text }).catch(() => null);
+  check(c);
+  message(receipt?.shown ? '已保存并显示本机提醒。' : '已保存，本机提醒未确认，请查看协作记录。');
+}
+function compose(c, open, pick, edit) {
+  $('mailCompose').hidden = !open;
+  $('mailBrowser').hidden = open;
+  $('newMail').hidden = $('showReport').hidden = open;
+  $('request').value = '';
+  $('kind').value = 'handoff';
+  $('origin').replaceChildren();
+  $('addresses').replaceChildren();
+  message();
+  if (open) {
+    const first = c.scopes.find((t) => t.key === $('mailBot').value) || c.scopes[0];
+    $('sender').value = pick?.source || link(first);
+    return chooseSource(c, pick, edit);
+  }
+}
+function chooseSource(c, pick, edit) {
+  $('origin').onchange();
+  const from = c.scopes.find((t) => link(t) === $('sender').value);
+  $('origin').replaceChildren(new Option('不关联', ''));
+  const addresses = $('addresses');
+  addresses.replaceChildren();
+  for (const bot of c.bots.filter((b) => b.key !== from.key)) {
+    const row = node('label'),
+      box = node('input'),
+      choice = node('select');
+    box.type = 'checkbox';
+    box.setAttribute('aria-label', bot.name);
+    choice.setAttribute('aria-label', bot.name + ' 接收对话');
+    choice.replaceChildren(
+      ...c.scopes.filter((t) => t.key === bot.key).map((t) => new Option(label(t), link(t))),
+    );
+    row.append(box, choice);
+    addresses.append(row);
+  }
+  $('kind').onchange();
+  const fill = async () => {
+    const q = await readQueue(c, from);
+    check(c);
+    c.options = q?.items || [];
+    for (const i of c.options) {
+      const opt = new Option(
+        (i.ticket ? '待核对' : i.batch ? '批次 ' + i.batch : '待办') + ' · ' + i.text,
+        i.id,
+      );
+      opt.disabled = !!i.ticket || !!i.move;
+      $('origin').add(opt);
+    }
+    if (pick && !edit) {
+      const fresh = await get(c, 'flow.mail.pick.v1', null);
+      check(c);
+      const i = c.options.find((x) => x.id === pick.goal);
+      if (
+        canonical(pick) !== canonical(fresh) ||
+        !recent(c, pick) ||
+        !i ||
+        (i.ticket || i.move) ||
+        (i.batch || '') !== pick.batch
+      )
+        throw Error('目标已变化或定位已过期，请手动选择。');
+      $('origin').value = i.id;
+      c.prefill = $('request').value = i.text;
+    }
+    if (edit && c.options.some((i) => i.id === edit && !i.ticket)) $('origin').value = edit;
+  };
+  return edit ? fill() : act(c, fill);
+}
+$('kind').onchange = () => {
+  message();
+  const kind = $('kind').value;
+  $('limits').textContent = singleRecipient(kind) ? '选择一位接收成员。' : '勾选 1–3 位成员，每人可分别处理和答复。';
+  $('mailEffect').textContent = kind === 'transfer'
+    ? '接管后锁定来源待办。保留目标、指定流程、期限和已选知识。模型、工具和执行授权按接收对话重新核对。'
+    : '仅交接上面的文字。原目标和权限不变。';
+};
+function recent(c, p) {
+  return (
+    p?.project === c.project &&
+    timeOk(p.time) &&
+    Math.abs(Date.now() - p.time) <= 120000 &&
+    idOk(p.goal) &&
+    c.scopes.some((t) => link(t) === p.source)
+  );
+}
+$('pick').onclick = () => compose(ctx, true, ctx.pick);
+$('sender').onchange = () => chooseSource(ctx);
+$('origin').onchange = () => {
+  if (ctx.prefill && $('request').value === ctx.prefill) $('request').value = '';
+  ctx.prefill = '';
+};
+$('newMail').onclick = () => compose(ctx, true);
+$('discard').onclick = () => compose(ctx, false);
+$('submitMail').onclick = () => {
+  const c = ctx;
+  act(c, async () => {
+    const from = c.scopes.find((t) => link(t) === $('sender').value),
+      kind = $('kind').value,
+      text = $('request').value.trim();
+    const recipients = [...$('addresses').querySelectorAll('input:checked')].map((box) =>
+      c.scopes.find((t) => link(t) === box.nextElementSibling.value),
+    );
+    if (!recipients.length || recipients.length > (singleRecipient(kind) ? 1 : 3))
+      throw Error('请核对接收人数。');
+    if (!textOk(text)) throw Error('请填写 1–900 字节的交接说明。');
+    const goal = $('origin').value;
+    let batch;
+    if (goal && kind !== 'transfer') {
+      const before = c.options.find((i) => i.id === goal),
+        q = await readQueue(c, from);
+      check(c);
+      if (!before || before.ticket || !q?.items.some((i) => canonical(i) === canonical(before)))
+        throw Error('来源目标已变化，请重新选择。');
+      batch = before.batch;
+    }
+    const m = kind === 'transfer' ? await newAssignment(c, from, goal, recipients[0], text)
+      : await postMail(c, from, goal, batch, kind, text, recipients);
+    compose(c, false);
+    $('mailBot').value = from.key;
+    switchBox(c, 'out');
+    await alertLocal(c, `${kinds[kind]} · ${m.to.length} 位接收人`);
+  });
+};
+// Both composers use the same duplicate check, ledger limits and write receipt.
+async function postMail(c, from, goal, batch, kind, text, recipients) {
+  if (
+    records(c).some(
+      (m) =>
+        link(m.from) === link(from) &&
+        m.goal === goal &&
+        m.kind === kind &&
+        m.text === text &&
+        m.to.some((r) => !r.done && recipients.some((t) => link(t) === link(r))),
+    )
+  )
+    throw Error('存在相同的未完成协作，请查看已发出记录。');
+  const m = {
+    id: randomId(),
+    created: Date.now(),
+    from: endpoint(from),
+    kind,
+    text,
+    goal,
+    ...(batch && { batch }),
+    to: recipients.map((t) => ({ ...endpoint(t), id: randomId() })),
+  };
+  await store(c, [m, ...records(c)]);
+  return m;
+}
+// The recipient id is also the destination queue id. Reserve it in the
+// ledger before queue writes. A missing receipt must never replay a request.
+async function receive(c, m, r) {
+  if (!current(c, r) || r.accepted || r.answer || r.done) throw Error('接收对话或状态已变化。');
+  const q = await readQueue(c, r),
+    items = q?.items || [];
+  check(c);
+  const present = items.find((i) => i.id === r.id);
+  if (r.intent) {
+    if (!present || present.text !== m.text)
+      throw Error('未核对到原编号与文字，请先查看 Bots 队列与批次历史。');
+  } else {
+    if (items.length >= 12) throw Error('接收队列已满，请先在 Bots 整理。');
+    if (present || items.some((i) => !i.batch && i.text === m.text))
+      throw Error('队列中已有相同编号或待办，已停止入队。');
+    await update(c, m, r, { intent: true });
+    render(c);
+    await verify(c);
+    check(c);
+    await commit(c, queue(r), q, { project: c.project, items: [...items, { id: r.id, text: m.text }] }, null);
+  }
+  await update(c, m, r, { intent: false, accepted: Date.now() });
+  render(c);
+  message(r.intent ? '已核对原记录，未重复提交。' : '已加入接收队列。请在 Bots 载入目标，核对后派发。');
+}
+async function openConversation(c, t) {
+  const scope = current(c, t);
+  if (!scope) throw Error('原成员、专题或工具范围已变化。');
+  const result = await call('bot-open', {
+    key: t.key + (t.topic ? '_' + t.topic : ''),
+    title: `Bot · ${scope.name}` + (t.topic ? ' · ' + scope.title : ''),
+    model: scope.model,
+    tools: t.tools,
+  });
+  check(c);
+  if (!result?.opened) throw Error('未确认打开对话。');
+  message('已打开原对话，未插入草稿。');
+}
+async function locate(c, m) {
+  await openConversation(c, m.from);
+  await verify(c);
+  const q = await readQueue(c, m.from);
+  check(c);
+  if (!q?.items.some((i) => i.id === m.goal && i.batch === m.batch && !i.ticket))
+    throw Error('原目标或批次关联已变化，请在来源会话核对历史。');
+  const batch = await call('flow-state', { source: link(m.from) });
+  check(c);
+  if (batch?.id !== m.batch || batch.checking || batch.storage_error)
+    throw Error('当前批次不匹配或正在核对，请在来源会话查看历史。');
+  const hint = { id: m.batch, index: 9, time: Date.now() };
+  const saved = await call('bots-set', { key: 'flow.focus.v1', value: hint });
+  check(c);
+  if (!saved?.stored) throw Error('定位未确认，请在原批次手动打开团队通信。');
+  message(
+    '请在两分钟内打开来源会话的「任务与记录」进入团队通信。发送前请确认 Mess 房间与成员，当前未发送消息。',
+  );
+}
+function button(c, title, fn, cls = 'plain') {
+  const b = node('button', title, cls);
+  b.type = 'button';
+  b.onclick = () => {
+    if (b.isConnected) act(c, fn);
+  };
+  return b;
+}
+function line(...items) {
+  const el = node('div', '', 'row between');
+  el.append(...items);
+  return el;
+}
+function confirmButton(c, title, fn) {
+  const b = button(c, title, () => {
+    if (b.textContent === title) {
+      b.textContent = '确认' + title;
+      return;
+    }
+    return fn();
+  });
+  return b;
+}
+function renderThread(c, m, r) {
+  const el = node('section', '', 'thread'),
+    live = current(c, r);
+  el.dataset.recipient=r.id;
+  const title = node('strong', label(live || r)),
+    status = node('small', phase(r), r.intent ? 'error' : r.done ? 'on' : '');
+  el.append(line(title, status));
+  if (!live) el.append(node('small', '原接收成员、专题或工具范围已变化，只保留记录。', 'error'));
+  if (r.reminded) el.append(node('small', '上次提醒 · ' + formatTime(r.reminded)));
+  if (r.accepted) {
+    el.append(node('small', '入队回执 · ' + formatTime(r.accepted)));
+    if (live)
+      el.append(
+        button(c, '核对执行进度', async () => {
+          const q = await readQueue(c, r);
+          check(c);
+          const i = q?.items.find((i) => i.id === r.id && i.text === m.text);
+          if (!i) return message('原队列记录已变化，进度未知。', true);
+          if (i.ticket) return message('派发回执待核对，请在 Bots 核对历史。', true);
+          if (!i.batch) return message('已入队，等待在 Bots 中派发。');
+          const b = await call('flow-state', { source: link(r) }).catch(() => null);
+          check(c);
+          message(
+            '接收批次 ' +
+              i.batch +
+              ' · ' +
+              (b?.id === i.batch && Array.isArray(b.workers) && b.workers.length
+                ? `已交付 ${b.workers.filter((w) => w.state === 'done' && !w.pending).length}/${b.workers.length}`
+                : '进度未知，请打开接收对话后核对。'),
+          );
+        }),
+      );
+  }
+  if (r.answer) el.append(node('small', '答复 · ' + formatTime(r.replied)), node('p', r.answer, 'copy'));
+  if (r.done) el.append(node('small', '已完成 · ' + formatTime(r.done)));
+  const actions = node('div', '', 'row');
+  if (live) actions.append(button(c, '打开接收对话', () => openConversation(c, r)));
+  const recipient = c.box === 'in' && r.key === $('mailBot').value;
+  if (!r.done && recipient && live && current(c, m.from)) {
+    if (r.intent) {
+      actions.append(
+        button(c, '核对原入队记录', () => receive(c, m, r), 'primary'),
+        confirmButton(c, '撤销入队申请', async () => {
+          const q = await readQueue(c, r);
+          check(c);
+          if (q?.items.some((i) => i.id === r.id || i.text === m.text))
+            throw Error('队列已有记录，请核对原入队记录。');
+          await update(c, m, r, { intent: false });
+          render(c);
+          message('申请已撤销，未重新入队。');
+        }),
+      );
+      el.append(node('small', '上次入队回执未知。先核对原编号，确认没有执行记录后才能撤销。', 'error'));
+    } else if (!r.answer) {
+      if (!r.accepted) actions.append(button(c, '加入我的队列', () => receive(c, m, r), 'primary'));
+      const editor = node('section');
+      editor.hidden = true;
+      const input = node('textarea');
+      input.rows = 3;
+      input.placeholder = '记录答复，最多 600 字节';
+      input.setAttribute('aria-label', '答复内容');
+      const draft = 'reply:' + r.id;
+      input.value = c.drafts.get(draft) || '';
+      input.oninput = () => c.drafts.set(draft, input.value);
+      editor.append(
+        input,
+        button(
+          c,
+          '提交答复',
+          async () => {
+            const answer = input.value.trim();
+            if (!textOk(answer) || bytes(answer) > 600) throw Error('请填写 1–600 字节的答复。');
+            await update(c, m, r, { answer, replied: Date.now() });
+            c.drafts.delete(draft);
+            render(c);
+            await alertLocal(c, '收到一条协作答复');
+          },
+          'primary',
+        ),
+      );
+      const reply = node('button', '答复');
+      reply.onclick = () => {
+        editor.hidden = !editor.hidden;
+        if (!editor.hidden) input.focus();
+      };
+      actions.append(reply);
+      el.append(editor);
+    }
+  }
+  if (!r.done && c.box === 'out' && m.from.key === $('mailBot').value && current(c, m.from)) {
+    if (!r.answer && !r.intent && live)
+      actions.append(
+        button(c, '提醒', async () => {
+          if (r.reminded && Date.now() - r.reminded < 60000) throw Error('一分钟内已提醒过这位成员。');
+          await update(c, m, r, { reminded: Date.now() });
+          render(c);
+          await alertLocal(c, live.name + ' · 请查看待处理协作');
+        }),
+      );
+    if (!r.intent)
+      actions.append(
+        confirmButton(c, '标为完成', async () => {
+          await update(c, m, r, { done: Date.now() });
+          render(c);
+          message('已结束该成员的协作记录。原任务和队列不变。');
+        }),
+      );
+  }
+  el.append(actions);
+  return el;
+}
+function render(c) {
+  check(c);
+  const key = $('mailBot').value,
+    term = $('query').value.trim().toLowerCase(),
+    filter = $('phase').value;
+  const list = $('mailList');
+  list.replaceChildren();
+  let visible = 0;
+  const items = records(c),
+    incoming = items.filter((m) => m.to.some((r) => r.key === key)),
+    out = items.filter((m) => m.from.key === key);
+  for (const b of $('mailTabs').children) {
+    const mode = b.dataset.box;
+    b.setAttribute('aria-pressed', String(mode === c.box));
+    b.textContent =
+      mode === 'in'
+        ? '收件箱 ' + incoming.length
+        : mode === 'out'
+          ? '已发出 ' + out.length
+          : '项目记录 ' + items.length;
+  }
+  for (const m of c.box === 'in' ? incoming : c.box === 'out' ? out : items) {
+    const recipients = m.to.filter(
+      (r) => (c.box !== 'in' || r.key === key) && (!filter || phase(r) === filter),
+    );
+    if (
+      !recipients.length ||
+      ![
+        kinds[m.kind],
+        m.text,
+        m.task,
+        m.batch,
+        m.goal,
+        label(m.from),
+        ...recipients.flatMap((r) => [label(r), r.answer]),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(term)
+    )
+      continue;
+    const card = node('article', '', recipients.some((r) => !r.done && !r.answer) ? 'unread' : '');
+    visible++;
+    card.append(
+      line(node('strong', kinds[m.kind]), node('small', formatTime(m.created))),
+      node('small', '来自 ' + label(m.from)),
+      node('p', m.text, 'copy'),
+    );
+    if (m.task) card.append(node('small', '原任务'), node('p', m.task, 'copy'));
+    if (m.goal) {
+      const d = node('details');
+      d.append(
+        node('summary', m.batch ? '来源批次 · ' + m.batch : '关联目标'),
+        node('small', '目标编号 ' + m.goal),
+      );
+      if (current(c, m.from))
+        d.append(
+          button(c, '核对来源目标', async () => {
+            const q = await readQueue(c, m.from);
+            check(c);
+            const i = q?.items.find((i) => i.id === m.goal);
+            if (!i || (m.batch && i.batch !== m.batch)) return message('来源目标已变化，请人工核对。', true);
+            message(i.text + (i.batch ? ' · 批次 ' + i.batch : i.ticket ? ' · 待核对' : ' · 待办'));
+          }),
+        );
+      if (m.kind !== 'transfer' && !m.batch && current(c, m.from) && c.box === 'out')
+        d.append(
+          confirmButton(c, '关联新批次', async () => {
+            const q = await readQueue(c, m.from);
+            check(c);
+            const i = q?.items.find((i) => i.id === m.goal);
+            if (!i?.batch || i.ticket) throw Error('原目标暂无已确认批次。');
+            await store(
+              c,
+              records(c).map((x) => (x.id === m.id ? { ...m, batch: i.batch } : x)),
+            );
+            render(c);
+            message('已关联原目标批次。');
+          }),
+        );
+      card.append(d);
+    }
+    if (current(c, m.from)) {
+      const row = line(button(c, '打开来源对话', () => openConversation(c, m.from)));
+      if (m.batch) row.append(button(c, '前往团队通信', () => locate(c, m)));
+      card.append(row);
+    } else card.append(node('small', '来源对话已变化，保留历史。', 'error'));
+    recipients.forEach((r) => card.append(m.kind === 'transfer' ? renderAssignment(c, m, r) : renderThread(c, m, r)));
+    if (m.kind === 'transfer' && c.box === 'all' && m.to[0].done)
+      card.append(confirmButton(c, '移除已结束转派', () => removeAssignment(c, m, m.to[0])));
+    if (m.kind !== 'transfer' && c.box === 'all' && m.to.every((r) => r.done || !current(c, r) || !current(c, m.from)))
+      card.append(
+        confirmButton(c, '移除记录', async () => {
+          await store(
+            c,
+            items.filter((x) => x.id !== m.id),
+          );
+          render(c);
+          message('已移除项目协作记录，原队列与会话保留。');
+        }),
+      );
+    list.append(card);
+  }
+  $('mailSummary').textContent =
+    `${visible} 条记录 · ${incoming.filter((m) => m.to.some((r) => r.key === key && !r.done && !r.answer)).length} 条需要处理` +
+    (c.box === 'all' ? ' · 可移除已完成或失去关联的记录' : '');
+  if (!visible)
+    list.append(
+      node(
+        'p',
+        term || filter
+          ? '没有匹配的协作。'
+          : c.bots.length < 2
+            ? '请先在 Bots 创建至少两位成员。'
+            : '还没有协作记录。',
+      ),
+    );
+}
+function switchBox(c, mode) {
+  c.box = mode;
+  $('query').value = $('phase').value = '';
+  render(c);
+}
+for (const b of $('mailTabs').children)
+  b.onclick = () => {
+    message();
+    switchBox(ctx, b.dataset.box);
+  };
+$('mailBot').onchange = () => {
+  message();
+  switchBox(ctx, ctx.box === 'all' ? 'in' : ctx.box);
+};
+$('mail').oninput = () => {
+  $('reload').textContent = '重新读取';
+};
+$('phase').onchange = $('query').oninput = () => render(ctx);
+$('reload').onclick = () => {
+  if (ctx?.busy) return;
+  if (
+    ctx?.ready &&
+    (!$('mailCompose').hidden || [...ctx.drafts.values()].some(Boolean)) &&
+    $('reload').textContent !== '确认重读'
+  ) {
+    $('reload').textContent = '确认重读';
+    message('重新读取会丢弃未提交的交接说明或答复，请确认。', true);
+    return;
+  }
+  reload();
+};
+async function load(w) {
+  const project = profileKey(w),
+    c = (ctx = {
+      project,
+      key: project.replace('bots.v1', 'mail.v1'),
+      scopes: [],
+      checkProfiles: true,
+      drafts: new Map(),
+    });
+  $('reload').textContent = '重新读取';
+  resetReports();
+  $('mail').hidden = true;
+  busy(c, false);
+  compose(c, false);
+  for (const id of ['mailList', 'mailBot', 'sender']) $(id).replaceChildren();
+  $('project').textContent = w?.project?.name || '';
+  $('mailSummary').textContent = $('query').value = '';
+  if (!project) return message('请连接并选择本机项目。');
+  try {
+    c.bots = await profiles(c);
+    c.data = await ledger(c);
+    check(c);
+    for (const b of c.bots) {
+      if (
+        !Object.hasOwn(permissions, b.tools || 'read') ||
+        b.chats?.length > 5 ||
+        new Set((b.chats || []).map((t) => t.id)).size !== (b.chats || []).length
+      )
+        throw Error('请核对成员与专题。');
+      for (const t of [{ id: '', title: '主对话' }, ...(b.chats || [])])
+        c.scopes.push({
+          key: b.key,
+          name: b.name,
+          topic: t.id,
+          title: t.title,
+          tools: b.tools || 'read',
+          model: b.model,
+        });
+    }
+    $('mailBot').replaceChildren(...c.bots.map((b) => new Option(b.name, b.key)));
+    $('sender').replaceChildren(...c.scopes.map((t) => new Option(label(t), link(t))));
+    c.pick = await get(c, 'flow.mail.pick.v1', null).catch(() => null);
+    check(c);
+    $('pick').hidden = c.bots.length < 2 || !recent(c, c.pick);
+    $('newMail').disabled = c.bots.length < 2;
+    c.ready = true;
+    switchBox(c, c.bots.length ? 'in' : 'all');
+    let selected;
+    await fromCenter(c,'mail',(p,m)=>{
+      const r=m.to.find(r=>r.id===p.recipient&&link(r)===p.source);
+      if(!r||r.done||!current(c,m.from)||!records(c).some(x=>canonical(m)===canonical(x)))throw Error('交接记录已变化，请重新定位。');
+      $('mailBot').value=r.answer?m.from.key:r.key;
+      switchBox(c,r.answer?'out':'in');
+      selected=[...$('mailList').querySelectorAll('[data-recipient]')].find(el=>el.dataset.recipient===r.id);
+      if(selected){
+        selected.prepend(node('strong','协作中心定位'));
+        $('mailList').prepend(selected.closest('article'));
+        message('已定位交接记录，请核对成员和状态。');
+      }
+    });
+    check(c);
+    $('mail').hidden = false;
+  } catch (e) {
+    if (c === ctx) message(e.message, true);
+  }
+}
+addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</html>

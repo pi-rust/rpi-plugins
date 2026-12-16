@@ -1,0 +1,932 @@
+<!-- Project dashboard fragment. Packed with watch.html for shared storage, theme and inspection controls. -->
+<style>
+  #org {background:var(--card);padding:12px;border-radius:10px}
+  #org select{min-width:0;text-overflow:ellipsis}
+  #orgMatrix > section{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+  #orgMatrix > section > small{grid-column:1/-1}
+  #orgMatrix summary,#deskRows summary{cursor:pointer;font-weight:600}
+  #org .orgMember,#org .orgSlot{display:grid;gap:6px;background:var(--bg);border-radius:8px;padding:10px;align-content:start}
+  #org .orgCell{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px;overflow-wrap:anywhere}
+  #deskRows .orgTree{margin-left:5px;border-left:2px solid var(--line);border-top:none;padding:0 0 0 12px}
+  #deskRows .orgBranch{position:relative}
+  #deskRows .orgBranch::before{content:"";position:absolute;left:-13px;top:15px;width:13px;border-top:2px solid var(--line)}
+  #deskRows progress{width:100%;accent-color:var(--green);height:7px}
+  #desk,
+  #deskRows,
+  #composeGoal {
+    display: grid;
+    gap: 10px;
+  }
+  #longBody textarea {
+    min-height: 80px;
+  }
+  #longBody summary {
+    cursor: pointer;
+  }
+  #longBody .info {
+    white-space: pre-wrap;
+    max-height: 180px;
+    overflow: auto;
+  }
+  #longBody .milestone {
+    border-left: 3px solid var(--accent);
+    padding-left: 10px;
+  }
+  #longState:empty {
+    display: none;
+  }
+  #longBody .budget {
+    color: var(--green);
+    font-weight: 600;
+  }
+  #longBody details[open] summary {
+    margin-bottom: 6px;
+  }
+  #longBody article {
+    gap: 7px;
+  }
+  #capView:not([hidden]) ~ #deskNotice {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--bg);
+    padding: 8px;
+    border-top: 1px solid var(--line);
+  }
+  #capView details {
+    display: grid;
+    gap: 8px;
+  }
+  #capView summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #capView details[open] summary {
+    margin-bottom: 8px;
+  }
+  #capView button:disabled {
+    opacity: 0.55;
+  }
+  #capView select {
+    text-overflow: ellipsis;
+  }
+  #deskNav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--card);
+  }
+  @media(min-width:600px) { #deskNav {grid-template-columns:repeat(10,minmax(0,1fr))} }
+  #deskNav button {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    padding-inline: 1px;
+  }
+  #deskNav button[aria-pressed='true'] { background: var(--bg); color: var(--fg); border-color: var(--line); font-weight: 600; }
+  #numbers button[aria-pressed='true'] {
+    background: var(--card);
+    color: var(--fg);
+    font-weight: 600;
+  }
+  #numbers {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #numbers button {
+    display: grid;
+    gap: 2px;
+    text-align: left;
+    padding: 7px 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  #numbers strong {
+    font-size: 19px;
+    line-height: 1.2;
+    font-weight: 600;
+  }
+  #filterBar select,
+  #filterBar input {
+    flex: 1;
+    min-width: 110px;
+  }
+  #deskRows .info {
+    white-space: pre-wrap;
+    max-height: 170px;
+    overflow: auto;
+    color: var(--fg);
+  }
+  #deskRows h3 {
+    font-size: 12px;
+    margin: 4px 0 0;
+    color: var(--muted);
+  }
+  #deskRows details {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  #deskRows summary {
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #deskRows details[open] summary {
+    margin-bottom: 6px;
+  }
+  #deskRows .badge {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+  }
+  #deskRows .name {
+    flex: 1;
+  }
+  #deskRows .pending {
+    border-left: 3px solid var(--red);
+  }
+  #deskRows progress {
+    display: block;
+    accent-color: var(--accent);
+    width: 100%;
+    height: 6px;
+  }
+  #deskRows:empty {
+    display: none;
+  }
+  #composeGoal {
+    background: var(--card);
+    padding: 10px;
+    border-radius: 8px;
+  }
+  #deskNotice:empty,
+  #deskMeta:empty {
+    display: none;
+  }
+  @media (min-width: 540px) {
+    #deskRows.cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+</style>
+<div id="dashboard" hidden>
+  <div id="desk">
+    <div id="numbers" aria-label="项目统计"></div>
+    <nav id="deskNav" aria-label="Bot 工作台视图"></nav>
+    <section id="capView" hidden></section>
+    <section id="longView" hidden>
+      <label>跟踪对话<select id="longSource"></select></label>
+      <small>每个对话和工具范围可跟踪一个长期目标，每个目标最多 6 个里程碑。离开本页会暂停自动复盘。</small>
+      <div id="longState" role="status"></div>
+      <section id="longBody"></section>
+    </section>
+    <div id="filterBar" class="row">
+      <select id="filterBot" aria-label="筛选成员"></select
+      ><input type="search" id="searchDesk" aria-label="搜索当前视图" placeholder="搜索当前视图" />
+    </div>
+    <div id="deskBar" class="row between">
+      <small id="deskCount"></small><button id="newGoal" class="primary">＋ 新增目标</button>
+    </div>
+    <div id="composeGoal" hidden>
+      <label>目标对话<select id="destination"></select></label>
+      <label
+        >目标文字<textarea
+          id="goalText"
+          rows="3"
+          placeholder="填写目标，最多 900 字节。请勿包含密钥。"
+        ></textarea>
+      </label>
+      <small>只加入目标队列。请在「Bots」载入分工，核对后派发。</small>
+      <div class="row between">
+        <button id="cancelGoal">取消</button><button id="saveGoal" class="primary">加入队列</button>
+      </div>
+    </div>
+    <small id="deskMeta"></small>
+    <p id="deskNotice" role="status"></p>
+    <section id="org" hidden></section>
+    <div id="deskRows"></div>
+  </div>
+</div>
+<script>
+  // Session links belong to this panel. Never infer a session from a title or
+  // open one to populate the dashboard. Only a user action can link a topic.
+  const views = {
+    home: '总览',
+    long: '长期目标',
+    caps: '能力',
+    alerts: '待处理',
+    work: '进度',
+    goals: '目标',
+    people: '成员',
+    teams: '团队',
+    memory: '记忆',
+    watch: '巡检',
+  };
+  const notice = (s = '', bad = false) => {
+    $('deskNotice').textContent = s;
+    $('deskNotice').className = bad ? 'error' : '';
+  };
+  function deskReset() {
+    closeOrganization();
+    leaveLong(ctx);
+    $('capView').hidden = true;
+    $('capView').replaceChildren();
+    clearTimeout(deskTimer);
+    deskTimer = null;
+    for (const id of ['deskRows', 'filterBot', 'destination', 'numbers', 'deskNav']) $(id).replaceChildren();
+    for (const id of ['goalText', 'searchDesk']) $(id).value = '';
+    for (const id of ['deskCount', 'deskMeta', 'deskNotice']) $(id).textContent = '';
+    $('dashboard').hidden = $('composeGoal').hidden = true;
+  }
+  function reflectBusy() {
+    $('capView').inert = !!ctx?.handling;
+    $('org').inert = !!ctx?.handling;
+    $('dashboard').setAttribute(
+      'aria-busy',
+      String(!!(ctx?.scanning || ctx?.handling || ctx?.long?.loading || ctx?.long?.busy)),
+    );
+  }
+  const isolatedView = (c) => ['watch', 'caps'].includes(c.view);
+  function deskInit(c) {
+    c.view = 'home';
+    c.scopes = [];
+    for (const bot of c.bots) {
+      const tools = bot.tools || 'read';
+      if (
+        !Object.hasOwn(access, tools) ||
+        typeof bot.name !== 'string' ||
+        !validAbility(bot.ability) ||
+        (bot.teams !== undefined &&
+          (!Array.isArray(bot.teams) ||
+            bot.teams.length > 5 ||
+            new Set(bot.teams.map(g=>g?.id)).size!==bot.teams.length ||
+            bot.teams.some(
+              (g) => !idOk(g?.id) || !Array.isArray(g.members) || g.members.length<2 || g.members.length > 8 || new Set(g.members).size!==g.members.length || !g.members.every(idOk),
+            ))) ||
+        bot.chats?.length > 5 ||
+        new Set((bot.chats || []).map((t) => t.id)).size !== (bot.chats || []).length
+      )
+        throw Error('成员配置有误，请先在 Bots 中核对。');
+      for (const topic of [{ id: '', title: '主对话' }, ...(bot.chats || [])]) {
+        const name = source(bot.key, topic.id, tools);
+        c.scopes.push({
+          bot,
+          tools,
+          name,
+          key: 'flow.goals.v1:' + name,
+          topic: topic.id,
+          title: topic.title,
+          items: [],
+          status: '正在读取',
+        });
+      }
+    }
+    $('dashboard').hidden = false;
+    $('filterBot').replaceChildren(
+      new Option('全部成员', ''),
+      ...c.bots.map((b) => new Option(b.name, b.key)),
+    );
+    for (const [id, label] of Object.entries(views)) {
+      const b = button(label, () => setView(c, id));
+      b.dataset.view = id;
+      $('deskNav').append(b);
+    }
+    $('newGoal').disabled = !c.scopes.length;
+    reflectBusy();
+    setView(c, c.resume ? 'caps' : 'home');
+  }
+  function setView(c, id) {
+    if (c !== ctx || !c.ready || c.busy || c.handling || c.stale) return;
+    if (!$('editor').hidden || !$('composeGoal').hidden) return notice('请先保存或取消当前编辑。', true);
+    if ((id === 'long' || id === 'caps') && c.view === id) return;
+    $('capView').hidden = id !== 'caps';
+    $('capView').replaceChildren();
+    if (c.view === 'long') leaveLong(c);
+    if(c.view==='teams')closeOrganization();
+    c.view = id;
+    notice();
+    message();
+    for (const b of $('deskNav').children) {
+      b.setAttribute('aria-pressed', String(b.dataset.view === id));
+      if (b.dataset.view === id) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    if(id==='teams')openOrganization(c);
+    const watch = id === 'watch';
+    for (const name of ['filterBar', 'deskBar', 'deskMeta', 'deskRows'])
+      $(name).hidden = isolatedView(c) || id === 'long';
+    $('watchArea').hidden = !watch;
+    if (id === 'long') enterLong(c);
+    reflectBusy();
+    if (id === 'caps') {
+      clearTimeout(timer);
+      clearTimeout(deskTimer);
+      deskTimer = null;
+      showCapabilities(c);
+      return;
+    }
+    if (watch) {
+      clearTimeout(deskTimer);
+      deskTimer = null;
+      render(c);
+      arm(c);
+    } else {
+      clearTimeout(timer);
+      renderDesk(c);
+      if (!c.scanning && !deskTimer) scanDesk(c, true);
+    }
+  }
+  async function readScope(c, t, force) {
+    const queueVersion = t.queueVersion;
+    const revision = (t.revision = (t.revision || 0) + 1);
+    try {
+      const items = queueItems(c, await get(c, t.key, null));
+      if (revision !== t.revision) return;
+      if (queueVersion === t.queueVersion) {
+        t.items = items;
+        t.queueError = false;
+      }
+    } catch {
+      if (revision !== t.revision) return;
+      if (queueVersion === t.queueVersion) {
+        t.items = [];
+        t.queueError = true;
+      }
+    }
+    check(c);
+    if (!force && t.unlinked) return;
+    try {
+      const batch = await call('flow-state', { source: t.name });
+      check(c);
+      if (revision !== t.revision) return;
+      if (
+        batch !== null &&
+        (!batch?.id ||
+          typeof batch.goal !== 'string' ||
+          !Array.isArray(batch.workers) ||
+          !batch.workers.length ||
+          batch.workers.length > 8 ||
+          batch.workers.some((w) => typeof w?.state !== 'string'))
+      )
+        throw Error('批次数据异常');
+      t.live = batch;
+      t.unlinked = false;
+      t.status = batch ? '已关联' : '暂无批次';
+    } catch (e) {
+      check(c);
+      if (revision !== t.revision) return;
+      t.live = null;
+      t.unlinked = /请先打开专属对话|请重新打开专属对话/.test(e.message);
+      t.status = t.unlinked ? '未关联' : '进度读取失败';
+    }
+  }
+  let deskTimer;
+  async function scanDesk(c, force = false) {
+    if (c !== ctx || !c.ready || c.scanning || isolatedView(c)) return;
+    clearTimeout(deskTimer);
+    deskTimer = null;
+    c.scanning = true;
+    reflectBusy();
+    try {
+      await profiles(c);
+      check(c);
+      const jobs = await readJobs(c);
+      check(c);
+      if (isolatedView(c)) return;
+      c.jobs = jobs;
+      // Each worker performs one call at a time. Leave space for user actions
+      // within the host's limit of eight outstanding requests.
+      const scopes = c.scopes.slice();
+      const worker = async () => {
+        while (scopes.length && ctx === c && !isolatedView(c)) await readScope(c, scopes.shift(), force);
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      check(c);
+      if (isolatedView(c)) return;
+      c.updated = Date.now();
+      renderDesk(c);
+    } catch (e) {
+      if (c === ctx && !isolatedView(c)) {
+        c.stale = true;
+        closeOrganization();
+        leaveLong(c);
+        $('deskRows').replaceChildren();
+        $('numbers').replaceChildren();
+        $('deskMeta').textContent = '';
+        notice(e.message + ' 请重新读取工作台。', true);
+      }
+    } finally {
+      c.scanning = false;
+      reflectBusy();
+      if (ctx === c && !c.stale && !isolatedView(c)) {
+        const active = c.scopes.some(
+          (t) => t.live?.workers.some(running) || t.live?.coordinator?.busy || t.live?.automation?.active,
+        );
+        deskTimer = setTimeout(() => scanDesk(c), active ? 5000 : 20000);
+      }
+    }
+  }
+  async function operate(c, fn) {
+    if (ctx !== c || !c.ready || c.handling || c.busy || c.stale) return;
+    c.handling = true;
+    reflectBusy();
+    notice();
+    try {
+      await profiles(c);
+      check(c);
+      await fn();
+    } catch (e) {
+      if (ctx === c) notice(e.message, true);
+    } finally {
+      c.handling = false;
+      reflectBusy();
+    }
+  }
+  function openChat(c, t) {
+    return operate(c, async () => {
+      const args = {
+        key: t.name.split(':')[0],
+        title: `Bot · ${t.bot.name}` + (t.topic ? ' · ' + t.title : ''),
+        tools: t.tools,
+        model: t.bot.model,
+      };
+      const opened = await call('bot-open', args);
+      check(c);
+      if (!opened?.opened) throw Error('未确认打开对话。');
+      await readScope(c, t, true);
+      check(c);
+      renderDesk(c);
+      notice('已打开 ' + brief(t) + '。未写入草稿。');
+    });
+  }
+  function openWorker(c, t, batch, w, index) {
+    return operate(c, async () => {
+      const fresh = await call('flow-state', { source: t.name });
+      check(c);
+      const current = fresh?.workers?.[index];
+      if (
+        fresh?.id !== batch.id ||
+        !current?.session ||
+        current.attempt !== w.attempt ||
+        current.session !== w.session ||
+        current.state !== w.state
+      )
+        throw Error('任务已变化，请刷新后重新选择。');
+      const result = await call('flow-open', { source: t.name, id: batch.id, index });
+      check(c);
+      if (!result?.opened) throw Error('未确认打开 Worker。');
+    });
+  }
+  function chatButton(c, t) {
+    return button(t.unlinked ? '关联对话' : '打开对话', () => openChat(c, t), 'plain');
+  }
+  function compose(c, t) {
+    if (c !== ctx || !c.ready || c.stale || c.handling || !c.scopes.length) return;
+    if (!$('composeGoal').hidden) {
+      $('goalText').focus();
+      return;
+    }
+    const dest = $('destination');
+    dest.replaceChildren(...c.scopes.map((s) => new Option(brief(s) + ' · ' + access[s.tools], s.name)));
+    if (t) dest.value = t.name;
+    $('composeGoal').hidden = false;
+    $('goalText').focus();
+    notice();
+  }
+  $('newGoal').onclick = () =>
+    compose(
+      ctx,
+      ctx.scopes.find((t) => t.bot.key === $('filterBot').value),
+    );
+  function closeGoal() {
+    $('composeGoal').hidden = true;
+    $('goalText').value = '';
+  }
+  $('cancelGoal').onclick = () => {
+    if (!ctx.handling) closeGoal();
+  };
+  $('saveGoal').onclick = () => {
+    const c = ctx,
+      t = c.scopes.find((t) => t.name === $('destination').value),
+      text = $('goalText').value.trim();
+    if (!t || !textOk(text)) return notice('请选择对话并填写 1–900 字节的目标。', true);
+    operate(c, async () => {
+      const old = await get(c, t.key, null),
+        items = queueItems(c, old);
+      check(c);
+      if (items.length >= 12) throw Error('目标队列已满，请先在 Bots 整理。');
+      if (items.some((i) => !i.batch && i.text === text)) throw Error('该目标已在队列中。');
+      const next = [...items, { id: randomId(), text }];
+      await commit(c, t.key, old, { project: c.project, items: next }, null);
+      check(c);
+      t.queueVersion = (t.queueVersion || 0) + 1;
+      t.items = next;
+      t.queueError = false;
+      if ($('goalText').value.trim() === text && $('destination').value === t.name) closeGoal();
+      renderDesk(c);
+      notice('已加入 ' + brief(t) + '。请在 Bots 中载入分工。');
+    });
+  };
+  function renderDesk(c) {
+    if (ctx !== c || c.stale || !c.ready) return;
+    const filter = $('filterBot').value,
+      term = $('searchDesk').value.trim().toLowerCase();
+    const match = (...parts) =>
+      !term ||
+      parts.some((x) =>
+        String(x || '')
+          .toLowerCase()
+          .includes(term),
+      );
+    const shown = (bot) => !filter || bot.key === filter;
+    const scopes = c.scopes.filter((t) => shown(t.bot));
+    const cards = $('deskRows'),
+      rows = [];
+    const totals = { alerts: 0, work: 0, goals: 0, people: c.bots.length };
+    const issue = [],
+      active = [],
+      goals = [],
+      idle = [];
+    let linked = 0,
+      errors = 0,
+      unlinked = 0;
+    for (const t of c.scopes) {
+      const b = t.live;
+      if (t.unlinked) unlinked++;
+      else if (b || t.status === '暂无批次') linked++;
+      else if (t.status === '进度读取失败') errors++;
+      if (t.queueError) errors++;
+      for (const i of t.items) {
+        if (i.ticket) totals.alerts++;
+        else if (!i.batch) totals.goals++;
+        if (!shown(t.bot) || !match(brief(t), i.text, i.batch)) continue;
+        const entry = { t, i };
+        goals.push(entry);
+        if (i.ticket) issue.push(entry);
+      }
+      if (!b) {
+        if (shown(t.bot) && match(brief(t), t.status)) idle.push({ t });
+        continue;
+      }
+      const workers = b.workers.map((w, index) => ({ t, b, w, index }));
+      const attention = workers.filter((x) => needs(x.w));
+      const live = workers.filter((x) => running(x.w) && !needs(x.w));
+      totals.alerts += attention.length;
+      totals.work += live.length;
+      if (!shown(t.bot)) continue;
+      issue.push(...attention.filter(({ w }) => match(brief(t), w.role, w.text, states[w.state], b.goal)));
+      if (match(brief(t), b.goal, ...workers.map((x) => x.w.role)))
+        active.push({ t, b, running: live.length, priority: attention.length ? 0 : live.length ? 1 : 2 });
+    }
+    for (const j of c.jobs.filter((j) => j.failed || !target(c, j))) {
+      totals.alerts++;
+      if ((!filter || filter === j.bot) && match(j.goal, target(c, j), j.result)) issue.push({ j });
+    }
+    const numbers = $('numbers');
+    numbers.replaceChildren();
+    for (const [id, label] of [
+      ['alerts', '待处理'],
+      ['work', '进行中'],
+      ['goals', '待办'],
+      ['people', '成员'],
+    ]) {
+      const b = button('', () => {
+        if (c.handling || !$('composeGoal').hidden || !$('editor').hidden) return;
+        $('filterBot').value = '';
+        $('searchDesk').value = '';
+        setView(c, id);
+      });
+      b.append(
+        node('strong', String(totals[id]), id === 'alerts' && totals[id] ? 'error' : ''),
+        node('small', label),
+      );
+      b.setAttribute('aria-pressed', String(c.view === id));
+      numbers.append(b);
+    }
+    $('deskMeta').textContent = c.updated
+      ? `已关联 ${linked}/${c.scopes.length} 个对话` +
+        (unlinked ? ` · ${unlinked} 未关联` : '') +
+        (errors ? ` · ${errors} 处读取失败` : '') +
+        '。进度仅统计已关联对话。'
+      : '正在核对项目队列与进度…';
+    if (c.view === 'long') {
+      refreshLong(c);
+      return;
+    }
+    if (isolatedView(c)) return;
+    function goalCard({ t, i }) {
+      const card = node('article', '', i.ticket ? 'pending' : ''),
+        status = i.ticket
+          ? '待核对'
+          : !i.batch
+            ? '待办'
+            : t.live?.id === i.batch
+              ? `已交付 ${t.live.workers.filter((w) => w.state === 'done').length}/${t.live.workers.length}`
+              : '已派发 · 进度未知';
+      card.append(
+        line(node('strong', brief(t)), node('small', status, i.ticket ? 'error' : '')),
+        node('div', i.text),
+      );
+      if (!i.ticket)
+        card.append(
+          button(
+            '跟踪长期目标',
+            () => {
+              if (c.handling || !$('composeGoal').hidden) return;
+              c.longPick = { name: t.name, id: i.id };
+              setView(c, 'long');
+            },
+            'plain',
+          ),
+        );
+      if (!i.ticket && !i.batch)
+        card.append(
+          button(
+            '匹配协作团队',
+            () => {
+              if (c.handling || !$('composeGoal').hidden) return;
+              c.matchGoal = { owner: t.bot.key, text: i.text };
+              setView(c, 'caps');
+            },
+            'plain',
+          ),
+        );
+      if (!i.ticket)
+        card.append(
+          button(
+            '在收件箱协作',
+            () =>
+              operate(c, async () => {
+                const items = queueItems(c, await get(c, t.key, null));
+                check(c);
+                if (!items.some((x) => canonical(x) === canonical(i))) throw Error('目标已变化，请刷新。');
+                const value = {
+                  project: c.project,
+                  source: t.name,
+                  goal: i.id,
+                  batch: i.batch || '',
+                  time: Date.now(),
+                };
+                const ok = await call('bots-set', { key: 'flow.mail.pick.v1', value });
+                check(c);
+                if (!ok?.stored) throw Error('定位未确认，请手动选择目标。');
+                notice('请在两分钟内打开「Bot 收件箱」，点「载入工作台目标」。尚未发送。');
+                $('deskNotice').scrollIntoView({ block: 'nearest' });
+              }),
+            'plain',
+          ),
+        );
+      if (i.batch) card.append(node('small', '批次 ' + i.batch));
+      card.append(
+        line(
+          node(
+            'small',
+            i.ticket
+              ? '请在 Bots 核对历史，勿重复派发。'
+              : i.batch
+                ? '在「任务与记录」核对交付。'
+                : '在 Bots → 目标队列载入分工。',
+          ),
+          chatButton(c, t),
+        ),
+      );
+      return card;
+    }
+    function workerCard({ t, b, w, index }) {
+      const card = node('article', '', 'pending');
+      card.append(
+        line(
+          node('strong', `#${index + 1} ${w.role}`),
+          node('small', states[w.state] || '状态未知', 'error'),
+        ),
+        node('small', brief(t)),
+      );
+      if (w.text) card.append(node('p', w.text, 'info'));
+      const actions = line(chatButton(c, t));
+      if (w.session)
+        actions.append(
+          button(w.state === 'approval' ? '查看审批' : '打开 Worker', () => openWorker(c, t, b, w, index)),
+        );
+      card.append(actions);
+      return card;
+    }
+    function progressCard({ t, b }) {
+      const card = node('article'),
+        done = b.workers.filter((w) => w.state === 'done').length;
+      const bar = node('progress');
+      bar.max = b.workers.length || 1;
+      bar.value = done;
+      bar.setAttribute('aria-label', '已交付');
+      card.append(
+        line(node('strong', brief(t)), node('small', `已交付 ${done}/${b.workers.length}`)),
+        node('div', b.goal.split('\nBot 职责与已确认的项目约定：')[0]),
+        bar,
+      );
+      const coach = b.coordinator;
+      if (b.checking) card.append(node('small', '正在核对批次…'));
+      if (coach?.error || b.storage_error)
+        card.append(node('small', coach?.error || '批次保存失败，请保留原窗口并核对。', 'error'));
+      if (coach?.busy || coach?.remaining)
+        card.append(node('small', `协调者${coach.busy ? '复核中' : '已授权'} · 剩余 ${coach.remaining} 轮`));
+      if (coach?.advice?.summary) card.append(detail('查看复核摘要', coach.advice.summary));
+      if (b.automation?.active)
+        card.append(node('small', `自动问答中 · ${b.automation.calls}/${b.automation.rounds * 2} 次续跑`));
+      for (const [index, w] of b.workers.entries()) {
+        const row = line(
+          node('span', `#${index + 1} ${w.role}`),
+          node('small', states[w.state] || '状态未知', needs(w) ? 'error' : ''),
+        );
+        if (w.session) row.append(button('打开', () => openWorker(c, t, b, w, index), 'plain'));
+        card.append(row);
+      }
+      card.append(chatButton(c, t));
+      return card;
+    }
+    function showHeading(text) {
+      rows.push(node('h3', text));
+    }
+    const home = c.view === 'home';
+    if (home || c.view === 'alerts') {
+      if (issue.length && home) showHeading('需要你处理');
+      for (const item of issue) {
+        if (item.j) {
+          const card = node('article', '', 'pending');
+          card.append(
+            line(
+              node('strong', '巡检异常'),
+              button('查看巡检', () => setView(c, 'watch'), 'plain'),
+            ),
+            node('div', item.j.goal),
+            node('small', target(c, item.j) ? item.j.result : '接收目标已变化', 'error'),
+          );
+          rows.push(card);
+        } else rows.push(item.i ? goalCard(item) : workerCard(item));
+      }
+    }
+    if (home || c.view === 'work') {
+      const list = active
+        .filter((x) => !home || x.running || x.b.coordinator?.busy || x.b.automation?.active)
+        .sort((a, b) => a.priority - b.priority);
+      if (home && list.length) showHeading('正在进行');
+      rows.push(...list.map(progressCard));
+      if (!home)
+        for (const { t } of idle) {
+          const card = node('article');
+          card.append(node('strong', brief(t)), line(node('small', t.status), chatButton(c, t)));
+          rows.push(card);
+        }
+    }
+    if (home || c.view === 'goals') {
+      const list = goals.filter((x) => !home || (!x.i.ticket && !x.i.batch));
+      if (home && list.length) showHeading('排队待办');
+      rows.push(...list.map(goalCard));
+      for (const t of scopes.filter((t) => t.queueError))
+        rows.push(node('p', brief(t) + ' · 队列读取失败', 'error'));
+    }
+    if (home) {
+      const plans = c.jobs.filter((j) => (!filter || j.bot === filter) && match(j.goal, target(c, j)));
+      if (plans.length) {
+        const card = node('article');
+        const list = plans.filter((j) => j.enabled).sort((a, b) => a.next - b.next);
+        card.append(
+          line(
+            node('strong', `巡检 · ${list.length}/${plans.length} 已启用`),
+            button('查看巡检', () => setView(c, 'watch'), 'plain'),
+          ),
+        );
+        if (list.length)
+          card.append(
+            node(
+              'small',
+              '下次 ' + formatTime(list[0].next) + ' · ' + (target(c, list[0]) || '接收目标已变化'),
+            ),
+          );
+        card.append(node('small', '进入巡检页后开始计时。'));
+        rows.push(card);
+      }
+      if (!rows.length && scopes.length && !term)
+        rows.push(node('p', '当前可见范围没有待办或进行中的工作。可在「进度」关联对话。'));
+    }
+    if (c.view === 'people' || c.view === 'memory') {
+      for (const b of c.bots.filter(
+        (b) => shown(b) && match(b.name, b.purpose, b.model?.id, ...(b.chats || []).map((t) => t.title)),
+      )) {
+        const card = node('article'),
+          title = line(node('span', Array.from(b.name)[0], 'badge'), node('strong', b.name, 'name'));
+        card.append(title);
+        if (c.view === 'memory') {
+          if (b.memory) card.append(detail(`查看已保存记忆 · ${bytes(b.memory)} 字节`, b.memory));
+          else card.append(node('small', '尚未添加记忆'));
+          if (b.notes) card.append(detail('查看长期说明', b.notes));
+          card.append(node('small', '请在 Bots 中编辑、保存或恢复上一版。'));
+        } else {
+          card.append(
+            node('p', b.purpose, 'info'),
+            node(
+              'small',
+              `${b.model ? b.model.provider + ' / ' + b.model.id : '会话默认模型'} · ${access[b.tools || 'read']}`,
+            ),
+          );
+          card.append(
+            line(
+              node('small', [b.ability?.role, ...(b.ability?.tags || [])].filter(Boolean).join(' · ')),
+              button(
+                '配置能力',
+                () => {
+                  if (c.handling || !$('composeGoal').hidden) return;
+                  c.matchGoal = { owner: b.key };
+                  setView(c, 'caps');
+                },
+                'plain',
+              ),
+            ),
+          );
+          if (b.teams?.length)
+            card.append(
+              button(
+                `已建 ${b.teams.length} 个团队`,
+                () => {
+                  $('filterBot').value = b.key;
+                  $('searchDesk').value = '';
+                  setView(c, 'teams');
+                },
+                'plain',
+              ),
+            );
+          for (const t of scopes.filter((t) => t.bot === b))
+            card.append(
+              line(
+                node('div', t.title),
+                node('small', t.status),
+                chatButton(c, t),
+                button('＋ 目标', () => compose(c, t), 'plain'),
+              ),
+            );
+        }
+        rows.push(card);
+      }
+    }
+    if (c.view === 'teams')
+      for (const b of c.bots)
+        for (const g of b.teams || []) {
+          const members = g.members.map((id) => c.bots.find((b) => b.key === id));
+          if (
+            (!shown(b) && !g.members.includes(filter)) ||
+            !match(b.name, g.name, ...members.map((m) => m?.name))
+          )
+            continue;
+          const card = node('article');
+          card.append(line(node('strong', g.name), node('small', '发起人 · ' + b.name)));
+          teamStructure(c,b,g,members,card);
+          card.append(node('small', g.room ? '已保存 Mess 房间 · 仍需连接确认' : '未预设 Mess 房间'));
+          card.append(
+            node('small', `在 Bots 选择「${b.name}」后编辑团队或分工。`),
+            button('给发起人添加目标', () =>
+              compose(
+                c,
+                c.scopes.find((t) => t.bot === b),
+              ),
+            ),
+          );
+          rows.push(card);
+        }
+    const total = rows.filter((r) => r.tagName === 'ARTICLE').length;
+    $('deskCount').textContent = home ? '项目概览' : `${views[c.view]} · ${total}`;
+    if (!c.bots.length)
+      rows.splice(0, rows.length, node('p', '请在 Bots 新建成员。旧角色需编辑并保存一次。'));
+    if (!rows.length) rows.push(node('p', term || filter ? '没有匹配项。' : '当前没有记录。'));
+    const signature = JSON.stringify([
+      c.view,
+      c.view==='teams'?c.orgLoad?.evidence:null,
+      filter,
+      term,
+      ['people', 'teams', 'memory'].includes(c.view)
+        ? c.scopes.map((t) => t.status)
+        : c.scopes.map((t) => [
+            t.status,
+            t.items,
+            t.queueError,
+            t.live?.id,
+            t.live?.goal,
+            t.live?.workers.map((w) => [w.role, w.state, w.attempt, w.pending, w.text, w.session]),
+            t.live?.coordinator,
+            t.live?.checking,
+            t.live?.storage_error,
+            t.live?.automation,
+          ]),
+      ['home', 'alerts'].includes(c.view) ? c.jobs : null,
+    ]);
+    if (c.signature !== signature) {
+      c.signature = signature;
+      cards.className = ['memory', 'teams', 'people'].includes(c.view) ? 'cards' : '';
+      cards.replaceChildren(...rows);
+    }
+  }
+  $('filterBot').onchange = $('searchDesk').oninput = () => renderDesk(ctx);
+</script>
