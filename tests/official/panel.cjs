@@ -8,7 +8,7 @@ const bridge = fs.readFileSync(path.join(host,'apps/work-desktop/src/plugins/pan
 module.exports = async function panel(id, handler, test) {
   const root = path.resolve(__dirname,'../../plugins',id);
   const spec = JSON.parse(fs.readFileSync(path.join(root,'panels/component.json')));
-  const html = fs.readFileSync(path.join(root,'panels/main.html'),'utf8');
+  const html = fs.readFileSync(path.join(root,'panels',spec.panels[0].entry),'utf8');
   assert(Buffer.byteLength(html) <= 65536);
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.BROWSER_PATH || undefined
@@ -44,7 +44,7 @@ module.exports = async function panel(id, handler, test) {
     const $ = selector => page.frameLocator('iframe').locator(selector);
     const click = id => $('#'+id).click();
     const wait = (selector, text) => $(selector).filter({hasText:text}).first().waitFor();
-    const theme = mode => page.evaluate(mode => workInspectorPanelTheme(JSON.stringify({mode,values:{}})),mode);
+    const theme = (mode, values = {}) => page.evaluate(theme => workInspectorPanelTheme(JSON.stringify(theme)), {mode, values});
     const snap = async name => {
       if (process.env.PREVIEW_DIR) await page.screenshot({path:path.join(process.env.PREVIEW_DIR,id+'-'+name+'.png')});
     };
