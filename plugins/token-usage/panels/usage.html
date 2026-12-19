@@ -382,7 +382,7 @@ function drawModelRows(groups, sum) {
   const body = $('model-rows');
   body.replaceChildren();
   if (!groups.length) {
-    const cell = label('td', '没有用量记录', 'hint');
+    const cell = label('td', current.available ? '没有用量记录' : '用量数据不完整', 'hint');
     cell.colSpan = 4;
     body.append(document.createElement('tr'));
     body.firstChild.append(cell);
@@ -401,7 +401,7 @@ function drawSessionRows(groups) {
   const container = $('sessions');
   const expanded = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.session));
   container.replaceChildren();
-  if (!groups.length) container.append(label('p', '没有用量记录', 'hint'));
+  if (!groups.length) container.append(label('p', current.available ? '没有用量记录' : '用量数据不完整', 'hint'));
   for (const { row, items, usage } of groups.slice(0, sessionLimit)) {
     const details = document.createElement('details');
     details.dataset.session = JSON.stringify([row.nodeId, row.sessionId]);
@@ -579,7 +579,7 @@ function render() {
       view.start > bucket.start || view.end < bucket.end);
   }
   dashboard.classList.toggle('loading', syncing && !available.length);
-  current = { rows, available: available.length > 0 };
+  current = { rows, available: rows.length > 0 || (available.length > 0 && !partial && !stale) };
   chart = available.length ? buckets : [];
   $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(snapshotEnd)}`;
   $('trend-status').textContent = `${label}汇总${partial || stale ? ' · 斜纹表示覆盖不完整' : ''}`;
@@ -591,6 +591,7 @@ function render() {
   else if (available.length && !partial && !stale) notes.push(rows.length ? `已同步 ${available.length} 个节点` : '所选范围暂无用量记录');
   for (const node of selected) {
     if (node.warning) notes.push(`${node.name}：${node.warning}`);
+    else if (node.view?.hourOnly && duration > hour) notes.push(`${node.name}：七天用量达到读取上限，仅最近一小时已完整同步`);
     if (node.cacheError) notes.push(`${node.name}：缓存不可用，本次使用内存`);
   }
   $('status').textContent = notes.join(' · ');
@@ -598,9 +599,8 @@ function render() {
   drawSummary();
 }
 
-async function syncNode(node, duration) {
+async function readWindow(node, duration, prior) {
   const start = snapshotEnd - duration;
-  const prior = node.snapshot;
   let cursor = prior?.cursor;
   let rows = new Map(prior?.rows);
   let changed = !prior || node.needsPrune || node.index?.cursor !== prior.cursor;
@@ -631,7 +631,7 @@ async function syncNode(node, duration) {
     cursor = data.nextCursor;
     progress = `${node.name} · 同步${duration === hour ? '最近 1 小时' : '近 7 天'} · 第 ${page} 页`;
     if (!data.hasMore) break;
-    if (!prior && rows.size && (!node.view || node.view.end < snapshotEnd ||
+    if (!node.snapshot && rows.size && (!node.view || node.view.end < snapshotEnd ||
         (node.view.rows === rows && data.entries.some(row => row.timestamp >= snapshotEnd - hour)))) {
       node.view = { rows, start, end: snapshotEnd, partial: true };
       render();
@@ -645,17 +645,48 @@ async function syncNode(node, duration) {
       changed = true;
     }
   }
-  if (incomplete) {
-    node.warning = truncated ? '已达读取上限，结果不完整' : '同步不完整，未覆盖原缓存';
-    if (!prior) node.view = { rows, start, end: snapshotEnd, partial: true };
+  return { view: { rows, start, end: snapshotEnd, cursor, partial: incomplete }, changed, truncated };
+}
+
+async function syncNode(node) {
+  const prior = node.snapshot;
+  let result = await readWindow(node, week, prior);
+  if (result.truncated) {
+    // A full feed may still hold older entries against its budget. Start a fresh cursor.
+    const keepWeek = prior && prior.end - prior.start > hour;
+    const history = keepWeek ? prior : result.view;
+    node.view = history;
+    progress = `${node.name} · 七天用量达到上限，正在同步最近 1 小时`;
     render();
-    return truncated;
+    const recent = await readWindow(node, hour);
+    const { view } = recent;
+    if (view.partial) {
+      node.warning = recent.truncated ? '最近一小时也达到读取上限，结果不完整' : '最近一小时同步不完整';
+      if (!view.rows.size) {
+        node.view = result.view.rows.size ? result.view : prior ?? result.view;
+        return;
+      }
+    }
+    // Keep older records for wider filters in memory, outside the hour's cursor.
+    const rows = new Map(view.rows);
+    for (const [id, row] of history.rows) {
+      if (row.timestamp < view.start && !rows.has(id)) rows.set(id, row);
+    }
+    node.view = { ...view, rows, hourOnly: true };
+    // Never replace a complete week and its cursor with a shorter snapshot.
+    if (view.partial || keepWeek) return;
+    result = recent;
+  } else if (result.view.partial) {
+    node.warning = '同步不完整，未覆盖原缓存';
+    node.view = prior ?? result.view;
+    return;
+  } else {
+    node.view = result.view;
   }
-  node.warning = '';
-  node.snapshot = node.view = { rows, start, end: snapshotEnd, cursor };
+  node.snapshot = result.view;
   render();
   try {
-    await persist(node, changed);
+    await persist(node, result.changed);
     node.needsPrune = false;
     node.cacheError = false;
   } catch { node.cacheError = true; }
@@ -682,16 +713,11 @@ async function loadUsage() {
       try { await restore(node); } catch { node.view = undefined; node.cacheError = true; }
     }
     render();
-    // The node visits recently active sessions first. Only narrow a truncated cold read.
     for (const node of nodes) {
       progress = `${node.name} · 正在同步近 7 天`;
       render();
       try {
-        const truncated = await syncNode(node, week);
-        if (truncated && !node.snapshot) {
-          await syncNode(node, hour);
-          node.warning = '七天数据达到上限，已尝试仅同步最近一小时';
-        }
+        await syncNode(node);
       } catch (e) { node.warning = e.message; }
     }
   } catch (e) { error = e.message; }
@@ -717,7 +743,10 @@ function bucketDescription(bucket, usage) {
 function drawChart() {
   $('chart-view').hidden = !chart.length;
   if (!chart.length) return;
-  const buckets = chart.map(bucket => totals(forModel(bucket.rows)));
+  const buckets = chart.map(bucket => {
+    const rows = forModel(bucket.rows);
+    return bucket.partial && !rows.length ? {} : totals(rows);
+  });
   const height = usage => series.reduce((sum, [key]) => sum + (visibleSeries.has(key) ? usage?.[key] ?? 0 : 0), 0);
   const peak = Math.max(1, ...buckets.map(height));
   $('peak').textContent = compact.format(peak);

@@ -12,14 +12,14 @@ Screenshots use demo data.
 
 ## Installation
 
-Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.2.1.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
+Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.2.2.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
 
 Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.2.1.tar \
+rpi-work install token-usage-1.2.2.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete
@@ -37,5 +37,7 @@ The dashboard opens at `1h`. Each range ends when the panel opens or you click R
 | `7d` | 168 hours | 24 hours |
 
 On first open, the panel reads seven days of usage per node and displays partial totals as data arrives. On subsequent opens it displays cached results while syncing additions, updates and deletions. Trends and filters use the records in memory. Refresh advances the end time and syncs again.
+
+If the seven-day sync hits a node read limit, the panel retries the last hour with a fresh cursor. A successful retry updates `1h`. Longer ranges retain available history and mark gaps. The panel preserves any complete seven-day cache. With no records in the selected range, the panel shows `—` for incomplete coverage and `0` for complete coverage.
 
 The device cache stores node, session and entry IDs, timestamps, model information, usage, costs and sync metadata. It excludes conversation content. A successful sync prunes expired records. After a node restart or cursor expiry, the previous complete cache stays available until the replacement is complete. Stripes signal gaps and missing fields appear as `—`.
