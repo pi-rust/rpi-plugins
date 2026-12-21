@@ -29,7 +29,7 @@
     background: linear-gradient(100deg,var(--line) 30%,var(--card) 50%,var(--line) 70%) 0 0 / 250% 100%;
     animation: shimmer 1.5s linear infinite; }
   .loading .metric .hint { visibility: hidden; }
-  .loading .overview, .loading .tables, .loading > .hint { display: none; }
+  .loading .overview, .loading .tables, .loading #usage-view > .hint { display: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes shimmer { to { background-position: -250% 0; } }
   @media (prefers-reduced-motion: reduce) { .busy::before, .loading .metric strong { animation: none; } }
@@ -88,8 +88,43 @@
   dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 6px 0; font-size: 12px; }
   dt { color: var(--muted); } dd { margin: 0; text-align: right; }
   .more { margin-top: 7px; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; max-width: 360px; margin-top: 12px; }
+  .views button { font-weight: 600; }
+  #context-view > details { margin-bottom: 12px; padding-top: 0; color: var(--muted); font-size: 12px; }
+  #context-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 12px; align-items: start; }
+  .context-card { padding: clamp(12px,3vw,20px); border-radius: 16px; font-variant-numeric: tabular-nums; }
+  .context-card:only-child { grid-column: 1 / -1; }
+  .context-card header, .context-card footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .context-card h2 { font-size: 17px; overflow-wrap: anywhere; line-height: 1.35; margin-bottom: 4px; }
+  .context-score { flex: none; text-align: center; font-weight: 650; font-size: 12px; color: var(--tone,var(--muted)); }
+  .context-score strong { display: grid; place-items: center; width: 58px; aspect-ratio: 1; margin: 0 auto 3px;
+    border-radius: 50%; color: var(--fg); font-size: 21px; background: radial-gradient(closest-side,var(--card) 81%,transparent 84%),
+      conic-gradient(var(--tone,var(--muted)) var(--arc,0%),var(--line) 0); }
+  .context-grades { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; margin: 14px 0; font-size: 12px; }
+  .context-grades span:nth-child(3n) { text-align: right; color: var(--muted); }
+  .context-track { background: var(--line); height: 6px; border-radius: 6px; overflow: hidden; }
+  .context-track i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
+  .context-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .context-tags span { padding: 3px 9px; font-size: 12px; border-radius: 12px; background: color-mix(in srgb,var(--tone) 13%,var(--card)); }
+  .context-tags span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--tone); border-radius: 50%; }
+  .context-facts { margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .context-facts dd { text-align: left; font-weight: 650; font-size: 19px; overflow-wrap: anywhere; }
+  .context-facts > div { min-width: 0; }
+  .context-strip { display: flex; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0 8px; }
+  .context-strip span { background: var(--series); }
+  .context-card footer { margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  @media (min-width: 740px) { .context-facts { grid-template-columns: repeat(3,minmax(0,1fr)); } }
   @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .tables { grid-template-columns: 1fr; } }
-  @media (max-width: 480px) { main { padding: 12px; } .overview { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) {
+    main { padding: 12px; }
+    .overview { grid-template-columns: 1fr; }
+    .views { max-width: none; }
+    .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .picker > button { width: 100%; justify-content: space-between; }
+    #model .choices { right: 0; left: auto; }
+    .filters .range { width: max-content; }
+    #refresh { justify-self: end; }
+  }
 </style>
 </head>
 <body>
@@ -97,6 +132,10 @@
   <header>
     <h1>Token 用量</h1>
     <p id="dates"></p>
+    <div class="range views" role="group" aria-label="统计视图">
+      <button type="button" aria-controls="usage-view" aria-pressed="true">用量概览</button>
+      <button type="button" aria-controls="context-view" aria-pressed="false">上下文</button>
+    </div>
     <div class="filters" aria-label="用量筛选">
       <div id="node" class="picker">
         <button type="button" class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
@@ -116,6 +155,7 @@
     </div>
     <p id="status" role="status" class="busy">正在连接用量接口…</p>
   </header>
+  <div id="usage-view">
   <section class="metrics" aria-label="用量摘要" aria-busy="true">
     <article class="card metric primary"><span>总 Token</span><strong id="total">—</strong><p class="hint" id="total-note">所选范围</p></article>
     <article class="card metric"><span>请求次数</span><strong id="requests">—</strong><p class="hint" id="session-count">会话数 —</p></article>
@@ -157,6 +197,17 @@
     </section>
   </div>
   <p class="hint">未缓存输入含缓存写入。缓存命中率为缓存读取占全部输入的比例。— 表示缺少记录。</p>
+  </div>
+  <section id="context-view" aria-label="上下文统计" hidden>
+    <details>
+      <summary>按模型统计输入 Token · 查看评分规则</summary>
+      <p>输入量为普通输入、缓存读取和缓存写入之和。典型值取中位数。起步取所选时段内各会话首次请求的中位数，增量取同一节点、会话和模型下相邻请求输入量之差的中位数。</p>
+      <p>缓存命中率达到 90% 得 35 分，低于此值按比例计分。起步不超过 16K 得 25 分，达到 128K 得 0 分。每次增量不超过 512 得 20 分，达到 8K 得 0 分。中间按线性比例计分，1K 为 1,000 Token。</p>
+      <p>稳定性按输入量变化不超过上次 10% 或 2K 的比例计分，满分 20。各项四舍五入后相加。90 分起为优秀，75 分起为良好，60 分起为一般，低于 60 分为待优化。</p>
+      <p>评分仅供参考。覆盖有缺口、输入分项缺失、总输入为零或有效相邻请求不足 3 对时，不计算总分。构成按有效记录汇总。</p>
+    </details>
+    <div id="context-cards"></div>
+  </section>
 </main>
 <script>
 'use strict';
@@ -210,6 +261,7 @@ function setBusy(active) {
   status.classList.toggle('busy', active);
   delete status.dataset.time;
   metrics.setAttribute('aria-busy', String(active));
+  $('context-view').setAttribute('aria-busy', String(active));
   $('refresh').disabled = active;
   if (!active) return;
   const started = performance.now();
@@ -420,8 +472,142 @@ function drawSessionRows(groups) {
   $('more').hidden = groups.length <= sessionLimit;
 }
 
+const contextSize = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const contextRate = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 });
+
+function median(values) {
+  if (!values.length) return undefined;
+  values.sort((a, b) => a - b);
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+function contextStats(items) {
+  const ordered = [...items].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+  const previous = new Map();
+  const sizes = [], starts = [], changes = [];
+  let input = 0, read = 0, write = 0, stable = 0, peak, latest;
+  for (const row of ordered) {
+    const key = JSON.stringify([row.nodeId, row.sessionId]);
+    const last = previous.get(key);
+    latest = metric(row.input) + metric(row.cacheRead) + metric(row.cacheWrite);
+    if (!Number.isFinite(latest)) latest = undefined;
+    if (latest !== undefined) {
+      sizes.push(latest);
+      input += row.input;
+      read += row.cacheRead;
+      write += row.cacheWrite;
+      peak = Math.max(peak ?? 0, latest);
+      if (!previous.has(key)) starts.push(latest);
+      if (last !== undefined) {
+        const delta = latest - last;
+        changes.push(delta);
+        if (Math.abs(delta) <= Math.max(2000, last * .1)) stable++;
+      }
+    }
+    // A missing input breaks the pair. Do not bridge it or invent a new start.
+    previous.set(key, latest);
+  }
+  const total = input + read + write;
+  const hit = total ? read / total : undefined;
+  const start = median(starts), growth = median(changes);
+  const lowerIsBetter = (value, full, zero) => value === undefined ? undefined :
+    Math.max(0, Math.min(1, (zero - value) / (zero - full)));
+  const grades = [
+    ['缓存', 35, hit === undefined ? undefined : Math.min(1, hit / .9), '缓存友好', '缓存命中低'],
+    ['起步', 25, lowerIsBetter(start, 16000, 128000), '起步轻', '起步较重'],
+    ['增速', 20, lowerIsBetter(growth, 512, 8000), '增长平缓', '增长较快'],
+    ['稳定性', 20, changes.length ? stable / changes.length : undefined, '稳定', '波动较大'],
+  ];
+  return { sessions: previous.size, valid: sizes.length, pairs: changes.length, typical: median(sizes),
+    peak, start, growth, hit, latest, time: ordered.at(-1).timestamp, input, read, write, total, grades };
+}
+
+function contextTone(ratio) {
+  return ratio >= .75 ? 'var(--input)' : ratio >= .6 ? 'var(--output)' : '#d16b51';
+}
+
+function contextCard({ row, items }) {
+  const stats = contextStats(items);
+  const card = label('article', '', 'card context-card');
+  const header = label('header', '');
+  const title = label('div', '');
+  title.append(label('h2', modelName(row)), label('p',
+    `${format.format(items.length)} 个请求 · ${format.format(stats.sessions)} 个会话`, 'hint'));
+  const reason = !current.complete ? '覆盖不全' : stats.valid < items.length ? '缺少分项' :
+    !stats.total || stats.pairs < 3 ? '样本不足' : '';
+  const grades = label('div', '', 'context-grades');
+  const tags = label('div', '', 'context-tags');
+  let score = 0;
+  for (const [name, max, ratio, good, poor] of stats.grades) {
+    const points = ratio === undefined ? undefined : Math.round(max * ratio);
+    const track = label('div', '', 'context-track');
+    if (points !== undefined) {
+      score += points;
+      const fill = label('i', '');
+      fill.style.width = `${100 * points / max}%`;
+      fill.style.setProperty('--tone', contextTone(ratio));
+      track.append(fill);
+      if (!reason && (ratio >= .9 || ratio < .6)) {
+        const tag = label('span', ratio >= .9 ? good : poor);
+        tag.style.setProperty('--tone', contextTone(ratio));
+        tags.append(tag);
+      }
+    }
+    grades.append(label('span', name), track, label('span', `${points ?? '—'}/${max}`));
+  }
+  const badge = label('div', '', 'context-score');
+  const rating = reason || (score >= 90 ? '优秀' : score >= 75 ? '良好' : score >= 60 ? '一般' : '待优化');
+  if (!reason) {
+    badge.style.setProperty('--arc', `${score}%`);
+    badge.style.setProperty('--tone', contextTone(score / 100));
+  }
+  badge.append(label('strong', reason ? '—' : score), label('span', rating));
+  header.append(title, badge);
+  card.append(header, grades, tags);
+  const facts = label('dl', '', 'context-facts');
+  for (const [name, value] of [['典型输入', stats.typical], ['最大输入', stats.peak], ['时段起步', stats.start],
+    ['每次增量', stats.growth], ['缓存命中', stats.hit], ['最新输入', stats.latest]]) {
+    const field = label('div', '');
+    const prefix = name === '每次增量' && value > 0 ? '+' : '';
+    const amount = label('dd', prefix + display(value, name === '缓存命中' ? contextRate : contextSize));
+    if (value !== undefined && name !== '缓存命中') amount.title = `${format.format(value)} Token`;
+    field.append(label('dt', name), amount);
+    facts.append(field);
+  }
+  card.append(facts, label('p', '输入 Token 构成', 'hint'));
+  if (stats.total) {
+    const strip = label('div', '', 'context-strip');
+    const legend = label('div', '', 'legend hint');
+    for (const [name, value, color] of [['普通输入', stats.input, '#7766ce'], ['缓存读取', stats.read, 'var(--input)'],
+      ['缓存写入', stats.write, 'var(--output)']]) {
+      const part = label('span', '');
+      part.style.setProperty('--series', color);
+      part.style.width = `${value / stats.total * 100}%`;
+      const text = label('span', `${name} ${display(value / stats.total, contextRate)}`);
+      text.style.setProperty('--series', color);
+      text.title = `${format.format(value)} Token`;
+      text.prepend(label('span', '', 'dot'));
+      legend.append(text);
+      strip.append(part);
+    }
+    card.append(strip, legend);
+  } else card.append(label('p', '暂无可统计的输入', 'hint'));
+  const footer = label('footer', '', 'hint');
+  footer.append(label('span', `有效 ${stats.valid}/${items.length} · ${stats.pairs} 对相邻请求`),
+    label('span', `最新请求 ${timestamp.format(stats.time)}`));
+  card.append(footer);
+  return card;
+}
+
 function drawSummary() {
   const rows = forModel(current?.rows ?? []);
+  if (!$('context-view').hidden) {
+    const groups = group(rows, modelKey).sort((a, b) => b.items.length - a.items.length);
+    const empty = syncing ? '正在同步用量…' : current.complete ? '所选范围暂无用量记录' : '暂无可用的上下文记录';
+    $('context-cards').replaceChildren(...(groups.length ? groups.map(contextCard) : [label('p', empty, 'hint')]));
+    return;
+  }
   const available = current?.available;
   const usage = available ? totals(rows) : {};
   const buckets = series.map(([key, name]) => [key, name, usage[key]]);
@@ -579,7 +765,8 @@ function render() {
       view.start > bucket.start || view.end < bucket.end);
   }
   dashboard.classList.toggle('loading', syncing && !available.length);
-  current = { rows, available: rows.length > 0 || (available.length > 0 && !partial && !stale) };
+  const complete = available.length > 0 && !partial && !stale;
+  current = { rows, complete, available: rows.length > 0 || complete };
   chart = available.length ? buckets : [];
   $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(snapshotEnd)}`;
   $('trend-status').textContent = `${label}汇总${partial || stale ? ' · 斜纹表示覆盖不完整' : ''}`;
@@ -794,6 +981,16 @@ $('more').addEventListener('click', () => {
   sessionLimit += sessionBatch;
   drawSessionRows(group(forModel(current.rows), row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage));
 });
+const views = document.querySelectorAll('.views button');
+for (const button of views) {
+  button.addEventListener('click', () => {
+    for (const option of views) {
+      option.setAttribute('aria-pressed', String(option === button));
+      $(option.getAttribute('aria-controls')).hidden = option !== button;
+    }
+    if (current) drawSummary();
+  });
+}
 $('refresh').addEventListener('click', () => void loadUsage());
 for (const button of document.querySelectorAll('[data-series]')) {
   button.addEventListener('click', () => {

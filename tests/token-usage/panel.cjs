@@ -188,8 +188,61 @@ async function test(browser) {
   assert.equal(await el('.bar.missing').count(), 0);
   assert.doesNotMatch(await el('#status').textContent(), /上限/);
   assert.equal(storage.get('usage-v1:a').cursor, 'recovered');
+  // Unordered requests, same session ID on two nodes, another model and a missing input.
+  query = args => {
+    const sample = (i, size, model = 'Atlas') => ({ ...entry(`sample-${i}`, args.endMs - (10 - i) * 1000),
+      model, input: size * .05, cacheRead: size * .9, cacheWrite: size * .05, totalTokens: size + 4 });
+    return reply(args, 'stats', { reset: true, entries: args.nodeId === 'a' ? [
+      sample(3, 11500), sample(1, 10500), sample(2, 11000), sample(0, 10000),
+      sample(4, 6000, 'Cedar'), { ...sample(5, 7000, 'Cedar'), cacheWrite: undefined }, sample(6, 5000, 'Cedar'),
+    ] : [sample(8, 20000)] });
+  };
+  await refresh();
+  const loaded = requests;
+  const context = el('[aria-controls="context-view"]');
+  const overview = el('[aria-controls="usage-view"]');
+  const cards = el('.context-card');
+  const atlas = cards.first();
+  await context.click();
+  assert.equal(await cards.count(), 2);
+  assert.match(await atlas.locator('header').textContent(), /Atlas.*5 个请求 · 2 个会话/);
+  assert.equal(await atlas.locator('.context-score').textContent(), '100优秀');
+  assert.deepEqual(await atlas.locator('dd').allTextContents(), ['11K', '20K', '15K', '+500', '90%', '20K']);
+  assert.deepEqual(await atlas.locator('.legend span:not(.dot)').allTextContents(), ['普通输入 5%', '缓存读取 90%', '缓存写入 5%']);
+  assert.match(await cards.last().locator('.context-score').textContent(), /—缺少分项/);
+  assert.match(await cards.last().locator('footer').textContent(), /有效 2\/3 · 0 对/);
+  assert.equal(await cards.last().locator('dd').nth(3).textContent(), '—');
+  assert.ok(await el('body').evaluate(body => body.scrollWidth <= body.clientWidth));
+  await el('#model > button').click();
+  await el('#model-options button').filter({ hasText: 'Atlas' }).click();
+  assert.equal(await cards.count(), 1);
+  await el('#node > button').click();
+  await el('#node-options button').filter({ hasText: 'Other' }).click();
+  assert.equal(await atlas.locator('.context-score').textContent(), '—样本不足');
+  await overview.click();
+  assert.equal(await count(), '1');
+  assert.equal(requests, loaded);
+  await open(); await done();
+  await context.click();
+  await el('[data-range="5h"]').click();
+  query = args => reply(args, 'context-partial', { reset: true, truncated: args.endMs - args.startMs === week,
+    entries: [0, 1, 2, 3].map(i => entry(`partial-${i}`, args.endMs - 10000 + i)) });
+  await refresh();
+  assert.equal(await atlas.locator('.context-score').textContent(), '—覆盖不全');
+  await el('[data-range="1h"]').click();
+  assert.equal(await atlas.locator('.context-score').textContent(), '65一般');
+  query = args => reply(args, 'shrinking', { reset: true,
+    entries: [4000, 3800, 3700, 3400].map((input, i) => ({ ...entry(`shrink-${i}`, args.endMs - 8000 + i), input })) });
+  await refresh();
+  assert.equal(await atlas.locator('dd').nth(3).textContent(), '-200');
+  assert.equal(await atlas.locator('dd').nth(4).textContent(), '0%');
+  assert.equal(await atlas.locator('.context-score').textContent(), '65一般');
+  query = args => reply(args, 'no-context', { reset: true });
+  await refresh();
+  assert.equal(await cards.count(), 0);
+  assert.match(await el('#context-cards').textContent(), /暂无用量记录/);
   assert.deepEqual(errors, []);
-  console.log('PASS: pagination, node isolation, local trends, warm start, corrections, reset, interrupted writes, cleanup and truncation fallback');
+  console.log('PASS: pagination, cache, truncation, context scoring, missing inputs, filters and coverage');
 }
 
 (async () => {

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "token-usage",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "name": "Token 用量",
   "nameEn": "Token Usage",
-  "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细。",
-  "descriptionEn": "Explore token usage, cache hits, costs and sessions by node and model over the last hour, five hours, day or week.",
+  "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细，分析上下文大小、增长和输入构成。",
+  "descriptionEn": "Explore usage, costs, sessions and cache hits by node and model. Track context size, growth and input mix over the last hour, five hours, day or week.",
   "engines": { "work": ">=0.1.59, <0.2.0" },
   "contributions": [
     {
