@@ -243,6 +243,7 @@ let port;
 let sequence = 0;
 let nodes = [];
 let syncing = false;
+let pendingReload = false;
 let progress = '';
 let range = '1h';
 let snapshotEnd = Date.now();
@@ -835,15 +836,15 @@ async function readWindow(node, duration, prior) {
   return { view: { rows, start, end: snapshotEnd, cursor, partial: incomplete }, changed, truncated };
 }
 
-async function syncNode(node) {
+async function syncNode(node, duration) {
   const prior = node.snapshot;
-  let result = await readWindow(node, week, prior);
-  if (result.truncated) {
-    // A full feed may still hold older entries against its budget. Start a fresh cursor.
-    const keepWeek = prior && prior.end - prior.start > hour;
-    const history = keepWeek ? prior : result.view;
+  let result = await readWindow(node, duration, prior);
+  if (result.truncated && duration > hour) {
+    // A wider feed may hit its budget. Keep the previous view and try the recent hour.
+    const keepWide = prior && prior.end - prior.start > hour;
+    const history = keepWide ? prior : result.view;
     node.view = history;
-    progress = `${node.name} · 七天用量达到上限，正在同步最近 1 小时`;
+    progress = `${node.name} · ${ranges[range].label}达到上限，正在同步最近 1 小时`;
     render();
     const recent = await readWindow(node, hour);
     const { view } = recent;
@@ -860,9 +861,13 @@ async function syncNode(node) {
       if (row.timestamp < view.start && !rows.has(id)) rows.set(id, row);
     }
     node.view = { ...view, rows, hourOnly: true };
-    // Never replace a complete week and its cursor with a shorter snapshot.
-    if (view.partial || keepWeek) return;
+    // Never replace a complete wider snapshot with a shorter fallback.
+    if (view.partial || keepWide) return;
     result = recent;
+  } else if (result.truncated) {
+    node.warning = '最近一小时达到读取上限，结果不完整';
+    node.view = prior ?? result.view;
+    return;
   } else if (result.view.partial) {
     node.warning = '同步不完整，未覆盖原缓存';
     node.view = prior ?? result.view;
@@ -880,7 +885,13 @@ async function syncNode(node) {
 }
 
 async function loadUsage() {
-  if (!port || syncing) return;
+  if (!port) return;
+  if (syncing) {
+    pendingReload = true;
+    return;
+  }
+  const requestedRange = range;
+  const duration = ranges[requestedRange].duration;
   snapshotEnd = Date.now();
   progress = '正在读取节点与缓存…';
   selectedBucket = -1;
@@ -901,17 +912,20 @@ async function loadUsage() {
     }
     render();
     for (const node of nodes) {
-      progress = `${node.name} · 正在同步近 7 天`;
+      progress = `${node.name} · 正在同步 ${requestedRange}`;
       render();
       try {
-        await syncNode(node);
+        await syncNode(node, duration);
       } catch (e) { node.warning = e.message; }
     }
   } catch (e) { error = e.message; }
   finally {
+    const reload = pendingReload || range !== requestedRange;
+    pendingReload = false;
     setBusy(false);
     render();
     if (error) $('status').textContent = error;
+    if (reload) void loadUsage();
   }
 }
 
@@ -975,6 +989,7 @@ for (const button of rangeButtons) {
     sessionLimit = sessionBatch;
     selectedBucket = -1;
     render();
+    void loadUsage();
   });
 }
 $('more').addEventListener('click', () => {
