@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "requirement-polisher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "name": "需求润色",
   "nameEn": "Requirement Polisher",
   "descriptionZh": "在会话输入区分析原始需求，按核心、增强和推荐分类，勾选后写入草稿并可选择 Goal 模式执行。",
@@ -24,9 +24,9 @@
     },
     {
       "type": "ui",
-      "id": "sidebar",
+      "id": "main",
       "slot": "inspector.tabs",
-      "scope": "session",
+      "scope": "project",
       "title": "需求润色",
       "text": "分析并整理当前需求，核对后写入会话草稿。"
     }

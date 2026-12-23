@@ -1,11 +1,12 @@
 <style>
 :root{color-scheme:light;--bg:#f8fafc;--fg:#1e293b;--muted:#64748b;--line:#dbe3ee;--card:#fff;--accent:#2563eb;--accent-soft:#eff6ff;--orange:#ea580c;--green:#15803d;--red:#b91c1c;font:13px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
 :root[data-theme=dark]{color-scheme:dark;--bg:#151922;--fg:#eef2f7;--muted:#aab4c3;--line:#364152;--card:#202735;--accent:#8ab4ff;--accent-soft:#1c3155;--orange:#fb923c;--green:#86efac;--red:#fca5a5}
-*{box-sizing:border-box;min-width:0}body{margin:0;padding:14px;overflow-wrap:anywhere}h1,h2,h3,p{margin:0}h1{font-size:17px;letter-spacing:.01em}h2{font-size:13px}button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}button:disabled{cursor:default;opacity:.55}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}textarea{display:block;width:100%;resize:vertical}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}.stack{display:grid;gap:10px}.muted{color:var(--muted);font-size:12px}.error{color:var(--red)}.primary{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:650}.primary:hover:not(:disabled){color:#fff;background:#1d4ed8;border-color:#1d4ed8}.ghost{background:transparent}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+*{box-sizing:border-box;min-width:0}body{margin:0;padding:14px;overflow-wrap:anywhere}h1,h2,h3,p{margin:0}h1{font-size:17px;letter-spacing:.01em}h2{font-size:13px}button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}button:disabled{cursor:default;opacity:.55}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}textarea{display:block;width:100%;resize:vertical}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}.stack{display:grid;gap:10px}.muted{color:var(--muted);font-size:12px}.error{color:var(--red)}.primary{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:650}.primary:hover:not(:disabled){color:#fff;background:#1d4ed8;border-color:#1d4ed8}.ghost{background:transparent}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.intro{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);margin-bottom:12px}.workspace{display:grid;grid-template-columns:minmax(240px,.78fr) minmax(300px,1.22fr);gap:12px;align-items:start}.pane{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px;min-height:420px}.pane h2{margin-bottom:8px}.source{min-height:300px}.source textarea{min-height:230px}.source-foot{margin-top:8px}.model-picker{display:grid;gap:5px;margin:10px 0 8px}.model-picker select{width:100%}.status{min-height:20px;margin:10px 0}.category{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}.category h3{font-size:13px}.category.core{border-left:3px solid var(--accent)}.category.enhance{border-left:3px solid var(--orange)}.category.recommend{border-left:3px solid var(--green)}.count{font-size:11px;color:var(--muted);font-weight:400}.items{display:grid;gap:7px;margin-top:8px}.item{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:start;padding:7px 8px;border-radius:7px;background:var(--card);border:1px solid transparent}.item:hover{border-color:var(--line)}.item input{accent-color:var(--accent);margin:3px 0 0;padding:0}.item span{white-space:pre-wrap}.empty{padding:30px 10px;text-align:center;color:var(--muted)}.goal{margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--bg)}.goal label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.goal input{accent-color:var(--accent);margin-top:3px;padding:0}.goal strong{display:block}.goal small{display:block;color:var(--muted);margin-top:2px}.actions{margin-top:12px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.spinner{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;vertical-align:-2px;animation:spin .75s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}[hidden]{display:none!important}@media(max-width:680px){.workspace{grid-template-columns:1fr}.pane{min-height:0}.source textarea{min-height:170px}}@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 </style>
 <header><h1>需求润色</h1><button id="reset" class="ghost" type="button">清空</button></header>
 <p class="intro">把一段自然语言需求整理成可核对的需求点。分析结果只会写入草稿，确认后仍由你在会话中发送。</p>
+<p id="status" class="status" role="status">正在连接 WorkrPi…</p>
 <main class="workspace">
   <section class="pane source" aria-labelledby="source-title">
     <h2 id="source-title">原始需求</h2>
@@ -15,8 +16,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;mar
       </select>
       <span id="modelInfo" class="muted">正在读取当前会话模型…</span>
     </label>
-    <textarea id="sourceText" maxlength="12000" aria-label="原始需求" placeholder="例如：做一个需求润色插件，用户可以选择核心、增强和推荐功能，最后把整理后的内容发给会话。"></textarea>
-    <div class="row between source-foot"><span id="length">0 / 12000</span></div>
+    <textarea id="sourceText"  aria-label="原始需求" placeholder="例如：做一个需求润色插件，用户可以选择核心、增强和推荐功能，最后把整理后的内容发给会话。"></textarea>
+    <div class="row between source-foot"><span class="muted" id="length">0 / 4096 字节</span></div>
     <button id="analyze" class="primary" type="button" disabled><span id="analyzeLabel">分析需求</span></button>
   </section>
   <section class="pane" aria-labelledby="result-title">
@@ -28,32 +29,141 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;mar
     <div class="actions"><button id="insert" class="primary" type="button" disabled>写入会话草稿</button></div>
   </section>
 </main>
-<p id="status" class="status" role="status">正在连接 WorkrPi…</p>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), bytes=text=>new TextEncoder().encode(text).length;
-let port,sequence=0,busy=false,model=null,models=[],currentSessionModel=null,modelReady=false,groups=[],pending=new Map();
-function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
+let port, sequence=0, busy=false, model=null, models=[], currentSessionModel=null, groups=[];
+let sessionId, generation=0;
+const pending=new Map();
+function showStatus(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function call(action,args={},timeout=90000){return new Promise((resolve,reject)=>{if(!port)return reject(Error('面板已断开，请重新打开。'));if(bytes(JSON.stringify(args))>16384)return reject(Error('请求内容过大，请缩短原始需求。'));const id=String(++sequence),timer=setTimeout(()=>{pending.delete(id);reject(Error('请求超时，结果未知，请核对后再操作。'))},timeout);pending.set(id,{resolve,reject,timer});try{port.postMessage({type:'call',id,action,arguments:args})}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}})}
 function theme(data){if(!['dark','light'].includes(data.mode))return;document.documentElement.dataset.theme=data.mode;for(const n of ['bg','fg','muted','line','card','accent','accent-soft','orange','green','red']){const v=data.values?.['--'+n];if(/^#[a-f\d]{6}([a-f\d]{2})?$/i.test(v))document.documentElement.style.setProperty('--'+n,v)}}
-function connect(event){if(event.source!==parent||event.data?.type!=='rpi-component-init'||event.data.protocol!==1||event.ports.length!==1)return;removeEventListener('message',connect);port=event.ports[0];port.onmessage=({data})=>{if(data?.type==='theme')return theme(data);if(data?.type==='hostState'){if(data.field==='session')setSession(data.value);return}if(data?.type!=='result')return;const req=pending.get(data.id);if(!req)return;clearTimeout(req.timer);pending.delete(data.id);if(typeof data.error==='string')req.reject(Error(data.error));else req.resolve(data.value)};status('');start().catch(e=>status(e.message,true))}
+function connect(event){if(event.source!==parent||event.data?.type!=='rpi-component-init'||event.data.protocol!==1||event.ports.length!==1)return;removeEventListener('message',connect);port=event.ports[0];port.onmessage=({data})=>{if(data?.type==='theme')return theme(data);if(data?.type==='hostState'){if(data.field==='session')setSession(data.value);return}if(data?.type!=='result')return;const req=pending.get(data.id);if(!req)return;clearTimeout(req.timer);pending.delete(data.id);if(typeof data.error==='string')req.reject(Error(data.error));else req.resolve(data.value)};showStatus('');start().catch(e=>showStatus(e.message,true))}
 addEventListener('message',connect);addEventListener('pagehide',()=>{port?.close();for(const req of pending.values()){clearTimeout(req.timer);req.reject(Error('面板已关闭。'))}pending.clear()},{once:true});parent.postMessage({type:'rpi-component-ready',protocol:1},'*');
-function setBusy(value){busy=value;for(const el of document.querySelectorAll('button,textarea,input,select'))el.disabled=value||(!modelReady&&el.id==='analyze')||(!groups.length&&el.id==='insert');$('reset').disabled=value;$('goalMode').disabled=value;const label=$('analyzeLabel');label.innerHTML=value?'<span class="spinner" aria-hidden="true"></span> 正在分析…':'分析需求'}
-function validModel(value){return value&&typeof value.provider==='string'&&value.provider&&typeof value.id==='string'&&value.id}
-function modelName(value){return value?.label||value?.name||[value?.provider,value?.id].filter(Boolean).join(' / ')}
+function controls(){
+  const source=$('sourceText').value.trim();
+  const size=source ? bytes(promptFor(source)) : 0;
+  $('length').textContent=`含分析指令 ${size} / 4096 字节`;
+  $('length').classList.toggle('error',size>4096);
+  $('analyze').disabled=busy || !sessionId || !source || size>4096 || !(model || currentSessionModel);
+  $('modelSelect').disabled=busy || !models.length;
+  updateSelected();
+}
+function setBusy(value, analyzing=false){
+  busy=value;
+  for(const el of document.querySelectorAll('button,textarea,input,select')) el.disabled=value;
+  $('analyzeLabel').innerHTML=analyzing ? '<span class="spinner" aria-hidden="true"></span> 正在分析…' : '分析需求';
+  controls();
+}
+function validModel(value){return value && [value.provider,value.id].every(x=>typeof x==='string' && x.trim())}
+function modelName(value){return value.provider+' / '+value.id}
 function sessionModel(value){if(validModel(value?.model))return {provider:value.model.provider,id:value.model.id};if(validModel(value?.currentModel))return {provider:value.currentModel.provider,id:value.currentModel.id};if(validModel(value?.runtime?.model))return {provider:value.runtime.model.provider,id:value.runtime.model.id};if(typeof value?.provider==='string'&&typeof value?.model==='string'&&value.provider&&value.model)return {provider:value.provider,id:value.model};return null}
-function setSession(value){currentSessionModel=sessionModel(value);if(!model)updateModelInfo()}
-function updateModelInfo(){const selected=model?`已指定：${modelName(model)}`:currentSessionModel?`当前会话：${modelName(currentSessionModel)}`:'当前会话模型由宿主决定';$('modelInfo').textContent=selected}
-function populateModels(){const select=$('modelSelect'),selected=model;select.replaceChildren(new Option('跟随当前会话模型',''));const seen=new Set();for(const item of models){if(!validModel(item))continue;const value={provider:item.provider,id:item.id},key=JSON.stringify(value);if(seen.has(key))continue;seen.add(key);const option=new Option(modelName(item),key);option.selected=selected?.provider===value.provider&&selected?.id===value.id;select.add(option)}if(!selected)select.selectedIndex=0;updateModelInfo()}
-async function start(){try{const [modelResult,sessionResult]=await Promise.allSettled([call('models',{}),call('session',{subscribe:true})]);if(modelResult.status!=='fulfilled')throw modelResult.reason;const r=modelResult.value;models=Array.isArray(r?.models)?r.models.filter(validModel):[];if(sessionResult.status==='fulfilled')setSession(sessionResult.value?.value||sessionResult.value);populateModels();modelReady=!!models.length;$('modelSelect').disabled=false;$('analyze').disabled=!modelReady||!$('sourceText').value.trim();if(!modelReady)throw Error('未找到可用模型，请确认项目已配置模型。')}catch(e){$('modelInfo').textContent='模型列表不可用';$('analyze').disabled=true;throw Error(e.message||'无法读取项目模型，请确认宿主已启用 desktop.listProjectModels 和 desktop.agent.run。')}}
+function clearResults(){
+  groups=[];
+  $('results').innerHTML='<div class="empty">输入需求后点击“分析需求”</div>';
+  controls();
+}
+function setSession(value){
+  const next=value?.id || null;
+  if(sessionId!==undefined && sessionId!==next){
+    generation++;
+    model=null;
+    $('modelSelect').value='';
+    $('sourceText').value='';
+    $('goalMode').checked=false;
+    clearResults();
+    setBusy(false);
+    showStatus('已切换会话，请重新输入需求。');
+  }
+  sessionId=next;
+  currentSessionModel=sessionModel(value);
+  updateModelInfo();
+}
+function updateModelInfo(){
+  const current=currentSessionModel;
+  const first=$('modelSelect').options[0];
+  first.textContent=current ? '跟随当前会话模型' : '请选择供应商 / 模型';
+  first.disabled=!current;
+  $('modelInfo').textContent=!sessionId ? '请先打开本机项目会话。' : model ? `已指定 ${modelName(model)}` :
+    current ? `当前会话 ${modelName(current)}` : '宿主未提供会话模型，请手动选择分析模型。';
+  controls();
+}
+async function start(){
+  const session=await call('session',{subscribe:true});
+  if(sessionId===undefined) setSession(session.value);
+  const result=await call('models',{});
+  const unique=new Map();
+  for(const {provider,id} of (result?.models || []).filter(validModel)){
+    const item={provider,id};
+    unique.set(JSON.stringify(item),item);
+  }
+  models=[...unique.values()];
+  const select=$('modelSelect');
+  for(const [key,item] of unique) select.add(new Option(modelName(item),key));
+  select.value='';
+  updateModelInfo();
+  if(!models.length && !currentSessionModel) showStatus('项目没有可用模型，请先配置供应商。',true);
+}
+async function checkSession(epoch){
+  const result=await call('session',{subscribe:true});
+  if(epoch!==generation) return false;
+  setSession(result.value);
+  return epoch===generation && !!sessionId;
+}
 function normalizedText(value){return typeof value==='string'?value.trim():''}
-function parseResult(raw){let text=typeof raw?.text==='string'?raw.text:typeof raw==='string'?raw:'';if(!text)throw Error('模型没有返回分析结果。');text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();let data;try{data=JSON.parse(text)}catch{const start=text.indexOf('{'),end=text.lastIndexOf('}');if(start<0||end<=start)throw Error('分析结果不是有效的 JSON，请重试。');try{data=JSON.parse(text.slice(start,end+1))}catch{throw Error('分析结果格式异常，请重试。')}}const keys=[['core','核心需求'],['enhance','增强需求'],['recommend','推荐需求']];const output=[];for(const [key,title] of keys){if(!Array.isArray(data[key]))throw Error('分析结果缺少'+title+'列表。');const items=data[key].map(normalizedText).filter(Boolean).slice(0,4);if(items.length<3)throw Error(title+'至少需要 3 条需求点。');output.push({key,title,items})}return output}
+function parseResult(raw){let text=typeof raw?.text==='string'?raw.text:typeof raw==='string'?raw:'';if(!text)throw Error('模型没有返回分析结果。');text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();let data;try{data=JSON.parse(text)}catch{const start=text.indexOf('{'),end=text.lastIndexOf('}');if(start<0||end<=start)throw Error('分析结果不是有效的 JSON，请重试。');try{data=JSON.parse(text.slice(start,end+1))}catch{throw Error('分析结果格式异常，请重试。')}}const keys=[['core','核心需求'],['enhance','增强需求'],['recommend','推荐需求']];const output=[];for(const [key,title] of keys){if(!Array.isArray(data[key]))throw Error('分析结果缺少'+title+'列表。');const items=data[key].map(normalizedText).filter(Boolean).slice(0,4);if(items.length<3)throw Error(title+'至少需要 3 条需求点。');output.push({key,title,items})}if(output.flatMap(g=>g.items).length<10)throw Error('需求点不足 10 条，请重试。');return output}
 function render(){const root=$('results');root.replaceChildren();for(const group of groups){const section=document.createElement('section');section.className='category '+group.key;const heading=document.createElement('div');heading.className='row between';const title=document.createElement('h3');title.textContent=group.title;const count=document.createElement('span');count.className='count';count.textContent=group.items.length+' 条';heading.append(title,count);const list=document.createElement('div');list.className='items';group.items.forEach((text,index)=>{const label=document.createElement('label');label.className='item';const input=document.createElement('input');input.type='checkbox';input.checked=true;input.dataset.group=group.key;input.dataset.index=String(index);input.addEventListener('change',updateSelected);const span=document.createElement('span');span.textContent=text;label.append(input,span);list.append(label)});section.append(heading,list);root.append(section)}updateSelected()}
 function selectedItems(){return [...document.querySelectorAll('.item input:checked')].map(input=>groups.find(g=>g.key===input.dataset.group).items[Number(input.dataset.index)])}
 function updateSelected(){const count=selectedItems().length;$('selected').textContent=count?`已选择 ${count} 条`:'未选择需求点';$('insert').disabled=busy||!groups.length||!count}
 function promptFor(source){return `你是产品需求分析助手。请把用户的原始需求拆成可执行、可核对的需求点。只返回 JSON，不要 Markdown，不要解释。JSON 必须符合 {"core":["..."],"enhance":["..."],"recommend":["..."]}。每个数组恰好 4 条。core 是没有就无法满足原始目标的功能，enhance 是提升体验或完整性的功能，recommend 是可选的后续建议。每条使用清晰的动宾句，避免重复，不要臆造具体技术栈。原始需求如下\n${source}`}
-async function analyze(){const source=$('sourceText').value.trim();if(!source)return status('请先输入原始需求。',true);if(bytes(source)>12000)return status('原始需求不能超过 12000 字节。',true);setBusy(true);status('正在分析需求，请稍候…');try{const args={prompt:promptFor(source)};if(model)args.model=model;const result=await call('analyze',args);if(result?.truncated)throw Error('模型输出被截断，请缩短原始需求后重试。');groups=parseResult(result);render();status('分析完成，请勾选要保留的需求点。')}catch(e){groups=[];$('results').innerHTML='<div class="empty">分析失败，请检查模型和原始需求后重试。</div>';$('insert').disabled=true;status(e.message,true)}finally{setBusy(false);updateSelected()}}
-function draftText(){const source=$('sourceText').value.trim(),items=selectedItems();const by=groups.map(g=>{const selected=items.filter(x=>g.items.includes(x));return selected.length?`\n### ${g.title}\n${selected.map(x=>'- '+x).join('\n')}`:''}).join('');const mode=$('goalMode').checked?`\n\n[执行方式：Goal 模式]\n请把下面内容作为一个持续目标执行。先确认目标和验收标准，再分阶段推进。每个阶段完成后汇报结果、未完成项和下一步，不要跳过核对。`:'\n\n[执行方式：普通会话]\n请基于原始需求和选中的整理结果正常处理。';return `原始需求\n${source}\n\n整理后的需求${by}${mode}`}
-async function insert(){const items=selectedItems();if(!items.length)return status('至少选择一个需求点。',true);const text=draftText();if(bytes(text)>12000)return status('草稿超过 12000 字节，请减少需求点后再写入。',true);setBusy(true);status('正在写入当前会话草稿…');try{const result=await call('draft',{text});if(result?.inserted!==true)throw Error('宿主没有确认草稿写入。');status('已写入会话草稿，请核对后发送。')}catch(e){status(e.message,true)}finally{setBusy(false);updateSelected()}}
-$('sourceText').addEventListener('input',()=>{$('length').textContent=`${$('sourceText').value.length} / 12000`;if(!busy)$('analyze').disabled=!modelReady||!$('sourceText').value.trim()});$('modelSelect').addEventListener('change',()=>{model=$('modelSelect').value?JSON.parse($('modelSelect').value):null;updateModelInfo()});$('analyze').addEventListener('click',analyze);$('insert').addEventListener('click',insert);$('reset').addEventListener('click',()=>{if(busy)return;$('sourceText').value='';$('length').textContent='0 / 12000';groups=[];$('results').innerHTML='<div class="empty">输入需求后点击“分析需求”</div>';$('goalMode').checked=false;$('insert').disabled=true;$('analyze').disabled=!modelReady;status('')});
+async function analyze(){
+  if($('analyze').disabled) return;
+  const epoch=generation, prompt=promptFor($('sourceText').value.trim());
+  setBusy(true,true);
+  showStatus('正在分析需求，请稍候…');
+  try{
+    if(!await checkSession(epoch)) return;
+    const chosen=model || currentSessionModel;
+    if(!chosen) throw Error('请指定分析模型。');
+    const result=await call('analyze',{model:chosen,prompt},300000);
+    if(epoch!==generation || !await checkSession(epoch)) return;
+    if(result?.truncated) throw Error('模型输出被截断，请缩短原始需求后重试。');
+    groups=parseResult(result);
+    render();
+    showStatus('分析完成，请勾选要保留的需求点。');
+  }catch(e){
+    if(epoch===generation){clearResults();showStatus(e.message,true)}
+  }finally{if(epoch===generation) setBusy(false)}
+}
+function draftText(){const source=$('sourceText').value.trim();const by=groups.map(g=>{const selected=g.items.filter((_,i)=>document.querySelector(`.item input[data-group="${g.key}"][data-index="${i}"]`).checked);return selected.length?`\n### ${g.title}\n${selected.map(x=>'- '+x).join('\n')}`:''}).join('');const mode=$('goalMode').checked?`\n\n[执行方式：Goal 模式]\n请把下面内容作为一个持续目标执行。先确认目标和验收标准，再分阶段推进。每个阶段完成后汇报结果、未完成项和下一步，不要跳过核对。`:'\n\n[执行方式：普通会话]\n请基于原始需求和选中的整理结果正常处理。';return `原始需求\n${source}\n\n整理后的需求${by}${mode}`}
+async function insert(){
+  if(busy || !selectedItems().length) return;
+  const epoch=generation, text=draftText();
+  if(bytes(text)>4096) return showStatus('草稿超过 4096 字节，请减少勾选项。',true);
+  setBusy(true);
+  showStatus('正在写入当前会话草稿…');
+  try{
+    if(!await checkSession(epoch)) return;
+    const result=await call('draft',{text});
+    if(epoch!==generation) return;
+    if(result?.inserted!==true) throw Error('宿主没有确认草稿写入。');
+    showStatus('已写入会话草稿，请核对后发送。');
+  }catch(e){if(epoch===generation) showStatus(e.message,true)}
+  finally{if(epoch===generation) setBusy(false)}
+}
+$('sourceText').oninput=()=>{clearResults();showStatus('')};
+$('modelSelect').onchange=()=>{
+  model=$('modelSelect').value ? JSON.parse($('modelSelect').value) : null;
+  clearResults();
+  updateModelInfo();
+  showStatus('');
+};
+$('analyze').onclick=analyze;
+$('insert').onclick=insert;
+$('reset').onclick=()=>{
+  $('sourceText').value='';
+  $('goalMode').checked=false;
+  clearResults();
+  showStatus('');
+};
 </script>

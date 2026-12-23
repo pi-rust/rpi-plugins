@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "requirement-polisher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "需求润色",
   "description": "分析原始需求并按优先级整理为可核对的会话草稿。",
   "panels": [
