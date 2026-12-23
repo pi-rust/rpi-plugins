@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "requirement-polisher",
+  "version": "0.1.0",
+  "title": "需求润色",
+  "description": "分析原始需求并按优先级整理为可核对的会话草稿。",
+  "panels": [
+    {
+      "id": "main",
+      "slot": "inspector.tabs",
+      "title": "需求润色",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "models": {
+      "capability": "desktop.listProjectModels",
+      "localOnly": true
+    },
+    "analyze": {
+      "capability": "desktop.agent.run",
+      "localOnly": true
+    },
+    "session": {
+      "capability": "desktop.observeSession",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}
