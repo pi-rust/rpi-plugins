@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "rpidive",
+  "version": "0.1.0",
+  "title": "rpidive",
+  "description": "项目作用域的通用节点控制面板。",
+  "rpidiveProviders": [
+    {
+      "id": "deskdive",
+      "name": "DeskDive",
+      "command": "deskdive",
+      "tools": {
+        "create": "session_resume",
+        "status": "session_status",
+        "observe": "desktop_observe",
+        "act": "desktop_act",
+        "stop": "session_stop"
+      },
+      "capabilities": ["screen", "mouse", "keyboard", "voice", "mcp"]
+    }
+  ],
+  "panels": [
+    {
+      "id": "main",
+      "title": "rpidive",
+      "slot": "inspector.tabs",
+      "entry": "rpidive.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "providersList": {
+      "capability": "node.rpidive.providers.list",
+      "localOnly": true
+    },
+    "status": {
+      "capability": "node.rpidive.status",
+      "localOnly": true
+    },
+    "sessionCreate": {
+      "capability": "node.rpidive.session.create",
+      "localOnly": true
+    },
+    "sessionStop": {
+      "capability": "node.rpidive.session.stop",
+      "localOnly": true
+    },
+    "observe": {
+      "capability": "node.rpidive.observe",
+      "localOnly": true
+    },
+    "act": {
+      "capability": "node.rpidive.act",
+      "localOnly": true
+    },
+    "eventsSubscribe": {
+      "capability": "node.rpidive.events.subscribe",
+      "localOnly": true
+    },
+    "eventsPoll": {
+      "capability": "node.rpidive.events.poll",
+      "localOnly": true
+    }
+  }
+}

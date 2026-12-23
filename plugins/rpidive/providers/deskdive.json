@@ -1,0 +1,16 @@
+{
+  "id": "deskdive",
+  "name": "DeskDive",
+  "protocol": "mcp",
+  "command": "deskdive",
+  "tools": {
+    "create": "session_resume",
+    "status": "session_status",
+    "observe": "desktop_observe",
+    "act": "desktop_act",
+    "stop": "session_stop"
+  },
+  "capabilities": ["screen", "mouse", "keyboard", "voice", "mcp"],
+  "requires": ["screenRecording", "accessibility", "inputMonitoring"],
+  "dryRunDefault": true
+}

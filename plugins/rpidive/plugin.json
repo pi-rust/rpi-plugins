@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "id": "rpidive",
+  "version": "0.1.0",
+  "name": "rpidive 控制面板",
+  "nameEn": "rpidive Control Panel",
+  "descriptionZh": "项目作用域的通用节点观察面板，由节点提供 Provider 和 rpidive 能力。",
+  "descriptionEn": "A project-scoped generic node observation panel. Providers and rpidive capabilities are supplied by the node.",
+  "engines": {
+    "work": ">=0.1.72, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "rpidive",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "rpidive",
+      "text": "查看当前项目节点的 Provider、状态和安全观察操作。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "连接一个提供 node.rpidive 能力的本机节点，并打开一个本地项目。",
+      "准备至少一个由节点注册的 Provider，保持演示数据不含敏感信息。"
+    ],
+    "screenshots": [
+      {
+        "file": "overview.png",
+        "alt": "项目作用域的 rpidive 通用控制面板显示 Provider 和节点状态",
+        "steps": ["从项目侧栏打开 rpidive。"],
+        "expect": "面板显示 Provider 列表、节点状态和可见错误区域。"
+      },
+      {
+        "file": "observe.png",
+        "alt": "rpidive 面板显示 dry-run 观察结果",
+        "steps": ["创建临时会话，填写观察目标并点击 dry-run 观察。"],
+        "expect": "结果区显示观察响应，并明确标记 dry-run。"
+      },
+      {
+        "file": "events.png",
+        "alt": "rpidive 面板显示会话事件订阅状态",
+        "steps": ["创建临时会话并等待事件订阅反馈。"],
+        "expect": "面板显示订阅状态或节点返回的错误。"
+      }
+    ]
+  }
+}
