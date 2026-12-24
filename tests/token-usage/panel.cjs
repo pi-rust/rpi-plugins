@@ -20,6 +20,7 @@ async function test(browser) {
     const { key, value } = args;
     try {
       switch (action) {
+        case 'observe-session': return { value: { field: 'session', value: { runStats: null } } };
         case 'list-nodes': return { value: [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };
         case 'cache-get': return { value: { found: storage.has(key), value: storage.get(key) } };
         case 'cache-set':

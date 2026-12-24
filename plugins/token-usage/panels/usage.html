@@ -47,6 +47,7 @@
   .range { gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
   button { color: inherit; font: inherit; cursor: pointer; }
   button.control { background: var(--card); border: 1px solid var(--line); border-radius: 7px; min-height: 32px; padding: 4px 8px; }
+  button.control[aria-pressed="true"] { border-color: color-mix(in srgb,var(--accent) 55%,var(--line)); background: color-mix(in srgb,var(--accent) 11%,var(--card)); }
   button:disabled { cursor: default; opacity: .55; }
   button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .range button { border: 1px solid transparent; background: transparent; padding: 2px 7px; border-radius: 5px; min-height: 26px; }
@@ -112,6 +113,11 @@
   .context-facts { margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .context-facts dd { text-align: left; font-weight: 650; font-size: 19px; overflow-wrap: anywhere; }
   .context-facts > div { min-width: 0; }
+  .context-performance { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 0 0 12px; }
+  .context-performance > div { min-width: 0; padding: 8px; border-radius: 8px; background: color-mix(in srgb,var(--line) 38%,var(--card)); }
+  .context-performance dt { font-size: 11px; }
+  .context-performance dd { margin-top: 2px; font-size: 17px; font-weight: 650; text-align: left; }
+  .context-performance dd[title] { cursor: help; }
   .context-strip { display: flex; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0 8px; }
   .context-strip span { background: var(--series); }
   .context-card footer { margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -170,6 +176,7 @@
         <button type="button" data-range="7d" aria-pressed="false">7d</button>
       </div>
       <button type="button" id="refresh" class="control" disabled>刷新</button>
+      <button type="button" id="live" class="control" aria-pressed="false" disabled>实时</button>
     </div>
     <p id="status" role="status" class="busy">正在连接用量接口…</p>
   </header>
@@ -179,6 +186,17 @@
     <article class="card metric"><span>请求次数</span><strong id="requests">—</strong><p class="hint" id="session-count">会话数 —</p></article>
     <article class="card metric"><span>缓存命中率</span><strong id="hit">—</strong><p class="hint" id="cached">缓存读取 —</p></article>
     <article class="card metric"><span>记录费用</span><strong id="cost">—</strong><p class="hint">USD</p></article>
+  </section>
+  <section id="runtime-summary" class="card" aria-label="当前运行指标" hidden>
+    <h2>当前运行指标</h2>
+    <dl class="context-performance">
+      <div><dt>TTFT</dt><dd id="runtime-ttft">—</dd></div>
+      <div><dt>TPS</dt><dd id="runtime-tps">—</dd></div>
+      <div><dt>TPM</dt><dd id="runtime-tpm">—</dd></div>
+      <div><dt>输出 Token</dt><dd id="runtime-output">—</dd></div>
+      <div><dt>推理 Token</dt><dd id="runtime-reasoning">—</dd></div>
+      <div><dt>状态</dt><dd id="runtime-status">—</dd></div>
+    </dl>
   </section>
   <div class="overview">
     <section class="card" aria-labelledby="trend-title">
@@ -223,6 +241,7 @@
       <p>缓存命中率达到 90% 得 35 分，低于此值按比例计分。起步不超过 16K 得 25 分，达到 128K 得 0 分。每次增量不超过 512 得 20 分，达到 8K 得 0 分。中间按线性比例计分，1K 为 1,000 Token。</p>
       <p>稳定性按输入量变化不超过上次 10% 或 2K 的比例计分，满分 20。各项四舍五入后相加。90 分起为优秀，75 分起为良好，60 分起为一般，低于 60 分为待优化。</p>
       <p>评分仅供参考。覆盖有缺口、输入分项缺失、总输入为零或有效相邻请求不足 3 对时，不计算总分。构成按有效记录汇总。</p>
+      <p>RPM 是模型或会话内按首尾记录时间计算的请求速率。TPS 需要输出耗时，TTFT 需要首 Token 时间，当前接口没有这些字段，因此显示 —。</p>
     </details>
     <div id="context-cards"></div>
   </section>
@@ -269,10 +288,13 @@ let current;
 let chart = [];
 let selectedBucket = -1;
 let sessionLimit = sessionBatch;
+let runtimeStats;
 
 const dashboard = document.querySelector('main');
 const metrics = document.querySelector('.metrics');
 let busyTimer;
+let liveTimer;
+const liveInterval = 5_000;
 function setBusy(active) {
   syncing = active;
   clearInterval(busyTimer);
@@ -282,11 +304,25 @@ function setBusy(active) {
   metrics.setAttribute('aria-busy', String(active));
   $('context-view').setAttribute('aria-busy', String(active));
   $('refresh').disabled = active;
+  $('live').disabled = active || !port;
   if (!active) return;
   const started = performance.now();
   busyTimer = setInterval(() => {
     status.dataset.time = `${Math.floor((performance.now() - started) / 1000)} 秒`;
   }, 1000);
+}
+
+function setLive(active) {
+  const button = $('live');
+  button.setAttribute('aria-pressed', String(active));
+  clearInterval(liveTimer);
+  liveTimer = undefined;
+  if (active) {
+    liveTimer = setInterval(() => {
+      if (port && !syncing) void loadUsage();
+    }, liveInterval);
+  }
+  if (current) render();
 }
 
 function label(tag, text, className) {
@@ -380,13 +416,32 @@ function applyTheme(message) {
   }
 }
 
+function renderRuntime(stats) {
+  runtimeStats = stats && typeof stats === 'object' ? stats : undefined;
+  $('runtime-summary').hidden = !runtimeStats;
+  if (!runtimeStats) return;
+  const value = (number, suffix = '') => typeof number === 'number' && Number.isFinite(number)
+    ? `${number.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}${suffix}` : '—';
+  $('runtime-ttft').textContent = value(runtimeStats.ttftMs, ' ms');
+  $('runtime-tps').textContent = `${runtimeStats.outputTpsEstimated ? '≈' : ''}${value(runtimeStats.outputTps, ' tok/s')}`;
+  $('runtime-tpm').textContent = value(runtimeStats.rollingTpm);
+  $('runtime-output').textContent = value(runtimeStats.outputTokens);
+  $('runtime-reasoning').textContent = value(runtimeStats.reasoningTokens);
+  $('runtime-status').textContent = runtimeStats.running ? '运行中' : '已完成';
+}
+
 function connect(event) {
   if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
       event.data.protocol !== 1 || event.ports.length !== 1) return;
   window.removeEventListener('message', connect);
   port = event.ports[0];
+  $('live').disabled = false;
   port.onmessage = ({ data }) => {
     if (data?.type === 'theme') return applyTheme(data);
+    if (data?.type === 'hostState' && data.field === 'session') {
+      renderRuntime(data.value?.runStats);
+      return;
+    }
     if (data?.type !== 'result') return;
     const request = pending.get(data.id);
     if (!request) return;
@@ -395,6 +450,9 @@ function connect(event) {
     if (typeof data.error === 'string') request.reject(new Error(data.error));
     else request.resolve(data.value);
   };
+  void wireCall('observe-session', { subscribe: true })
+    .then(result => renderRuntime(result?.value?.runStats))
+    .catch(() => {});
   void loadUsage();
 }
 
@@ -493,12 +551,20 @@ function drawSessionRows(groups) {
 
 const contextSize = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const contextRate = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 });
+const contextPerMinute = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
 
 function median(values) {
   if (!values.length) return undefined;
   values.sort((a, b) => a - b);
   const mid = Math.floor(values.length / 2);
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+function requestRate(items) {
+  const ordered = [...items].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+  const span = ordered.at(-1)?.timestamp - ordered[0]?.timestamp;
+  return ordered.length > 1 && Number.isFinite(span) && span > 0
+    ? ordered.length * 60_000 / span : undefined;
 }
 
 function contextStats(items) {
@@ -530,6 +596,7 @@ function contextStats(items) {
   const total = input + read + write;
   const hit = total ? read / total : undefined;
   const start = median(starts), growth = median(changes);
+  const rpm = requestRate(ordered);
   const lowerIsBetter = (value, full, zero) => value === undefined ? undefined :
     Math.max(0, Math.min(1, (zero - value) / (zero - full)));
   const grades = [
@@ -539,7 +606,8 @@ function contextStats(items) {
     ['稳定性', 20, changes.length ? stable / changes.length : undefined, '稳定', '波动较大'],
   ];
   return { sessions: previous.size, valid: sizes.length, pairs: changes.length, typical: median(sizes),
-    peak, start, growth, hit, latest, time: ordered.at(-1).timestamp, input, read, write, total, grades };
+    peak, start, growth, hit, rpm, tps: undefined, ttft: undefined, time: ordered.at(-1).timestamp,
+    input, read, write, total, grades };
 }
 
 function contextTone(ratio) {
@@ -600,7 +668,7 @@ function appendSessionBreakdown(items) {
     const details = label('details', '', 'context-session');
     const summary = label('summary', '');
     summary.append(label('strong', row.sessionId), label('span',
-      `${format.format(ordered.length)} 个请求 · ${display(parts.total, contextSize)} Token`));
+      `${format.format(ordered.length)} 个请求 · ${display(parts.total, contextSize)} Token · ${display(requestRate(ordered), contextPerMinute)} RPM`));
     details.append(summary);
     appendCompositionGraph(details, parts);
     const list = label('ol', '', 'session-request-list');
@@ -673,7 +741,19 @@ function contextCard({ row, items }) {
     field.append(label('dt', name), amount);
     facts.append(field);
   }
-  card.append(facts, label('p', '输入 Token 构成', 'hint'));
+  const performance = label('dl', '', 'context-performance');
+  for (const [name, value, title] of [['RPM', stats.rpm, '按记录时间跨度计算的请求速率'],
+    ['TPS', stats.tps, '当前用量接口未提供响应耗时，无法计算输出速度'],
+    ['TTFT', stats.ttft, '当前用量接口未提供首 Token 时间']]) {
+    const field = label('div', '');
+    const nameLabel = label('dt', name);
+    nameLabel.title = title;
+    const amount = label('dd', display(value, contextPerMinute));
+    amount.title = title;
+    field.append(nameLabel, amount);
+    performance.append(field);
+  }
+  card.append(facts, performance, label('p', '输入 Token 构成', 'hint'));
   if (stats.total) {
     const strip = label('div', '', 'context-strip');
     const legend = label('div', '', 'legend hint');
@@ -874,6 +954,7 @@ function render() {
   if (partial && available.length) notes.push('部分统计');
   if (syncing) notes.push(progress);
   else if (!selected.length) notes.push('连接节点后点击刷新');
+  if ($('live').getAttribute('aria-pressed') === 'true') notes.push('实时刷新 · 每 5 秒');
   else if (available.length && !partial && !stale) notes.push(rows.length ? `已同步 ${available.length} 个节点` : '所选范围暂无用量记录');
   for (const node of selected) {
     if (node.warning) notes.push(`${node.name}：${node.warning}`);
@@ -1104,6 +1185,9 @@ for (const button of views) {
     if (current) drawSummary();
   });
 }
+$('live').addEventListener('click', () => {
+  setLive($('live').getAttribute('aria-pressed') !== 'true');
+});
 $('refresh').addEventListener('click', () => void loadUsage());
 for (const button of document.querySelectorAll('[data-series]')) {
   button.addEventListener('click', () => {

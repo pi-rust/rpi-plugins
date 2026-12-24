@@ -24,12 +24,17 @@ async function test(browser) {
     entry('a3', 'session-a', 30, 11_000), entry('a4', 'session-a', 20, 11_500),
     entry('b1', 'session-b', 10, 8_000), entry('b2', 'session-b', 5, 8_500),
   ];
+  let usageCalls = 0;
   await page.exposeFunction('invoke', async (action, args) => {
+    if (action === 'observe-session') return { value: { field: 'session', value: { runStats: null } } };
     if (action === 'list-nodes') return { value: [{ id: 'a', name: 'Mac' }] };
-    if (action === 'usage-entries') return { value: {
-      nodeId: args.nodeId, entries, removed: [], nextCursor: 'cursor', hasMore: false,
-      reset: !args.cursor, incompleteSessions: 0, skippedRecords: 0, truncated: false,
-    } };
+    if (action === 'usage-entries') {
+      usageCalls++;
+      return { value: {
+        nodeId: args.nodeId, entries, removed: [], nextCursor: 'cursor', hasMore: false,
+        reset: !args.cursor, incompleteSessions: 0, skippedRecords: 0, truncated: false,
+      } };
+    }
     if (action === 'cache-get') return { value: { found: false } };
     if (action === 'cache-set') return { value: { stored: true } };
     if (action === 'cache-delete') return { value: { deleted: true } };
@@ -53,10 +58,19 @@ async function test(browser) {
     document.body.replaceChildren(frame);
   }, html);
   await el('#refresh:enabled').waitFor();
+  const beforeLive = usageCalls;
+  await el('#live').click();
+  assert.equal(await el('#live').getAttribute('aria-pressed'), 'true');
+  await page.waitForTimeout(5_300);
+  assert.ok(usageCalls > beforeLive);
+  await el('#live').click();
+  assert.equal(await el('#live').getAttribute('aria-pressed'), 'false');
   await el('[aria-controls="context-view"]').click();
   const card = el('.context-card');
   assert.equal(await card.count(), 1);
   assert.equal(await card.locator('.context-grade').count(), 4);
+  assert.deepEqual(await card.locator('.context-performance dd').allTextContents(), ['8', '—', '—']);
+  assert.match(await card.locator('.context-session').first().locator('summary').textContent(), /RPM/);
   assert.equal(await card.locator('.context-session').count(), 2);
   assert.equal(await card.locator('.session-strip').count(), 2);
   assert.equal(await card.locator('.session-request-list li').count(), 6);
@@ -69,7 +83,7 @@ async function test(browser) {
     getComputedStyle(element).gridTemplateColumns.split(' ').length), 2);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   assert.deepEqual(errors, []);
-  console.log('PASS: responsive score grid, session composition bars and request list');
+  console.log('PASS: live polling, responsive score grid, session composition bars and request list');
 }
 
 (async () => {

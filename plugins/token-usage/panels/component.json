@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "token-usage",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "title": "Token 用量",
   "description": "查看已连接节点的历史 Token 用量和记录费用。",
   "panels": [
@@ -12,6 +12,7 @@
     "usage-entries": { "capability": "desktop.queryUsageEntries" },
     "cache-get": { "capability": "desktop.storage.get" },
     "cache-set": { "capability": "desktop.storage.set" },
-    "cache-delete": { "capability": "desktop.storage.delete" }
+    "cache-delete": { "capability": "desktop.storage.delete" },
+    "observe-session": { "capability": "desktop.observeSession" }
   }
 }

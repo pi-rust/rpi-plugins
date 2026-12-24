@@ -12,17 +12,17 @@ Screenshots use demo data.
 
 ## Installation
 
-Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.4.0.tar`. Allow the plugin to read the node list and usage entries and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
+Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.5.0.tar`. Allow the plugin to read the node list, usage entries and current session runtime metrics and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
 
-Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab.
+Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** to sync the current range every 5 seconds with the incremental cursor. A new query is skipped while another sync is running.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.4.0.tar \
+rpi-work install token-usage-1.5.0.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
-  --grant-panel desktop.storage.delete
+  --grant-panel desktop.storage.delete --grant-panel desktop.observeSession
 ```
 
 ## Time ranges
@@ -49,5 +49,6 @@ Select **上下文** (Context) to see one card per provider and model, ordered b
 - Input size includes ordinary input, cache reads and cache writes. Typical input is the median. The cache hit rate divides total cache reads by total input.
 - Starting size is the median of the first inputs observed in each session during the selected range. Growth is the median signed change between consecutive requests for the same node, session and model. Missing input fields break a pair.
 - The heuristic score combines cache hits (35), starting size (25), growth (20) and stability (20). Expand the scoring rules for thresholds. The score shows `—` for partial coverage, missing input fields, zero total input or fewer than three valid pairs.
+- Model cards and expanded sessions show RPM calculated from the first and last recorded request. TPS requires output duration and TTFT requires first-token timing. The current node API has neither field, so both show `—` instead of an estimated speed.
 
 Each model card also includes **Session input composition**. Expand a session to see a stacked bar for ordinary input, cache reads and cache writes, followed by the timestamp, token parts and change from the previous request. The view uses usage records only. The API does not expose model context limits, prompt text or content categories such as system prompts and tool results, so those categories are not inferred.
