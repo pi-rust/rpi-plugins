@@ -92,7 +92,7 @@
   .views button { font-weight: 600; }
   #context-view > details { margin-bottom: 12px; padding-top: 0; color: var(--muted); font-size: 12px; }
   #context-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 12px; align-items: start; }
-  .context-card { padding: clamp(12px,3vw,20px); border-radius: 16px; font-variant-numeric: tabular-nums; }
+  .context-card { container-type: inline-size; padding: clamp(12px,3vw,20px); border-radius: 16px; font-variant-numeric: tabular-nums; }
   .context-card:only-child { grid-column: 1 / -1; }
   .context-card header, .context-card footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .context-card h2 { font-size: 17px; overflow-wrap: anywhere; line-height: 1.35; margin-bottom: 4px; }
@@ -100,9 +100,11 @@
   .context-score strong { display: grid; place-items: center; width: 58px; aspect-ratio: 1; margin: 0 auto 3px;
     border-radius: 50%; color: var(--fg); font-size: 21px; background: radial-gradient(closest-side,var(--card) 81%,transparent 84%),
       conic-gradient(var(--tone,var(--muted)) var(--arc,0%),var(--line) 0); }
-  .context-grades { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; margin: 14px 0; font-size: 12px; }
-  .context-grades span:nth-child(3n) { text-align: right; color: var(--muted); }
-  .context-track { background: var(--line); height: 6px; border-radius: 6px; overflow: hidden; }
+  .context-grades { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 8px 14px; margin: 14px 0; font-size: 12px; }
+  .context-grade { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; min-width: 0; }
+  .context-grade > span:first-child, .context-grade > span:last-child { white-space: nowrap; }
+  .context-grade > span:last-child { text-align: right; color: var(--muted); }
+  .context-track { min-width: 0; background: var(--line); height: 6px; border-radius: 6px; overflow: hidden; }
   .context-track i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
   .context-tags { display: flex; flex-wrap: wrap; gap: 6px; }
   .context-tags span { padding: 3px 9px; font-size: 12px; border-radius: 12px; background: color-mix(in srgb,var(--tone) 13%,var(--card)); }
@@ -113,6 +115,22 @@
   .context-strip { display: flex; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0 8px; }
   .context-strip span { background: var(--series); }
   .context-card footer { margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .context-sessions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .context-sessions > h3 { margin: 0 0 8px; font-size: 13px; }
+  .context-session { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .context-session summary { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .context-session summary span { color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .session-strip { display: flex; height: 10px; margin-top: 10px; overflow: hidden; border-radius: 5px; background: var(--line); }
+  .session-strip i { display: block; min-width: 2px; background: var(--series); }
+  .session-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; }
+  .session-legend span { color: var(--muted); }
+  .session-request-list { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .session-request-list li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; align-items: baseline; font-size: 11px; }
+  .session-request-list li > span:first-child, .session-request-list li > span:last-child { white-space: nowrap; }
+  .session-request-list li > span:first-child { color: var(--muted); }
+  .session-request-list li > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .context-unavailable { margin-top: 8px; }
+  @container (max-width: 430px) { .context-grades { grid-template-columns: 1fr; } }
   @media (min-width: 740px) { .context-facts { grid-template-columns: repeat(3,minmax(0,1fr)); } }
   @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .tables { grid-template-columns: 1fr; } }
   @media (max-width: 480px) {
@@ -528,6 +546,83 @@ function contextTone(ratio) {
   return ratio >= .75 ? 'var(--input)' : ratio >= .6 ? 'var(--output)' : '#d16b51';
 }
 
+function contextParts(items) {
+  const values = { input: 0, read: 0, write: 0 };
+  const present = { input: false, read: false, write: false };
+  for (const row of items) {
+    for (const [key, field] of [['input', 'input'], ['read', 'cacheRead'], ['write', 'cacheWrite']]) {
+      const value = metric(row[field]);
+      if (value === undefined) continue;
+      values[key] += value;
+      present[key] = true;
+    }
+  }
+  const total = Object.values(values).reduce((sum, value) => sum + value, 0);
+  return { ...values, present, total };
+}
+
+function requestSize(row) {
+  const parts = contextParts([row]);
+  return parts.present.input && parts.present.read && parts.present.write ? parts.total : undefined;
+}
+
+function appendCompositionGraph(root, parts, className = 'session-strip') {
+  if (!parts.total) {
+    root.append(label('p', '暂无可统计的输入', 'hint'));
+    return;
+  }
+  const strip = label('div', '', className);
+  const legend = label('div', '', 'session-legend hint');
+  for (const [name, key, color] of [['普通输入', 'input', '#7766ce'], ['缓存读取', 'read', 'var(--input)'],
+    ['缓存写入', 'write', 'var(--output)']]) {
+    if (!parts.present[key]) continue;
+    const segment = label('i', '');
+    segment.style.setProperty('--series', color);
+    segment.style.width = `${parts[key] / parts.total * 100}%`;
+    strip.append(segment);
+    const item = label('span', `${name} ${display(parts[key], contextSize)}`);
+    item.style.setProperty('--series', color);
+    item.prepend(label('span', '', 'dot'));
+    legend.append(item);
+  }
+  root.append(strip, legend);
+}
+
+function appendSessionBreakdown(items) {
+  const section = label('section', '', 'context-sessions');
+  const sessions = group(items, row => JSON.stringify([row.nodeId, row.sessionId]))
+    .sort((a, b) => b.items.length - a.items.length);
+  section.append(label('h3', `会话输入组成 · ${sessions.length} 个会话`));
+  section.append(label('p', '接口只提供 Token 分项，无法读取提示词正文或系统、工具、文件等内容分类。', 'hint context-unavailable'));
+  for (const { row, items: sessionItems } of sessions) {
+    const ordered = [...sessionItems].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+    const parts = contextParts(ordered);
+    const details = label('details', '', 'context-session');
+    const summary = label('summary', '');
+    summary.append(label('strong', row.sessionId), label('span',
+      `${format.format(ordered.length)} 个请求 · ${display(parts.total, contextSize)} Token`));
+    details.append(summary);
+    appendCompositionGraph(details, parts);
+    const list = label('ol', '', 'session-request-list');
+    let previous;
+    for (const request of ordered) {
+      const size = requestSize(request);
+      const delta = size === undefined || previous === undefined ? undefined : size - previous;
+      const line = label('li', '');
+      line.append(label('span', timestamp.format(request.timestamp)));
+      const breakdown = ['普通', request.input, '缓存', request.cacheRead, '写入', request.cacheWrite]
+        .map((value, index) => index % 2 ? display(value, contextSize) : value).join(' ');
+      line.append(label('span', breakdown));
+      line.append(label('span', `${display(size, contextSize)}${delta === undefined ? '' : ` · ${delta >= 0 ? '+' : ''}${display(delta, contextSize)}`}`));
+      list.append(line);
+      if (size !== undefined) previous = size;
+    }
+    details.append(list);
+    section.append(details);
+  }
+  return section;
+}
+
 function contextCard({ row, items }) {
   const stats = contextStats(items);
   const card = label('article', '', 'card context-card');
@@ -555,7 +650,9 @@ function contextCard({ row, items }) {
         tags.append(tag);
       }
     }
-    grades.append(label('span', name), track, label('span', `${points ?? '—'}/${max}`));
+    const grade = label('div', '', 'context-grade');
+    grade.append(label('span', name), track, label('span', `${points ?? '—'}/${max}`));
+    grades.append(grade);
   }
   const badge = label('div', '', 'context-score');
   const rating = reason || (score >= 90 ? '优秀' : score >= 75 ? '良好' : score >= 60 ? '一般' : '待优化');
@@ -594,6 +691,7 @@ function contextCard({ row, items }) {
     }
     card.append(strip, legend);
   } else card.append(label('p', '暂无可统计的输入', 'hint'));
+  card.append(appendSessionBreakdown(items));
   const footer = label('footer', '', 'hint');
   footer.append(label('span', `有效 ${stats.valid}/${items.length} · ${stats.pairs} 对相邻请求`),
     label('span', `最新请求 ${timestamp.format(stats.time)}`));
