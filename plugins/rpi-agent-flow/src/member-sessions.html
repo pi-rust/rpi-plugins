@@ -1,0 +1,30 @@
+<details id="memberSessions">
+  <summary>成员会话 <span id="memberCount"></span></summary>
+  <section>
+    <label id="memberTopics">成员专题<select id="memberScope"></select></label>
+    <small id="memberPolicy"></small>
+    <div id="memberRoster" class="row"></div>
+    <article>
+      <div class="row between"><strong id="memberTitle"></strong><small id="memberState" role="status"></small></div>
+      <div class="row" id="memberBind">
+        <button id="memberCreate" class="primary">新建受限会话</button>
+        <button id="memberOpen">关联当前会话</button>
+      </div>
+      <small id="memberHint"></small>
+      <div id="memberBound" hidden>
+        <small id="memberTools"></small>
+        <details><summary>实际会话资源</summary><p id="memberResources"></p></details>
+        <div class="row">
+          <button id="memberRead">刷新状态</button><button id="memberWatch"></button>
+          <button id="memberStop" hidden>请求停止</button>
+        </div>
+        <small id="memberEvents" aria-live="polite"></small>
+      </div>
+    </article>
+    <div class="row between"><label for="memberDraft">会话消息</label><button id="memberRole" class="plain">带入成员职责</button></div>
+    <textarea id="memberDraft" rows="4" placeholder="补充目标、边界和要核对的问题"></textarea>
+    <small id="memberOrigin"></small>
+    <div class="row between"><button id="memberClear">清空草稿</button><button class="primary" id="memberSend">核对并发送</button></div>
+    <small>只向上面关联的本机会话发送。发送可能计费，会话可使用已启用的工具。切换项目或会话后需重新关联。运行结束后请核对实际交付。</small>
+  </section>
+</details>

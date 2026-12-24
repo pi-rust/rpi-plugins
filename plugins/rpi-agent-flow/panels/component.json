@@ -1,13 +1,20 @@
 {
   "schemaVersion": 1,
   "id": "rpi-agent-flow",
-  "version": "0.2.13",
+  "version": "0.2.49",
   "title": "rpi-agent-flow",
   "description": "编排并行任务，检查依赖并对比成员报告。",
   "panels": [
     {
+      "id": "bots",
+      "slot": "inspector.tabs",
+      "title": "Bots",
+      "entry": "bots.html",
+      "protocol": 1
+    },
+    {
       "id": "flow",
-      "title": "rpi-agent-flow",
+      "title": "任务与记录",
       "slot": "inspector.tabs",
       "entry": "flow.html",
       "protocol": 1
@@ -22,6 +29,15 @@
     },
     "session": {
       "capability": "desktop.observeSession"
+    },
+    "workspace": {
+      "capability": "desktop.observeWorkspace"
+    },
+    "bots-get": {
+      "capability": "desktop.storage.get"
+    },
+    "bots-set": {
+      "capability": "desktop.storage.set"
     }
   }
 }

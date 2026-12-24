@@ -14,7 +14,7 @@
 
 ## 安装和使用
 
-使用 WorkrPi 0.1.38 或更新的兼容版本。在「设置 → 集成 → 资源目录 → 插件」导入评审工作台的发行 TAR。安装需要本机 rpi 节点就绪。
+使用 WorkrPi 0.1.38 或更新的兼容版本。本地打包后，在「设置 → 集成 → 资源目录 → 插件」导入生成的 `review-workbench` TAR。安装需要本机 rpi 节点就绪。[本地打包说明](../../docs/PLUGIN_SPEC.md#本地构建和导入)
 
 - 在输入框选择 `/review-plan`，把预期行为、边界条件和回归测试的要求填入草稿，再补充当前改动。
 - 在本机项目的资源配置中按需启用评审 Package、Skill 和 `review-workbench-extension-0-1-2`。在已加载扩展的会话中运行 `/review-checklist`。

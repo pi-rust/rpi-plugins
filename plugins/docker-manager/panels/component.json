@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "docker-manager",
+  "version": "0.2.0",
+  "title": "Docker 检查",
+  "description": "按项目检查本机 Compose 状态、健康度和副本日志，支持显式选择 Colima。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "Docker 检查",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

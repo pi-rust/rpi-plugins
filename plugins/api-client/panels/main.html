@@ -1,0 +1,453 @@
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#202328;--muted:#626871;--card:#f5f6f8;--line:#dcdfe4;--accent:#295bbc;--green:#127551;--red:#b8392f;--gold:#935707;font:13px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1f23;--fg:#eee;--card:#282b30;--muted:#b4bac4;--line:#454950;--accent:#98bbff;--green:#77d7aa;--red:#ff9f93;--gold:#efbe7d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;padding:16px;max-width:960px;overflow-wrap:anywhere}
+h1,h2,p,pre{margin:0}
+h1{font-size:17px;letter-spacing:.02em}h2{font-size:13px}
+header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.between{justify-content:space-between}
+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.stack{display:grid;gap:10px}
+button,select,input,textarea{border:1px solid var(--line);color:inherit;background:var(--bg);border-radius:7px;font:inherit;padding:6px 10px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--card);border-color:var(--muted)}
+button.primary{color:var(--bg);background:var(--fg);border-color:var(--fg);font-weight:600}
+button.primary:hover:not(:disabled){background:var(--fg);opacity:.85}
+button:disabled,select:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:block;width:100%;resize:vertical}
+small,.sub{font-size:12px;color:var(--muted)}
+pre,code,.mono{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.box{padding:12px;background:var(--card);border-radius:9px}
+pre.box{overflow:auto;max-height:42vh;user-select:text}
+.error{color:var(--red)}
+#message:not(:empty){margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:330px){body{padding:10px}button{padding:6px 8px}}
+
+label{display:grid;gap:4px}
+#detail{white-space:pre-wrap}
+#result[data-ok=true] #outcome{color:var(--green)}
+#result[data-ok=false] #outcome{color:var(--red)}
+#vars:empty{display:none}
+#body{max-height:42vh}
+#code{width:90px}
+details>*+*{margin-top:9px}
+#checks>div{padding-top:8px;border-top:1px solid var(--line)}
+#checks:empty{display:none}
+#target{overflow-wrap:anywhere}
+</style>
+<header><h1>API 调试</h1><button id="clear">清空</button></header>
+<section>
+  <details><summary>复用项目检查</summary>
+    <label>项目内 JSON 文件<input id="file" placeholder="checks/orders.json" spellcheck="false"></label>
+    <div class="row"><button id="load">读取并替换表单</button><button id="export">生成配置</button></div>
+    <textarea hidden readonly id="config" rows="7" class="mono" aria-label="检查配置"></textarea>
+    <p><small>读取后需手动发起请求。配置包含网址模板和预期值，请先检查敏感信息。变量值不导出。</small></p>
+  </details>
+  <small id="source"></small>
+</section>
+<section class="stack">
+  <label>GET · 公网 HTTPS<input id="url" aria-label="请求 URL" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.example.org/items/{{id}}"></label>
+  <div id="vars" class="stack"></div>
+  <div id="target" class="box mono">填写 URL 后核对实际地址</div>
+  <small>变量在路径或查询中按单个值编码。不要在 URL 中填写凭据或隐私信息。请求需本机确认，不跟随重定向。</small>
+  <div class="row between"><label for="code">预期状态码</label><input type="number" min="100" max="599" id="code" value="200"></div>
+  <label><span><input type="checkbox" id="field"> 核对 JSON 字段</span></label>
+  <div id="check" class="stack" hidden>
+    <label>JSON Pointer<input id="pointer" placeholder="/items/0/id，留空表示整个响应"></label>
+    <label>预期 JSON 值<textarea rows="2" id="expected" spellcheck="false" placeholder='例如 42、true 或 "ok"'></textarea></label>
+    <div id="checks" class="stack"></div>
+    <button id="add">添加字段检查</button>
+  </div>
+  <div class="row between"><small>仅支持 UTF-8 响应，最多 32 KiB</small><button id="send" class="primary" disabled>核对并请求</button></div>
+  <details><summary>用响应样本验证断言</summary>
+    <label>样本状态码<input id="sampleCode" type="number" min="100" max="599" value="200"></label>
+    <label>样本正文<textarea id="sample" class="mono" rows="5" spellcheck="false"></textarea></label>
+    <button id="simulate">仅验证样本</button>
+  </details>
+</section>
+<p id="message" role="status">正在连接…</p>
+<section class="stack" id="result" hidden>
+  <div class="row between"><strong id="outcome"></strong><button id="prepare">准备报告</button></div>
+  <div id="detail" class="sub"></div>
+  <div class="row between"><h2>响应正文</h2><button id="format">格式化 JSON</button></div>
+  <pre tabindex="0" class="box" id="body"></pre>
+</section>
+<section class="stack" hidden id="editor">
+  <textarea id="text" rows="6" aria-label="报告草稿"></textarea>
+  <small>默认省略完整 URL、字段名、预期值和响应正文。发送前请核对。</small>
+  <div class="row"><button id="insert" class="primary">写入草稿</button><button id="cancel">放弃</button></div>
+</section>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const bytes = text => new TextEncoder().encode(text).length;
+const message = (text, error = false) => {
+  $('message').textContent = text;
+  $('message').classList.toggle('error', error);
+};
+const pending = new Map();
+let port, sequence = 0;
+function call(action, args = {}, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    if (!port) return reject(Error('面板已断开，请重新打开。'));
+    if (pending.size >= 8) return reject(Error('请求过多，请稍后重试。'));
+    if (bytes(JSON.stringify(args)) > 16384) return reject(Error('请求超过 16 KiB，请减少内容。'));
+    const id = String(++sequence);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(Error('请求超时，结果未知。请核对后再操作。'));
+    }, timeout);
+    pending.set(id, {resolve, reject, timer});
+    try { port.postMessage({type:'call', id, action, arguments:args}); }
+    catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
+  });
+}
+async function draft(text) {
+  if (!text.trim() || bytes(text) > 4096) throw Error('草稿须为 1–4096 字节。');
+  const result = await call('draft', {text});
+  if (result?.inserted !== true) throw Error('未确认写入，请检查当前草稿。');
+  message('已追加到当前草稿，请核对后发送。');
+}
+function theme(data) {
+  if (!['dark','light'].includes(data.mode)) return;
+  const root = document.documentElement;
+  root.dataset.theme = data.mode;
+  for (const name of ['bg','card','fg','muted','line','accent','red','green','gold']) {
+    const key = '--' + name, value = data.values?.[key];
+    if (/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value)) root.style.setProperty(key, value);
+    else root.style.removeProperty(key);
+  }
+}
+const handshake = setTimeout(() => message('未连接到 WorkrPi，请检查宿主版本并重开面板。', true), 8000);
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  removeEventListener('message', connect);
+  clearTimeout(handshake);
+  port = event.ports[0];
+  port.onmessage = ({data}) => {
+    if (data?.type === 'theme') return theme(data);
+    if (data?.type === 'hostState') return window.dispatchEvent(new CustomEvent('panelstate',{detail:data}));
+    if (data?.type !== 'result') return;
+    const request = pending.get(data.id);
+    if (!request) return;
+    clearTimeout(request.timer);
+    pending.delete(data.id);
+    if (typeof data.error === 'string') request.reject(Error(data.error));
+    else request.resolve(data.value);
+  };
+  message('');
+  Promise.resolve().then(start).catch(error => message(error.message, true));
+}
+addEventListener('message', connect);
+addEventListener('pagehide', () => {
+  clearTimeout(handshake);
+  port?.close();
+  port = null;
+  for (const req of pending.values()) {
+    clearTimeout(req.timer);
+    req.reject(Error('面板已关闭。'));
+  }
+  pending.clear();
+}, {once:true});
+parent.postMessage({type:'rpi-component-ready',protocol:1}, '*');
+
+function validPath(path) {
+  return typeof path==='string' && bytes(path)<=4096 && !/[\\:\u0000-\u001f\u007f]/.test(path) &&
+    path.split('/').every(name=>name && !/[. ]$/.test(name) &&
+      !/^(?:\.git|\.rpi|\.deploy|node_modules|target)$|^\.env/i.test(name));
+}
+async function textPage(path,offset=0) {
+  if(!validPath(path)) throw Error('请填写允许访问的项目相对路径。');
+  const r=await call('read',{path,offset});
+  if (typeof r?.content!=='string'||!/^[a-f0-9]{64}$/i.test(r.sha256)||
+      (r.nextOffset!=null&&(!r.content||r.nextOffset!==offset+bytes(r.content)))) throw Error('文件分页异常，请重新读取。');
+  return r;
+}
+async function readText(path,limit,check=()=>{}) {
+  let offset=0, text='',digest;
+  do {
+    check();
+    const page=await textPage(path,offset);
+    check();
+    if(digest && digest!==page.sha256) throw Error('文件在读取过程中已变化。');
+    if(offset+bytes(page.content)>limit) throw Error('文件超过 '+limit/1024+' KiB 的预览上限。');
+    digest=page.sha256;
+    text+=page.content;
+    offset=page.nextOffset;
+  } while(offset!=null);
+  return {path,text,digest};
+}
+async function directory(path,check=()=>{}) {
+  if(path && !validPath(path)) throw Error('目录路径不可用。');
+  const prefix=path?path+'/':'', entries=[], seen=new Set();
+  let cursor;
+  do {
+    check();
+    const page=await call('list',{path,cursor});
+    check();
+    if(page?.path!==path||!Array.isArray(page.entries)) throw Error('目录响应异常。');
+    for(const entry of page.entries) {
+      if(!entry.name||entry.name.includes('/')||entry.path!==prefix+entry.name) throw Error('目录已变化。');
+      entries.push(entry);
+      if(entries.length>1000) throw Error('单个目录超过 1000 项，请选择更小的范围。');
+    }
+    cursor=page.pagination?.nextCursor;
+    if((page.pagination?.complete===false&&!cursor)||seen.has(cursor)||seen.size>=50) throw Error('目录分页不完整，请刷新。');
+    seen.add(cursor);
+  } while(cursor);
+  return entries;
+}
+const variable=/\{\{([A-Za-z_][A-Za-z_0-9]{0,31})\}\}/g;
+let busy=false, raw='', pretty='', report='',source=null,loadFailed=false;
+function reset(){
+  $('result').hidden=$('editor').hidden=true;
+  $('text').value=raw=pretty=report='';
+  $('body').textContent=$('detail').textContent=$('outcome').textContent='';
+  message('');
+}
+function url(input=$('url').value.trim(),template=false){
+  const origin=input.match(/^https:\/\/([^/?#]+)/i)?.[1];
+  if(!origin||/[{}:@\\\s%]/.test(origin)||input.includes('#')||/[\\\x00-\x20]/.test(input)) throw Error('请输入不含凭据、端口或片段的 HTTPS 地址。');
+  if(/\/(?:\.|%2e){1,2}(?=\/|$)/i.test(input.split('?')[0])||/%(?![a-f\d]{2})/i.test(input))
+    throw Error('请移除相对路径段并检查百分号编码。');
+  const values=new Map([...$('vars').querySelectorAll('input')].map(el=>[el.name,el.value]));
+  if (new Set(Array.from(input.matchAll(variable),m=>m[1])).size>16) throw Error('最多支持 16 个变量。');
+  const actual=input.replace(variable,(_,name)=>{
+    const value=template?'value':values.get(name);
+    if(!value||value==='.'||value==='..')throw Error('请填写有效的 '+name+'。');
+    return encodeURIComponent(value);
+  });
+  if(/[{}]/.test(actual))throw Error('变量名应以英文字母或下划线开头，最多 32 位。');
+  const target=new URL(actual);
+  if(target.origin!=='https://'+target.hostname||!target.hostname.includes('.')||
+     /(^|\.)localhost\.?$|^\d+\.\d+\.\d+\.\d+$/.test(target.hostname)||bytes(target.href)>1024)
+    throw Error('仅支持 1024 字节以内的公网 HTTPS 域名地址。');
+  for(const name of target.searchParams.keys()) {
+    if(/token|passw|secret|api[-_]?key|authorization|signature/i.test(name))throw Error('请移除 URL 中的凭据参数。');
+  }
+  return target;
+}
+function update(){
+  reset();
+  $('config').value='';$('config').hidden=true;
+  $('check').hidden=!$('field').checked;
+  try {
+    $('target').textContent=url().href;
+    $('send').disabled=loadFailed;
+  }catch(e){$('target').textContent=$('url').value?e.message:'填写 URL 后核对实际地址';$('send').disabled=true}
+}
+function fields(){
+  const names=[...new Set(Array.from($('url').value.matchAll(variable),m=>m[1]))];
+  $('vars').replaceChildren(...names.slice(0,16).map(name=>{
+    const label=document.createElement('label'),input=document.createElement('input');
+    label.textContent=name;
+    input.autocomplete='off';input.name=name;input.maxLength=1024;
+    input.oninput=update;label.append(input);return label;
+  }));
+  update();
+  if(names.length>16) {$('send').disabled=true;message('最多支持 16 个变量。',true)}
+}
+function scalar(num,raw) {
+  if(!Number.isFinite(num)||Object.is(num,-0)||(Number.isInteger(num)&&!Number.isSafeInteger(num)))
+    throw Error('不支持非有限数、负零或不安全整数，请改用字符串。');
+  const normalized=s=>{
+    const m=/^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(s);
+    if(!m) throw Error('请使用十进制数字或带引号的字符串。');
+    const digits=(m[2]+(m[3]||'')).replace(/^0+/,'');
+    if(!digits) return '0';
+    const base=digits.replace(/0+$/,'');
+    return (m[1]==='-'?'-':'')+base+'e'+(Number(m[4]||0)-(m[3]||'').length+digits.length-base.length);
+  };
+  if(normalized(raw)!==normalized(String(num))) throw Error('数字转换会损失精度，请改用字符串。');
+}
+function parseJSON(input) {
+  const value=JSON.parse(input);
+  const stack=[];
+  for(const match of input.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
+    const s=match[0];
+    if(s==='{'||s==='[') {
+      if(stack.length>=48) throw Error('最多支持 48 层。');
+      stack.push(new Set());
+    } else if(s==='}'||s===']') stack.pop();
+    else if(s[0]!=='"') scalar(Number(s),s);
+    else if(/^\s*:/.test(input.slice(match.index+s.length))) {
+      const key=JSON.parse(s), keys=stack.at(-1);
+      if(keys.has(key)) throw Error('重复键 '+JSON.stringify(key));
+      keys.add(key);
+    }
+  }
+  return value;
+}
+function canonical(x){
+  if(!x||typeof x!=='object')return x;
+  if(Array.isArray(x))return x.map(canonical);
+  return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));
+}
+function verify(text,parts,expected) {
+  let value;
+  try{value=parseJSON(text)}catch{return '响应不是可安全核对的 JSON'}
+  for(const part of parts) {
+    if(!value||typeof value!=='object'||!Object.hasOwn(value,part)||
+       (Array.isArray(value)&&!/^(0|[1-9]\d*)$/.test(part)))return '字段不存在';
+    value=value[part];
+  }
+  return JSON.stringify(canonical(value))===JSON.stringify(canonical(expected))?'字段匹配':'字段值不匹配';
+}
+async function lock(fn){
+  if(busy)return;
+  busy=true;message('');
+  const elements=[...document.querySelectorAll('button,input,textarea')];
+  elements.forEach(el=>el.disabled=true);
+  try{await fn()}catch(e){message(e.message,true)}
+  finally{
+    busy=false;document.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=false);
+    $('send').disabled=loadFailed;
+    try{url()}catch{$('send').disabled=true}
+  }
+}
+function validate(status,checks){
+  if(!Number.isInteger(status)||status<100||status>599)throw Error('预期状态码须为 100–599 的整数。');
+  if(!Array.isArray(checks)||checks.length>12)throw Error('最多支持 12 项字段检查。');
+  const seen=new Set();
+  for(const item of checks){
+    const p=item?.pointer;
+    if(typeof p!=='string'||bytes(p)>512||/[\r\n]/.test(p)||(p&&(!p.startsWith('/')||/~(?![01])/.test(p))))
+      throw Error('路径最多 512 字节，以 / 开头，用 ~0 和 ~1 转义。');
+    if(!Object.hasOwn(item,'expected')||Object.keys(item).length!==2)throw Error('字段检查只接受 pointer 和 expected。');
+    if(seen.has(p))throw Error('请勿重复检查同一路径。');
+    seen.add(p);
+  }
+  if(bytes(JSON.stringify(checks))>16384)throw Error('字段检查超过 16 KiB。');
+  return {status,checks};
+}
+function form(){
+  const items=$('field').checked?[$('check'),...$('checks').children]:[];
+  const checks=items.map(item=>{
+    const input=item.querySelector('textarea').value;
+    if(bytes(input)>16384)throw Error('预期值超过 16 KiB。');
+    return {pointer:item.querySelector('input').value,expected:parseJSON(input)};
+  });
+  return validate(Number($('code').value),checks);
+}
+function changed(){
+  if(source){source=null;$('source').textContent='表单已修改，使用当前输入。'}
+  update();
+}
+function add(item){
+  if($('checks').childElementCount>=11){message('最多支持 12 项字段检查。',true);return}
+  const block=document.createElement('div');
+  block.className='stack';
+  const remove=document.createElement('button');
+  remove.textContent='移除此项';remove.onclick=()=>{block.remove();changed()};
+  for(const [id,key] of [['pointer','pointer'],['expected','expected']]){
+    const label=$(id).parentNode.cloneNode(true),field=label.lastElementChild;
+    field.removeAttribute('id');
+    field.value=!item?'':key==='pointer'?item.pointer:JSON.stringify(item.expected);
+    field.oninput=changed;block.append(label);
+  }
+  block.append(remove);$('checks').append(block);
+}
+function configure(plan){
+  if(plan?.version!==1||plan.method!=='GET'||typeof plan.url!=='string'||Object.keys(plan).length!==5)
+    throw Error('需要版本 1 的 GET 配置，仅含 version、method、url、status、checks。');
+  url(plan.url,true);
+  validate(plan.status,plan.checks);
+  $('checks').replaceChildren();
+  $('url').value=plan.url;
+  $('code').value=String(plan.status);
+  $('field').checked=!!plan.checks.length;
+  $('pointer').value=plan.checks[0]?.pointer||'';
+  $('expected').value=plan.checks.length?JSON.stringify(plan.checks[0].expected):'';
+  for(const item of plan.checks.slice(1))add(item);
+  $('sample').value='';$('sampleCode').value='200';
+  fields();
+}
+async function load(){
+  reset();
+  loadFailed=true;
+  source=null;
+  $('source').textContent='尚未载入新配置。请重新读取或修改地址后再使用当前表单。';
+  $('config').value='';$('config').hidden=true;
+  const path=$('file').value;
+  if(!/\.json$/i.test(path))throw Error('请填写项目内的 .json 文件。');
+  const config=await readText(path,32768);
+  configure(parseJSON(config.text));
+  source=config;
+  loadFailed=false;
+  $('source').textContent='已载入 '+path+' · '+config.digest.slice(0,12);
+  message('已载入配置。请检查完整地址、预期值并填写变量。');
+}
+function exportPlan(){
+  const template=$('url').value.trim();
+  url(template,true);
+  const data=JSON.stringify({version:1,method:'GET',url:template,...form()},null,2);
+  if(bytes(data)>32768)throw Error('配置超过 32 KiB。');
+  $('config').value=data;$('config').hidden=false;
+  $('config').focus();$('config').select();
+  message('复制后保存到项目 JSON 文件中。');
+}
+async function send(sample=false){
+  reset();
+  const {status,checks}=form();
+  let result;
+  if(sample){
+    result={status:Number($('sampleCode').value),text:$('sample').value};
+  }else{
+    const target=url();
+    if(source&&(await textPage(source.path)).sha256!==source.digest)
+      throw Error('检查文件已变化，请重新读取并核对。');
+    message('等待本机确认和响应…');
+    result=await call('get',{url:target.href},240000);
+  }
+  if(!Number.isInteger(result?.status)||result.status<100||result.status>599||typeof result.text!=='string')
+    throw Error('未获得有效状态码或正文。');
+  if(bytes(result.text)>32768)throw Error('响应超过 32 KiB。');
+  raw=result.text;
+  let prettyOK=false;
+  try{pretty=JSON.stringify(parseJSON(raw),null,2);prettyOK=true}catch{}
+  $('format').hidden=!prettyOK;
+  $('format').textContent='格式化 JSON';
+  $('body').textContent=raw||'（空响应）';
+  const results=checks.map(({pointer,expected})=>{
+    const parts=pointer.split('/').slice(1).map(s=>s.replace(/~1/g,'/').replace(/~0/g,'~'));
+    return verify(raw,parts,expected);
+  });
+  const matches=results.filter(v=>v==='字段匹配').length;
+  const ok=status===result.status&&matches===checks.length;
+  $('outcome').textContent=(sample?'样本 · 未发请求 · ':'')+'HTTP '+result.status+(ok?' · 验证通过':' · 验证失败');
+  const stats='预期 '+status+' · '+(checks.length?'字段通过 '+matches+' / '+checks.length:'未配置字段检查')+' · '+bytes(raw)+' 字节';
+  $('detail').textContent=[stats,...results.map((s,i)=>(i+1)+' '+(checks[i].pointer||'根节点')+' · '+s)].join('\n');
+  $('result').dataset.ok=String(ok);
+  report=[sample?'请分析响应样本的断言结果。未执行网络请求。':'请分析 GET 请求的验证结果，列出待排查项。',$('outcome').textContent,stats].join('\n');
+  $('result').hidden=false;
+  message('');
+}
+function start(){
+  $('url').oninput=()=>{source=null;loadFailed=false;$('source').textContent='';fields()};
+  $('load').onclick=()=>lock(load);
+  $('export').onclick=()=>{try{exportPlan()}catch(e){message(e.message,true)}};
+  $('add').onclick=()=>{changed();add()};
+  $('simulate').onclick=()=>lock(()=>send(true));
+  $('sample').oninput=$('sampleCode').oninput=reset;
+  for(const id of ['code','expected','pointer','field'])$(id).oninput=changed;
+  $('clear').onclick=()=>{
+    source=null;loadFailed=false;$('source').textContent='';$('checks').replaceChildren();$('sampleCode').value='200';
+    for(const id of ['url','expected','pointer','file','sample'])$(id).value='';
+    $('code').value='200';$('field').checked=false;fields();
+  };
+  $('send').onclick=()=>lock(send);
+  $('format').onclick=()=>{
+    const show=$('format').textContent==='格式化 JSON';
+    $('body').textContent=show?pretty:raw;
+    $('format').textContent=show?'原文':'格式化 JSON';
+  };
+  $('prepare').onclick=()=>{$('editor').hidden=false;$('text').value=report;$('text').focus()};
+  $('cancel').onclick=()=>{$('editor').hidden=true;$('text').value=''};
+  $('insert').onclick=()=>lock(async()=>{await draft($('text').value);$('cancel').onclick()});
+  fields();
+}
+</script>

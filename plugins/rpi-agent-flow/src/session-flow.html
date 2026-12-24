@@ -1,0 +1,19 @@
+<details id="sessionFlow" hidden>
+  <summary>只读团队任务 · agent_flow</summary>
+  <section>
+    <small>使用上方已关联的当前会话。目标来自下方会话消息，结果留在本面板。独立工作树仍从 Bot 工作流派发。</small>
+    <button id="flowCatalog">检查会话工具和模板</button>
+    <label id="flowTemplates" hidden>只读模板<select id="flowTemplate"></select></label>
+    <div id="toolTasks"></div>
+    <div class="row">
+      <button id="toolPreview" hidden>核对计划</button>
+      <button id="toolRun" class="primary" hidden>确认执行只读任务</button>
+      <button id="toolReceipt" hidden>查询原回执</button>
+      <button id="toolCancel" hidden>取消本次调用</button>
+      <button id="toolClear" hidden>核对后清除</button>
+    </div>
+    <small id="toolStatus" role="status"></small>
+    <p id="toolOutput" style="white-space:pre-wrap;max-height:260px;overflow:auto;overflow-wrap:anywhere" hidden></p>
+    <button id="toolReply" hidden>带入协作答复</button>
+  </section>
+</details>

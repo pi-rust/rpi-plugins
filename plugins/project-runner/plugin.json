@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "id": "project-runner",
+  "version": "0.2.0",
+  "name": "项目测试",
+  "nameEn": "Project Tests",
+  "descriptionZh": "在项目根目录运行 Git、Cargo、npm 或 Python 检查，核对最近十次检查的结果并生成诊断草稿。",
+  "descriptionEn": "Run staged Git checks or Cargo, npm and Python tests. Compare recent runs and prepare a diagnostic draft.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "项目测试",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "项目测试",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "使用支持 desktop.tasks.run 和 status 的宿主，在无敏感信息的测试项目中准备一个有断言错误的 Python unittest。"
+    ],
+    "screenshots": [
+      {
+        "file": "failure.png",
+        "alt": "测试失败时的日志与退出码",
+        "steps": [
+          "从项目树打开项目测试，选择 Python，确认运行。"
+        ],
+        "expect": "检查失败、退出码和断言差异"
+      },
+      {
+        "file": "diagnose.png",
+        "alt": "可编辑的诊断草稿",
+        "steps": [
+          "点击准备诊断，选取公开的断言错误。"
+        ],
+        "expect": "诊断草稿和字节数"
+      },
+      {
+        "file": "success.png",
+        "alt": "修复后通过的测试",
+        "steps": [
+          "修正断言后再次运行 Python 测试。"
+        ],
+        "expect": "检查通过、退出码 0、同项复测与上次失败的对比"
+      }
+    ]
+  }
+}

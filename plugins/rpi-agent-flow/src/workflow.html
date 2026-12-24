@@ -1,0 +1,1187 @@
+<!-- Enhanced project inspector. The host owns worker scheduling and approvals. -->
+  <style>
+    #kickoff {display:grid;gap:12px}
+    #kickoff .launchStep {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+    #kickoff .launchStep small {flex:1;background:var(--card);padding:8px 4px;text-align:center;border-radius:7px}
+    #kickoff [aria-current=step]{color:var(--fg);box-shadow:inset 0 -2px var(--accent)}
+    #kickoff .launchCard {border-left:3px solid var(--accent)}
+    #kickoff .launchFields {display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+    #kickoff select {min-width:0;text-overflow:ellipsis}
+    #kickoff .launchBar {position:sticky;bottom:0;padding:9px 0;background:var(--bg);border-top:1px solid var(--line);z-index:1}
+    #studio,
+    #editor,
+    #steps,
+    #runs,
+    #graph,
+    .stack {
+      display: grid;
+      gap: 9px;
+    }
+    #studio section {
+      border-top: 0;
+      padding-top: 0;
+    }
+    #result:not(:empty) {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg);
+      padding-block: 8px;
+    }
+    #studio summary {
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #studio details[open] summary {
+      margin-bottom: 8px;
+    }
+    #studio .body {
+      white-space: pre-wrap;
+      max-height: 220px;
+      overflow: auto;
+      color: var(--fg);
+    }
+    #studio .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    #studio .line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #studio .check {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 400;
+    }
+    #studio .check input {
+      width: auto;
+    }
+    #studio .step,
+    #studio .run {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px;
+    }
+    #studio .step strong {
+      font-variant-numeric: tabular-nums;
+    }
+    #studio select {
+      text-overflow: ellipsis;
+    }
+    #studio textarea {
+      min-height: 62px;
+    }
+    #studio .wave {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      align-items: center;
+      gap: 7px;
+    }
+    #studio .chip {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 4px 7px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    #studio .gate {
+      background: var(--card);
+      padding: 10px;
+      border-radius: 8px;
+    }
+    #staffing { padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+    #staffing .line select { flex: 1; }
+    #staffing .line span { flex: 1; }
+    #staffing .member { border-top: 1px solid var(--line); padding-top: 7px; }
+    #staffing .recommended { color: var(--green); }
+    #studio progress {
+      width: 100%;
+      height: 6px;
+      accent-color: var(--green);
+    }
+    #studio #steps .step .line select {
+      flex: 1;
+      min-width: 110px;
+    }
+    #studio button:disabled {
+      opacity: 0.55;
+    }
+    @media (min-width: 660px) {
+      #steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+    }
+  </style>
+  <section id="studio" hidden>
+    <nav class="panel-tabs four" id="views">
+      <button data-tab="editor">编排</button><button data-tab="execute">核对与运行</button
+      ><button data-tab="monitor">执行记录</button><button data-tab="events">自动协作</button>
+    </nav>
+    <section id="kickoff" hidden></section>
+    <section id="editor">
+      <div class="row between"><strong>项目工作流</strong><button id="startProject">项目启动向导</button></div>
+      <div class="line">
+        <select id="templates" aria-label="工作流模板" style="flex: 1"></select
+        ><button id="apply">载入模板</button>
+      </div>
+      <div class="pair">
+        <label>工作流名称<input id="title" /></label><label>并发上限<select id="parallel"></select></label>
+      </div>
+      <article>
+        <div class="row between"><strong>执行顺序</strong><small id="summary"></small></div>
+        <div id="graph"></div>
+        <small>同层可并行。前置任务全部成功后才启动下游，仅传递报告，改动不会自动合并。</small>
+      </article>
+      <div class="row between"><strong>角色与验收要求</strong><button id="add">＋ 步骤</button></div>
+      <div id="steps"></div>
+      <div class="row between">
+        <button class="plain" id="remove">删除模板</button><button id="copy">另存为</button
+        ><button class="primary" id="save">保存版本</button>
+      </div>
+      <small id="version"></small>
+      <details id="exchange">
+        <summary>与 rpi-workflow 交换模板</summary>
+        <section>
+          <small
+            >使用 schemaVersion 1，唯一工具步骤为只读 agent_flow
+            计划预览。导出包含角色和任务文字，请先移除敏感内容。不会携带目标、成员绑定、模型、记忆或写权限。</small
+          >
+          <textarea id="json" rows="6" placeholder="粘贴模板 JSON" aria-label="原生工作流模板"></textarea>
+          <div class="row between">
+            <button id="export">生成模板 JSON</button><button id="import">导入为草稿</button>
+          </div>
+          <small
+            >可在已启用 workflow 和 agent_flow 的原生会话中用 create、check 核对。该模板的 run
+            只做计划预览。实际工作树由「核对与运行」启动。</small
+          >
+        </section>
+      </details>
+      <button class="primary" id="next">选择目标与团队</button>
+    </section>
+    <section id="bind" hidden>
+      <label>发起对话<select id="scope"></select></label><small id="scopeInfo"></small>
+    </section>
+    <section id="events" hidden>
+      <article>
+        <div class="row between"><strong>协作检查</strong><small id="eventState"></small></div>
+        <small>每 15 秒检查目标、团队负载和交付，含首次。离页即停。检查不调用模型、不派发，AI 复盘单独确认。</small>
+        <div class="line">
+          <select id="rounds" aria-label="检查次数"><option value="1">1 次</option><option value="3">3 次</option><option value="6">6 次</option></select>
+          <button class="primary" id="startEvents">开始检查</button>
+          <button id="stopEvents">暂停</button>
+        </div>
+      </article>
+      <small id="eventInfo"></small>
+      <section id="suggestions"></section>
+      <section id="outcome"></section>
+      <section id="followup" class="gate" hidden>
+        <strong>核对下游交接</strong>
+        <label>接收对话<select id="recipient"></select></label>
+        <label>交接说明<textarea rows="5" id="handoffText"></textarea></label>
+        <small>仅写入本项目收件箱，最多 900 字节。接收人确认后入队。请先移除敏感内容。</small>
+        <div class="row between"><button id="dropHandoff">放弃</button><button class="primary" id="saveHandoff">确认转交</button></div>
+      </section>
+      <section id="candidate" class="gate" hidden>
+        <strong>核对知识候选</strong><small id="provenance"></small>
+        <label>分类<select id="category"></select></label>
+        <label>摘录<textarea id="excerpt" rows="5"></textarea></label>
+        <small>最多 500 字节。请移除敏感内容，提交后项目内可见，审核通过后才能选用。</small>
+        <div class="row between"><button id="discard">放弃</button><button id="submitFact" class="primary">提交项目审核</button></div>
+      </section>
+    </section>
+    <section id="execute" hidden>
+      <strong id="activeTemplate"></strong>
+      <label>队列待办<select id="goal"></select></label>
+      <small id="goalText" class="body"></small>
+      <details id="new">
+        <summary>新建队列待办</summary>
+        <section>
+          <textarea id="text" rows="3" placeholder="目标和交付标准，最多 900 字节"></textarea
+          ><button id="enqueue">仅加入队列</button>
+        </section>
+      </details>
+      <details id="staffing">
+        <summary>团队调度建议</summary>
+        <section>
+          <small>选择各步需要的最低工具范围，仅用于比较。检查本面板已关联的对话，未关联的负载未知。不会启动模型或修改权限。</small>
+          <section id="needs"></section>
+          <button id="compareTeams">比较负载与替补</button>
+          <section id="ranking"></section>
+        </section>
+      </details>
+      <label>成员分配<select id="team"></select></label>
+      <small
+        >团队按保存顺序逐项对应。工具权限取发起人与成员的交集，写权限需本次单独选择。改动在独立工作树中进行。</small
+      >
+      <section id="assign"></section>
+      <button id="preview" class="primary">核对执行计划</button>
+      <section class="gate" id="review" hidden>
+        <strong>本次提交内容</strong><small id="budget"></small>
+        <div id="detail" class="body"></div>
+        <small
+          >以下操作会先请求打开来源对话，再请求原生工作树确认，执行可能产生模型费用。请逐项核对目标、共享知识和权限。</small
+        >
+        <button class="primary" id="launch">请求原生确认并启动</button>
+      </section>
+    </section>
+    <section id="monitor" hidden>
+      <div class="row between">
+        <button id="link">关联来源对话</button><button class="plain" id="refresh">刷新状态</button>
+      </div>
+      <small id="coverage"></small>
+      <section id="runs"></section>
+      <small
+        >暂停复核、重试、恢复历史批次、Mess
+        通信和交付验收请在来源对话的「任务与记录」操作。已交付报告可经「记忆摘录」提交项目审核。</small
+      >
+    </section>
+  </section>
+</main>
+<script>
+'use strict';
+// project-panel.js
+// collaboration.js
+// templates.js
+function choices(c, id) {
+  $('templates').replaceChildren(
+    ...[...builtins, ...c.templates].map(
+      (v) =>
+        new Option(`${v.definition.description} · ${builtins.includes(v) ? '内置' : 'v' + v.version}`, v.id),
+    ),
+  );
+  $('templates').value = id;
+}
+function row(...children) {
+  const e = node('div', '', 'row between');
+  e.append(...children);
+  return e;
+}
+function button(text, fn, cls = 'plain') {
+  const b = node('button', text, cls);
+  b.onclick = () => {
+    if (b.isConnected && !ctx.busy) fn();
+  };
+  return b;
+}
+function resetPlan(c) {
+  c.preview = null;
+  $('review').hidden = true;
+  $('detail').textContent = $('budget').textContent = '';
+}
+function changed(c) {
+  $('apply').textContent = '载入模板';
+  $('import').textContent = '导入为草稿';
+  resetPlan(c);
+  c.dirty = true;
+  $('json').value = '';
+  $('version').textContent = '当前为未保存草稿。运行前请保存模板。';
+  $('remove').textContent = '删除模板';
+  graph(c);
+}
+function graph(c) {
+  const box = $('graph'),
+    depth = [];
+  box.replaceChildren();
+  for (const t of c.tasks) depth.push(Math.max(0, ...t.deps.map((n) => depth[n - 1] + 1)));
+  for (let i = 0; i <= Math.max(...depth); i++) {
+    const wave = node('div', '', 'wave'),
+      chips = node('div', '', 'line');
+    c.tasks.forEach((t, j) => {
+      if (depth[j] === i)
+        chips.append(
+          node(
+            'span',
+            `#${j + 1} ${t.role || '未命名'}${t.deps.length ? ' ← ' + t.deps.map((n) => '#' + n).join('、') : ''}`,
+            'chip',
+          ),
+        );
+    });
+    wave.append(node('small', `第 ${i + 1} 层`), chips);
+    box.append(wave);
+  }
+  $('summary').textContent = `${c.tasks.length} 步 · 最多并发 ${$('parallel').value}`;
+}
+function editSteps(c) {
+  const list = $('steps'),
+    parallel = $('parallel'),
+    n = Number(parallel.value) || 1;
+  list.replaceChildren();
+  parallel.replaceChildren(
+    ...Array.from({ length: Math.min(c.tasks.length, 6) }, (_, i) => new Option(i + 1, i + 1)),
+  );
+  parallel.value = Math.min(n, parallel.length);
+  $('add').disabled = c.tasks.length >= 8;
+  c.tasks.forEach((t, i) => {
+    const card = node('section', '', 'step');
+    const role = node('input');
+    role.value = t.role;
+    role.placeholder = '角色名称';
+    role.setAttribute('aria-label', `步骤 ${i + 1} 角色`);
+    role.oninput = () => {
+      t.role = role.value;
+      changed(c);
+    };
+    const task = node('textarea');
+    task.value = t.task;
+    task.rows = 2;
+    task.setAttribute('aria-label', `步骤 ${i + 1} 任务`);
+    task.placeholder = '分工与验收条件';
+    task.oninput = () => {
+      t.task = task.value;
+      changed(c);
+    };
+    const top = row(node('strong', `#${i + 1}`));
+    if (c.tasks.length > 1)
+      top.append(
+        button('移除', () => {
+          c.tasks.splice(i, 1);
+          for (const other of c.tasks)
+            other.deps = other.deps.filter((d) => d !== i + 1).map((d) => (d > i + 1 ? d - 1 : d));
+          editSteps(c);
+          changed(c);
+        }),
+      );
+    card.append(top, role, task);
+    if (i) {
+      const deps = node('div', '', 'line');
+      deps.append(node('small', '等待'));
+      for (let d = 1; d <= i; d++) {
+        const label = node('label', '', 'check'),
+          box = node('input');
+        box.type = 'checkbox';
+        box.checked = t.deps.includes(d);
+        box.onchange = () => {
+          t.deps = box.checked ? [...t.deps, d].sort((a, b) => a - b) : t.deps.filter((n) => n !== d);
+          changed(c);
+        };
+        label.append(box, `#${d}`);
+        deps.append(label);
+      }
+      card.append(deps);
+    }
+    list.append(card);
+  });
+  graph(c);
+}
+function selectTemplate(c, v, imported = false) {
+  const data = decode(v);
+  $('apply').textContent = '载入模板';
+  $('import').textContent = '导入为草稿';
+  resetPlan(c);
+  c.tasks = structuredClone(data.tasks);
+  c.current = imported ? null : v;
+  c.dirty = imported;
+  $('title').value = data.title;
+  editSteps(c);
+  $('parallel').value = data.parallel;
+  graph(c);
+  $('json').value = '';
+  $('remove').hidden = imported || builtins.includes(v);
+  $('remove').textContent = '删除模板';
+  $('save').hidden = imported || builtins.includes(v);
+  $('version').textContent = imported
+    ? '导入草稿，请核对后另存。'
+    : builtins.includes(v)
+      ? '内置模板，修改后请另存。'
+      : `项目模板 · v${data.version} · 更新不会改变已提交批次`;
+  $('templates').value = c.current?.id || '';
+}
+function makeTemplate(c, id, version) {
+  const v = template(id, $('title').value.trim(), version, Number($('parallel').value), c.tasks);
+  decode(v);
+  return v;
+}
+async function save(c, copy) {
+  const old = !copy && c.templates.find((x) => x.id === c.current?.id);
+  const v = makeTemplate(c, old ? decode(old).id : 'flow-' + randomId(), old ? old.version + 1 : 1);
+  if (c.templates.some((x) => x !== old && x.definition.description === v.definition.description))
+    throw Error('已有同名项目模板。另存时请修改名称。');
+  const next = old ? c.templates.map((x) => (x === old ? v : x)) : [...c.templates, v];
+  if (next.length > 8) throw Error('每项目最多 8 份自定义模板。');
+  await commit(c, c.key, c.templates, next, []);
+  check(c);
+  c.templates = next;
+  choices(c, v.id);
+  selectTemplate(c, v);
+  message('已保存项目模板 v' + v.version);
+}
+const currentScope = (c) => c.scopes.find((t) => link(t) === $('scope').value);
+const selectedGoal = (c) => c.queue?.items.find((i) => i.id === $('goal').value && !i.batch && !i.ticket && !i.move);
+function team(c) {
+  return currentScope(c)?.bot.teams?.find((g) => g.id === $('team').value);
+}
+function members(c) {
+  const t = currentScope(c),
+    g = team(c);
+  if (!t) throw Error('请先在 Bots 建立发起成员。');
+  if (!g && $('team').value) throw Error('团队已变化，请重新选择。');
+  if (!g) return c.tasks.map(() => t.bot);
+  const list = g.members.map((id) => c.bots.find((b) => b.key === id));
+  if (list.length !== c.tasks.length || !list.every(Boolean) || new Set(list).size !== list.length)
+    throw Error('请核对团队名单，成员应与步骤一一对应。');
+  return list;
+}
+function limits(t, b) {
+  // portable-tools
+  return Math.min(policies.indexOf(t.tools), policies.indexOf(b.tools || 'read'));
+}
+function assign(c) {
+  resetPlan(c);
+  const box = $('assign'),
+    t = currentScope(c);
+  box.replaceChildren();
+  const item = selectedGoal(c);
+  if (item?.starter && (!startupTeam(t, item) || !team(c))) {
+    box.append(node('small', '请载入指定模板并核对原团队名单。', 'error'));
+    return;
+  }
+  const list = members(c);
+  list.forEach((b, i) => {
+    const top = limits(t, b),
+      tools = node('select');
+    tools.setAttribute('aria-label', `步骤 ${i + 1} 工具`);
+    for (const id of policies.slice(0, top + 1)) tools.add(new Option(permissions[id], id));
+    tools.value = top ? 'read' : 'none';
+    tools.onchange = () => resetPlan(c);
+    const card = node('article');
+    card.append(
+      row(node('strong', `#${i + 1} ${c.tasks[i].role}`), node('small', b.name)),
+      node('small', modelName(b.model)),
+      node('p', c.tasks[i].task, 'body'),
+      tools,
+    );
+    box.append(card);
+  });
+}
+function queueOptions(c, preferred) {
+  const list = (c.queue?.items || []).filter((i) => !i.ticket && !i.batch && !i.move);
+  $('goal').replaceChildren(...list.map((i) => new Option(i.text, i.id)));
+  if (list.some((i) => i.id === preferred)) $('goal').value = preferred;
+  showGoal(c);
+}
+async function readScope(c) {
+  clearStaffing();
+  resetPlan(c);
+  const t = currentScope(c);
+  c.queue = null;
+  c.status = '';
+  c.live = null;
+  c.history = [];
+  for (const id of ['goal', 'team', 'assign', 'runs', 'goalText', 'coverage', 'scopeInfo'])
+    $(id).replaceChildren();
+  if (!t) return message('请先在 Bots 创建本机角色。', true);
+  $('scopeInfo').textContent = `${permissions[t.tools]} · ${modelName(t.bot.model)}`;
+  $('team').replaceChildren(
+    new Option('按角色分工 · 使用发起人的模型', ''),
+    ...(t.bot.teams || []).map((g) => new Option(`${g.name} · ${g.members.length} 人`, g.id)),
+  );
+  if (c.tab === 'monitor') return observe(c);
+  if (c.tab === 'events') return;
+  c.queue = await readQueue(c, t);
+  check(c);
+  queueOptions(c);
+  assign(c);
+}
+async function checkQueue(c, t) {
+  await profiles(c);
+  check(c);
+  if (canonical(await readQueue(c, t)) !== canonical(c.queue)) throw Error('队列已变化，请重新读取。');
+  check(c);
+}
+async function persist(c, t, items) {
+  const next = { project: c.project, items };
+  await commit(c, queue(t), c.queue, next, null);
+  check(c);
+  c.queue = next;
+}
+async function enqueue(c) {
+  const t = currentScope(c),
+    text = $('text').value.trim();
+  if (!textOk(text) || !t) throw Error('选择对话并输入 1–900 字节的目标。');
+  await checkQueue(c, t);
+  const list = c.queue?.items || [];
+  if (list.length >= 12 || list.some((i) => !i.batch && i.text === text))
+    throw Error('队列已满或目标重复，请核对。');
+  const id = randomId();
+  await persist(c, t, [...list, { id, text }]);
+  check(c);
+  queueOptions(c, id);
+  $('new').open = false;
+  $('text').value = '';
+  message('已加入待办，尚未派发。');
+}
+function executionPlan(t, v, item, shared, list, policiesUsed, useTeam) {
+  // portable-policy
+  const tasks = decode(v).tasks.map((step, i) => {
+    const b = list[i],
+      tools = policiesUsed[i];
+    if (useTeam && !capTitle(b?.name)) throw Error('请核对团队成员名称。');
+    if (!policies.includes(tools) || policies.indexOf(tools) > limits(t, b))
+      throw Error('工具超出成员或发起人的上限。');
+    return {
+      role: useTeam ? b.name : step.role,
+      task: useTeam ? step.role + ' · ' + step.task : step.task,
+      deps: step.deps,
+      tools,
+      ...(b.model && { model: b.model }),
+    };
+  });
+  const plan = {
+    goal: item.text + shared,
+    tasks,
+    parallel: v.definition.steps[0].arguments.parallel,
+    ...(t.bot.model && { coordinatorModel: t.bot.model }),
+  };
+  const size = bytes(JSON.stringify(plan));
+  if (size > 2400) throw Error(`计划 ${size}/2400 字节，请精简目标、知识或分工。`);
+  return { plan, size };
+}
+const verifyOwnership = (c, t, item) =>
+  checkAssignment(c.project, link(t), item, (key) => get(c, key, null), (a, b) => canonical(a) === canonical(b));
+async function build(c) {
+  const t = currentScope(c),
+    item = selectedGoal(c),
+    v = c.current;
+  if (!t || !item || c.dirty || !v || $('templates').value !== v.id)
+    throw Error('请先保存模板，并选择未派发的目标。');
+  if (item.route && (v.id !== item.route.id || v.version !== item.route.version))
+    throw Error('请载入里程碑指定的工作流版本，或在 Bot 规划重新关联。');
+  await checkQueue(c, t);
+  await verifyOwnership(c, t, item);
+  if (!builtins.includes(v) && !(await templates(c)).some((x) => canonical(x) === canonical(v)))
+    throw Error('模板已更新，请重新读取。');
+  check(c);
+  const startup = item.starter ? await startupRevision(c, t, item) : null;
+  const shared = await selectedKnowledge(c, item);
+  check(c);
+  const list = members(c),
+    fields = [...$('assign').querySelectorAll('select')];
+  const { plan, size } = executionPlan(t, v, item, shared, list, fields.map(f => f.value), !!team(c));
+  return {
+    source: link(t),
+    item: item.id,
+    startup,
+    team: team(c)?.id,
+    template: v.id,
+    version: v.version,
+    plan,
+    size,
+  };
+}
+async function preview(c) {
+  resetPlan(c);
+  const p = await build(c);
+  check(c);
+  c.preview = p;
+  $('budget').textContent =
+    `${$('title').value} · v${p.version} · ${p.size}/2400 字节 · 并发 ${p.plan.parallel}`;
+  $('detail').textContent = [
+    ...(p.team ? [`团队 · ${team(c).name} · 按下列分工、模型和工具范围执行。成员记忆与技能不会自动带入。`] : []),
+    p.plan.goal,
+    ...p.plan.tasks.map(
+      (t, i) =>
+        `#${i + 1} ${t.role} · ${modelName(t.model)} · ${permissions[t.tools]} · ${t.deps.length ? '依赖 ' + t.deps.join(', ') : '独立'}\n${t.task}`,
+    ),
+  ].join('\n\n');
+  $('review').hidden = false;
+  $('review').scrollIntoView({ block: 'nearest' });
+}
+async function openSource(c, t) {
+  await profiles(c);
+  check(c);
+  const r = await call('bot-open', {
+    key: link(t).split(':')[0],
+    title: `Bot · ${t.name}` + (t.topic ? ' · ' + t.title : ''),
+    tools: t.tools,
+    model: t.bot.model,
+  });
+  check(c);
+  if (!r?.opened) throw Error('未确认打开来源对话。');
+}
+async function launch(c) {
+  const p = c.preview,
+    t = currentScope(c),
+    item = selectedGoal(c),
+    g = team(c);
+  if (!p || !item) throw Error('请先核对计划。');
+  resetPlan(c);
+  const verify = async () => {
+    const latest = await build(c);
+    if (latest.startup !== p.startup) throw Error('项目计划已变化，请重新读取。');
+    if (canonical(latest) !== canonical(p)) throw Error('计划或知识已变化，请重新核对。');
+    check(c);
+  };
+  // portable-launch
+  const teamKey = 'flow.team.v1:' + p.source;
+  const priorTeam = g ? await get(c, teamKey, null) : null;
+  await verify();
+  await openSource(c, t);
+  await verify();
+  if (g && canonical(await get(c, teamKey, null)) !== canonical(priorTeam))
+    throw Error('团队回执已变化，请重新核对。');
+  // Same queue reservation and recovery protocol as Bots. Only an explicit
+  // negative acknowledgement can clear a ticket automatically.
+  const ticket = randomId(),
+    workflow = {
+      id: p.template,
+      title: c.current.definition.description,
+      version: p.version,
+      time: Date.now(),
+    };
+  const before = c.queue.items;
+  // Reserve room for the longest host receipt before asking for launch.
+  const bound = before.map((i) => (i === item ? { ...i, workflow, batch: '0'.repeat(64) } : i));
+  if (bytes(JSON.stringify({ project: c.project, items: bound })) > 15360)
+    throw Error('队列空间不足以保存批次编号，请先整理。');
+  try {
+    await persist(
+      c,
+      t,
+      before.map((i) => (i === item ? { ...i, workflow, ticket } : i)),
+    );
+    check(c);
+  } catch (e) {
+    check(c);
+    await tab(c, 'monitor');
+    throw Error('派发前写入未确认，未启动。请核对队列。' + e.message);
+  }
+  try {
+    await verifyOwnership(c, t, item);
+    await checkQueue(c, t);
+  } catch (error) {
+    try { await persist(c, t, before); }
+    catch { throw Error('未派发。队列回执未确认，请重新读取。'); }
+    throw error;
+  }
+  let accepted;
+  try {
+    const receipt = await call('flow-start', { source: p.source, ...p.plan });
+    check(c);
+    if (!batchOk(receipt?.id)) throw Error('未取得有效批次编号。');
+    accepted = receipt.id;
+    await persist(
+      c,
+      t,
+      before.map((i) => (i === item ? { ...i, workflow, batch: accepted } : i)),
+    );
+    check(c);
+    if (g) {
+      await commit(c, teamKey, priorTeam, { batch: accepted, team: g.id, members: g.members }, null);
+    }
+  } catch (e) {
+    check(c);
+    if (!accepted && e.message === '已取消，未提交操作。') {
+      try {
+        await persist(c, t, before);
+      } catch {
+        check(c);
+        await tab(c, 'monitor');
+        throw Error('已取消，待办恢复未确认，请人工核对。');
+      }
+      check(c);
+      queueOptions(c, item.id);
+      message('已取消，待办保留。');
+      return;
+    }
+    queueOptions(c);
+    await tab(c, 'monitor');
+    throw Error(
+      (accepted ? '已启动 ' + accepted + '。' : '派发回执不确定。') + '请核对执行记录，勿重复启动。',
+    );
+  }
+  queueOptions(c);
+  await tab(c, 'monitor');
+  message('已启动批次 ' + accepted + '。');
+}
+const labels = {
+  waiting: '等待依赖',
+  preparing: '准备中',
+  running: '执行中',
+  approval: '待审批',
+  question: '待答复',
+  done: '已交付',
+  failed: '失败',
+  blocked: '阻塞',
+  stopped: '已停止',
+  cancelled: '已取消',
+  reconnecting: '重连中',
+  unknown: '待核对',
+};
+function renderRuns(c, t) {
+  const box = $('runs');
+  const opened = new Set([...box.querySelectorAll('details[open]')].map((e) => e.dataset.worker));
+  box.replaceChildren();
+  $('coverage').textContent = c.status;
+  const items = (c.queue?.items || [])
+    .filter((i) => i.ticket || i.batch)
+    .sort((a, b) => (b.workflow?.time || 0) - (a.workflow?.time || 0));
+  for (const item of items) {
+    const card = node('article', '', 'run'),
+      v = item.workflow;
+    card.dataset.goal=item.id;
+    card.append(
+      node('small', v ? `${v.title} · v${v.version} · ${formatTime(v.time)}` : '队列批次'),
+      node('strong', item.text),
+    );
+    // portable-record
+    if (item.ticket) {
+      card.append(node('small', '回执待核对 · 不会自动重发。到 Bots 核对队列与批次历史。', 'error'));
+      if (
+        c.live?.id &&
+        (c.live.goal === item.text || c.live.goal?.startsWith(item.text + '\nBot 职责与已确认的项目约定：'))
+      )
+        card.append(node('small', '可能关联 ' + c.live.id + '，请在 Bots 确认。'));
+    } else {
+      card.append(node('small', '批次 ' + item.batch));
+      const b = c.live?.id === item.batch ? c.live : null,
+        h = c.history.find((x) => x.id === item.batch);
+      if (b) {
+        if (b.coordinator?.busy || b.coordinator?.error || b.coordinator?.remaining)
+          card.append(
+            node(
+              'small',
+              b.coordinator.error
+                ? '协调者需要人工处理'
+                : `协调者${b.coordinator.busy ? '复核中' : '已授权'} · 剩余 ${b.coordinator.remaining} 轮`,
+            ),
+          );
+        if (b.automation?.active) card.append(node('small', '正在进行团队自动问答，前往来源会话管理。'));
+        const done = b.workers.filter((w) => w.state === 'done' && !w.pending).length;
+        const bar = node('progress');
+        bar.max = b.workers.length;
+        bar.value = done;
+        bar.setAttribute('aria-label', '交付进度');
+        card.append(node('small', `已交付 ${done}/${bar.max}`), bar);
+        if (b.storage_error || b.checking)
+          card.append(node('small', '批次记录需核对，请保留来源窗口。', 'error'));
+        for (const [i, w] of b.workers.entries()) {
+          const step = node('section', '', 'step'),
+            title = row(
+              node('strong', `#${i + 1} ${w.role}`),
+              node('small', w.pending ? '操作中' : labels[w.state] || '待核对'),
+            );
+          step.append(title);
+          // portable-step
+          if (w.deps?.length) step.append(node('small', '依赖 ' + w.deps.map((n) => '#' + n).join('、')));
+          if (['blocked', 'question', 'failed', 'stopped'].includes(w.state) && w.text)
+            step.append(node('p', w.text, 'body'));
+          if (w.state === 'done' && (w.deliveryReport || w.text)) {
+            const report = node('details');
+            report.dataset.worker = b.id + '-' + i + '-' + w.attempt;
+            report.open = opened.has(report.dataset.worker);
+            report.append(node('summary', '查看交付报告'), node('p', w.deliveryReport || w.text, 'body'));
+            step.append(report);
+          }
+          if (w.session && !w.pending)
+            step.append(
+              button(w.state === 'approval' ? '查看审批' : '打开 Worker', () =>
+                act(c, async () => {
+                  await profiles(c);
+                  check(c);
+                  const fresh = await call('flow-state', { source: link(t) });
+                  check(c);
+                  const current = fresh?.workers?.[i];
+                  if (
+                    fresh?.id !== b.id ||
+                    fresh.checking ||
+                    current?.pending ||
+                    current?.session !== w.session ||
+                    current.attempt !== w.attempt ||
+                    current.state !== w.state
+                  )
+                    throw Error('任务已变化，请刷新。');
+                  const r = await call('flow-open', { source: link(t), index: i, id: b.id });
+                  check(c);
+                  if (!r?.opened) throw Error('未确认打开 Worker。');
+                }),
+              ),
+            );
+          card.append(step);
+        }
+      } else
+        card.append(
+          node(
+            'small',
+            h ? `历史快照 · 交付 ${h.done}/${h.total} · 当前进度未知` : '当前进度未知，请核对来源对话。',
+          ),
+        );
+    }
+    box.append(card);
+  }
+  if (!items.length && c.queue) box.append(node('p', '当前队列还没有派发记录。'));
+}
+// Read into a snapshot. A tab, source, project or foreground action can
+// invalidate a slow response without holding the form lock.
+async function observe(c, silent = false) {
+  const t = currentScope(c);
+  if (!t) {
+    $('runs').replaceChildren();
+    $('coverage').textContent = '暂无来源对话。';
+    return;
+  }
+  const request = (c.observation = {});
+  const current = () => c === ctx && c.observation === request && c.tab === 'monitor' && currentScope(c) === t;
+  const snapshot = { live: null, history: [], queue: null, status: '' };
+  try {
+    await profiles(c);
+    if (!current()) return;
+    snapshot.queue = await readQueue(c, t);
+    if (!current()) return;
+    const b = await call('flow-state', { source: link(t) });
+    if (!current()) return;
+    if (
+      b !== null &&
+      (!batchOk(b?.id) ||
+        !Array.isArray(b.workers) ||
+        !b.workers.length ||
+        b.workers.length > 8 ||
+        b.workers.some((w) => typeof w?.state !== 'string' || !Array.isArray(w.deps)))
+    )
+      throw Error('批次记录异常。');
+    snapshot.live = b;
+    snapshot.status = b ? '已关联 · 当前批次 ' + b.id : '已关联 · 暂无当前批次';
+    const runs = await call('flow-state', { source: link(t), history: true }).catch(() => null);
+    if (!current()) return;
+    if (Array.isArray(runs))
+      snapshot.history = runs.filter(
+        (x) =>
+          batchOk(x?.id) &&
+          Number.isInteger(x.done) &&
+          Number.isInteger(x.total) &&
+          x.total > 0 &&
+          x.done >= 0 &&
+          x.done <= x.total,
+      );
+    else snapshot.status += ' · 历史读取失败';
+  } catch (e) {
+    if (!current()) return;
+    snapshot.status = e.message + ' 进度未知。';
+  }
+  if (!current()) return;
+  if (silent && Object.keys(snapshot).every(key => canonical(snapshot[key]) === canonical(c[key]))) return;
+  Object.assign(c, snapshot);
+  renderRuns(c, t);
+}
+const cleanText = textOk;
+// knowledge-dispatch
+async function selectedKnowledge(c, item) {
+  const text = await sharedFacts(item, c.project);
+  check(c);
+  return text;
+}
+// automation.js
+function arm(c) {
+  clearTimeout(timer);
+  if (c === ctx && c.tab === 'events' && c.remaining) {
+    timer = setTimeout(() => inspectEvents(c), 15000);
+    return;
+  }
+  // portable-manual
+  if (
+    c === ctx &&
+    c.tab === 'monitor' &&
+    c.live?.workers.some(
+      (w) => w.pending || ['waiting', 'running', 'preparing', 'reconnecting', 'approval'].includes(w.state),
+    )
+  )
+    timer = setTimeout(async () => {
+      if (ctx !== c || c.busy || c.tab !== 'monitor') return;
+      const pending = observe(c, true);
+      const token = c.observation;
+      try { await pending; }
+      finally { if (ctx === c && c.observation === token && !c.busy) arm(c); }
+    }, 6000);
+}
+async function act(c, fn) {
+  if (!c?.ready || c !== ctx || c.busy) return;
+  clearTimeout(timer);
+  c.observation = null;
+  c.busy = true;
+  $('studio').inert = true;
+  $('studio').setAttribute('aria-busy', 'true');
+  $('reload').disabled = true;
+  message();
+  try {
+    await fn();
+  } catch (e) {
+    if (c === ctx) {
+      resetPlan(c);
+      message(e.message, true);
+    }
+  } finally {
+    if (c === ctx) {
+      c.busy = false;
+      $('studio').inert = false;
+      $('studio').setAttribute('aria-busy', 'false');
+      $('reload').disabled = false;
+      arm(c);
+    }
+  }
+}
+async function tab(c, id) {
+  if (c.tab === 'events' && c.candidate) throw Error('请先提交或放弃当前草稿。');
+  clearEvents(c);
+  clearStaffing();
+  resetPlan(c);
+  c.tab = id;
+  for (const b of $('views').children) {
+    $(b.dataset.tab).hidden = b.dataset.tab !== id;
+    b.setAttribute('aria-pressed', String(b.dataset.tab === id));
+  }
+  $('bind').hidden = id === 'editor';
+  if (id === 'monitor') await observe(c);
+  if (id === 'events') await readScope(c);
+  if (id === 'execute') {
+    $('activeTemplate').textContent =
+      c.current && !c.dirty
+        ? `当前编排 · ${c.current.definition.description} · v${c.current.version}`
+        : '未保存草稿';
+    if (c.dirty || !c.current) message('当前是草稿，运行前请保存为项目模板。', true);
+    else if ($('templates').value !== c.current.id) message('模板选择已变化，请返回编排并载入。', true);
+    await readScope(c);
+  }
+}
+for (const b of $('views').children) b.onclick = () => act(ctx, () => tab(ctx, b.dataset.tab));
+$('next').onclick = () => act(ctx, () => tab(ctx, 'execute'));
+$('studio').oninput = () => {
+  $('reload').textContent = '重新读取';
+};
+$('json').oninput = () => {
+  $('import').textContent = '导入为草稿';
+};
+$('title').oninput = $('parallel').onchange = () => changed(ctx);
+$('add').onclick = () => {
+  if (ctx.tasks.length >= 8) return;
+  ctx.tasks.push({ role: '成员 ' + (ctx.tasks.length + 1), task: '', deps: [] });
+  editSteps(ctx);
+  changed(ctx);
+};
+$('apply').onclick = () =>
+  act(ctx, async () => {
+    const c = ctx,
+      v = [...builtins, ...c.templates].find((x) => x.id === $('templates').value);
+    if (!v) throw Error('请选择模板。');
+    if (c.dirty && $('apply').textContent !== '确认替换') {
+      $('apply').textContent = '确认替换';
+      throw Error('载入会替换当前草稿。');
+    }
+    $('apply').textContent = '载入模板';
+    selectTemplate(c, v);
+  });
+$('templates').onchange = () => ($('apply').textContent = '载入模板');
+$('remove').onclick = () =>
+  act(ctx, async () => {
+    const c = ctx;
+    if (!c.templates.includes(c.current)) return;
+    if ($('remove').textContent === '删除模板') {
+      $('remove').textContent = '确认删除';
+      message('只删除当前项目模板，已启动批次和记录会保留。');
+      return;
+    }
+    const next = c.templates.filter((x) => x !== c.current);
+    await commit(c, c.key, c.templates, next, []);
+    check(c);
+    c.templates = next;
+    choices(c, builtins[0].id);
+    selectTemplate(c, builtins[0]);
+    message('已删除项目模板。');
+  });
+$('copy').onclick = () => act(ctx, () => save(ctx, true));
+$('save').onclick = () => act(ctx, () => save(ctx, false));
+$('export').onclick = () =>
+  act(ctx, async () => {
+    if (ctx.dirty || !ctx.current || ctx.current.id !== $('templates').value)
+      throw Error('请先载入并保存要导出的模板。');
+    $('json').value = JSON.stringify(ctx.current, null, 2);
+    message('已生成模板。仅复制或导入不会执行任务。');
+  });
+$('import').onclick = () =>
+  act(ctx, async () => {
+    const raw = $('json').value;
+    if (bytes(raw) > 65536) throw Error('模板过大。');
+    let v;
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      throw Error('请输入有效 JSON。');
+    }
+    decode(v);
+    if (ctx.dirty && $('import').textContent !== '确认导入') {
+      $('import').textContent = '确认导入';
+      throw Error('导入会替换草稿。');
+    }
+    $('import').textContent = '导入为草稿';
+    selectTemplate(ctx, v, true);
+    message('已导入草稿，未执行。');
+  });
+$('scope').onchange = () => {
+  clearEvents(ctx);
+  $('text').value = '';
+  $('new').open = false;
+  act(ctx, () => readScope(ctx));
+};
+$('goal').onchange = () => showGoal(ctx);
+function showGoal(c) {
+  prepareStaffing(c);
+  resetPlan(c);
+  const i = selectedGoal(c), pinned = !!i?.starter;
+  const wasPinned = $('team').disabled;
+  $('team').disabled = $('staffing').hidden = pinned;
+  if (pinned || wasPinned) {
+    const g = pinned && startupTeam(currentScope(c), i);
+    $('team').value = g && g.members.length === c.tasks.length ? g.id : '';
+    assign(c);
+  }
+  // A write selection belongs only to one conversation, goal and template.
+  const key = canonical([$('scope').value, i?.id, i?.text, c.current?.id, c.current?.version]);
+  if (c.assignment !== key) {
+    c.assignment = key;
+    for (const tools of $('assign').querySelectorAll('select')) {
+      tools.value = tools.querySelector('option[value="read"]') ? 'read' : 'none';
+    }
+  }
+  $('goalText').textContent = i
+    ? i.text + (pinned ? ' · 首阶段按原团队顺序执行' : '') + (i.route ? ` · 指定 ${i.route.title} v${i.route.version}` : '') + (i.refs?.length ? ` · 已选 ${i.refs.length} 条项目知识` : '')
+    : '请选择有待办的对话，或新建待办。';
+}
+$('team').onchange = () => act(ctx, async () => { $('ranking').replaceChildren();assign(ctx); });
+$('enqueue').onclick = () => act(ctx, () => enqueue(ctx));
+$('preview').onclick = () => act(ctx, () => preview(ctx));
+$('launch').onclick = () => act(ctx, () => launch(ctx));
+$('link').onclick = () =>
+  act(ctx, async () => {
+    const c = ctx,
+      t = currentScope(c);
+    if (!t) throw Error('请选择对话。');
+    await openSource(c, t);
+    await observe(c);
+  });
+$('refresh').onclick = () => act(ctx, () => observe(ctx));
+$('reload').onclick = () => {
+  // portable-draft
+  if ((ctx?.starting || ctx?.candidate || ctx?.dirty || $('text').value || $('json').value) && $('reload').textContent !== '确认重读') {
+    $('reload').textContent = '确认重读';
+    message('重读会丢弃未保存的草稿。', true);
+    return;
+  }
+  reload();
+};
+async function load(w, startup) {
+  clearTimeout(timer);
+  $('views').hidden=false;$('kickoff').hidden=true;$('kickoff').replaceChildren();
+  const project = profileKey(w),
+    c = (ctx = { workspace:w, project, key: project.replace('bots.v1', 'pipelines.v1'), scopes: [], checkProfiles: true });
+  clearEvents(c);
+  clearStaffing();
+  $('studio').hidden = true;
+  $('studio').inert = false;
+  $('studio').setAttribute('aria-busy', 'false');
+  $('reload').disabled = false;
+  $('reload').textContent = '重新读取';
+  $('project').textContent = w?.project?.name || '';
+  message();
+  for (const id of [
+    'templates',
+    'scope',
+    'team',
+    'steps',
+    'runs',
+    'assign',
+    'goal',
+    'graph',
+    'goalText',
+    'scopeInfo',
+    'coverage',
+    'version',
+    'summary',
+    'activeTemplate',
+  ])
+    $(id).replaceChildren();
+  for (const id of ['title', 'text', 'json']) $(id).value = '';
+  $('new').open = $('exchange').open = false;
+  resetPlan(c);
+  if (!project || bytes(c.key) > 128) return message('请连接并选择本机项目。');
+  try {
+    c.bots = await profiles(c);
+    c.templates = await templates(c);
+    check(c);
+    for (const b of c.bots) {
+      if (
+        !policies.includes(b.tools || 'read') ||
+        b.chats?.length > 5 ||
+        new Set((b.chats || []).map((t) => t.id)).size !== (b.chats || []).length ||
+        !Array.isArray(b.teams || []) ||
+        (b.teams || []).length > 5 ||
+        new Set((b.teams || []).map((g) => g?.id)).size !== (b.teams || []).length ||
+        (b.teams || []).some(
+          (g) => !idOk(g?.id) || !Array.isArray(g.members) || g.members.length < 2 || g.members.length > 8,
+        )
+      )
+        throw Error('请在 Bots 核对配置。');
+      for (const t of [{ id: '', title: '主对话' }, ...(b.chats || [])])
+        c.scopes.push({
+          bot: b,
+          key: b.key,
+          name: b.name,
+          tools: b.tools || 'read',
+          topic: t.id,
+          title: t.title,
+        });
+    }
+    $('scope').replaceChildren(...c.scopes.map((t) => new Option(label(t), link(t))));
+    choices(c, builtins[0].id);
+    selectTemplate(c, builtins[0]);
+    c.ready = true;
+    await tab(c, 'editor');
+    if (startup) {
+      try { await selectStartup(c, startup); }
+      catch (e) {
+        check(c);
+        await tab(c, 'editor');
+        check(c);
+        message('记录已保存，请检查团队与队列。' + e.message, true);
+      }
+    } else await fromCenter(c,'goal',async(p,item)=>{
+      const t=c.scopes.find(t=>link(t)===p.source);
+      if(!t)throw Error('来源已变化。');
+      if (item.move) throw Error('原任务已锁定，请在 Bot 收件箱核对。');
+      $('scope').value=p.source;
+      if(item.batch){
+        await tab(c,'monitor');
+        check(c);
+        const card=c.queue?.items.some(i=>canonical(i)===canonical(item))&&[...$('runs').children].find(el=>el.dataset.goal===item.id);
+        if(card){card.prepend(node('strong','协作中心定位'));$('runs').prepend(card);}
+        return message(card?'已定位执行记录，请核对当前状态。':'记录已变化，请重新定位。',!card);
+      }
+      const pin=item.route;
+      const v=pin?[...builtins,...c.templates].find(v=>v.id===pin.id&&v.version===pin.version):recommend(item,c.templates)[0];
+      if(!v)throw Error('模板已更新，请在 Bot 规划重新关联。');
+      selectTemplate(c,v);
+      await tab(c,'execute');
+      check(c);
+      if(!c.queue?.items.some(i=>canonical(i)===canonical(item))){
+        await tab(c,'editor');throw Error('待办已变化，请重新定位。');
+      }
+      queueOptions(c,item.id);
+      if (!item.starter) {
+        $('team').value = bestTeam(c,t,c.tasks,item.text)?.group.id || '';
+        assign(c);
+      } else if (!team(c)) throw Error('首阶段名单已变化，请核对原团队。');
+      message('已从协作中心载入待办。请核对模板、成员和权限，尚未派发。');
+    });
+    check(c);
+    $('studio').hidden = false;
+  } catch (e) {
+    if (c === ctx) message(e.message, true);
+  }
+}
+addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</html>

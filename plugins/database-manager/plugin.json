@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "database-manager",
+  "version": "0.2.0",
+  "name": "SQLite 查询",
+  "nameEn": "SQLite Explorer",
+  "descriptionZh": "检查项目 SQLite 结构、索引和外键，执行参数化只读查询与查询计划。",
+  "descriptionEn": "Inspect SQLite columns, indexes and foreign keys, run parameterized reads and inspect query plans.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "SQLite 查询",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "SQLite 查询",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在可信项目准备无隐私数据的 demo.sqlite，启用 work-sqlite-read-v2 技能。"
+    ],
+    "screenshots": [
+      {
+        "file": "schema.png",
+        "alt": "查看表结构的请求",
+        "steps": [
+          "输入 demo.sqlite，选择列出表和视图。"
+        ],
+        "expect": "路径和操作预览"
+      },
+      {
+        "file": "query.png",
+        "alt": "编辑只读查询",
+        "steps": [
+          "输入 SELECT name FROM products LIMIT 10。"
+        ],
+        "expect": "可核对的请求内容"
+      },
+      {
+        "file": "result.png",
+        "alt": "会话中查看结果",
+        "steps": [
+          "写入草稿，核对后发送。"
+        ],
+        "expect": "会话中可见列名和查询结果"
+      },
+      {
+        "file": "plan.png",
+        "alt": "核对参数化查询计划",
+        "steps": [
+          "选择查看查询计划，填写 SELECT name FROM products WHERE id = ? 和参数 [42]。"
+        ],
+        "expect": "预览包含 plan、SQL 和参数列表。"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "kind": "skill",
+      "name": "work-sqlite-read-v2",
+      "version": "0.2.0",
+      "source": {
+        "type": "bundled",
+        "path": "resources/work-sqlite-read-v2"
+      }
+    }
+  ]
+}

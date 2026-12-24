@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "log-diagnostics",
+  "version": "0.2.0",
+  "title": "日志诊断",
+  "description": "筛选文本和结构化日志，限时跟踪，识别追加或替换并比较基线。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "日志诊断",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "read": {
+      "capability": "desktop.files.read",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

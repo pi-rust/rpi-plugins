@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "id": "project-knowledge",
+  "version": "0.2.0",
+  "name": "项目知识库",
+  "nameEn": "Project Knowledge",
+  "descriptionZh": "检索项目文档，自选行范围，核验并重新定位变动的引用。",
+  "descriptionEn": "Find project documents, select line ranges, verify and relocate citations.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "项目知识库",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "项目知识库",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "准备包含两份 UTF-8 文档的 docs 目录。"
+    ],
+    "screenshots": [
+      {
+        "file": "search.png",
+        "alt": "文档检索",
+        "steps": [
+          "在 docs 搜索部署"
+        ],
+        "expect": "列出命中文档和行号"
+      },
+      {
+        "file": "quote.png",
+        "alt": "引用预览",
+        "steps": [
+          "打开并加入一条引用"
+        ],
+        "expect": "看到引用原文与文件摘要"
+      },
+      {
+        "file": "stale.png",
+        "alt": "过期保护",
+        "steps": [
+          "修改原文后检查引用"
+        ],
+        "expect": "提示重新选取，阻止写入过期引用"
+      },
+      {
+        "file": "relocate.png",
+        "alt": "核对引用新位置",
+        "steps": [
+          "选取唯一片段，在文件开头增加一行后检查引用"
+        ],
+        "expect": "显示新旧行号，核对更新前不能写入草稿"
+      }
+    ]
+  }
+}

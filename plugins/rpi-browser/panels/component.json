@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "rpi-browser",
+  "version": "0.4.0",
+  "title": "Chromium",
+  "description": "请求本机 Chromium 原生视图。由桌面启动 Chromium，网站不会运行在插件 HTML 中。",
+  "panels": [{ "id": "agent", "slot": "inspector.tabs", "title": "Chromium", "entry": "agent.html", "protocol": 1 }],
+  "actions": { "chromium": { "capability": "desktop.chromium", "localOnly": true } }
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "file-compare",
+  "version": "0.2.0",
+  "title": "文件与目录对比",
+  "description": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "文件与目录对比",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "list": {
+      "capability": "desktop.files.list",
+      "localOnly": true
+    },
+    "read": {
+      "capability": "desktop.files.read",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "save": {
+      "capability": "desktop.files.save",
+      "localOnly": true
+    }
+  }
+}

@@ -46,7 +46,7 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 
 `promptTemplate` 使用 `command`、`label`、`text`，在桌面斜杠菜单中填入草稿，`command` 省略 `/`。`settingsPanel` 使用 `title` 和 1–8 个 `{ "label": "…", "text": "…" }` 字段，在插件卡片显示只读内容。扩展的原生命令在 rpi 会话加载后可用，SDK 版本和动态库 ABI 随所支持的 rpi 版本验证。评审示例使用 SDK `0.31.0`，以 rpi `0.35.0` 验证。
 
-v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口。支持 `sidebar.rail.actions` 的宿主还可在窗口最左侧图标栏显示 `icon: "clock"`。入口使用 `openPanel` 打开同一插件的 `inspector.tabs` 页签。[定时任务清单](../plugins/job-scheduler/plugin.json)
+v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口。支持 `sidebar.rail.actions` 的宿主还可在窗口最左侧图标栏显示 `icon: "clock"`。图标入口使用 `openPanel` 打开同一插件的 `inspector.tabs` 右侧页签，或在支持 `sidebar.tabs` 的 WorkrPi 0.1.72 开发构建中打开独立左栏。组件清单和插件贡献必须使用相同的面板 ID 和挂载点。[定时任务清单](../plugins/job-scheduler/plugin.json)
 
 可在插件目录加入 `panels/component.json`。它的 ID 和版本与插件清单一致，`panels[].entry` 指向 `panels/` 下的 HTML，单个入口上限 64 KiB。打包器收录组件清单和声明的 HTML。会调用宿主能力的面板需要支持交互桥和对应能力的 WorkrPi。[定时任务宿主接入](../plugins/job-scheduler/HOST_INTEGRATION.md)
 
@@ -110,7 +110,7 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包
 ```sh
 cargo build --release --locked --workspace --target aarch64-apple-darwin
 mkdir -p build/native/macos-aarch64
-cp target/aarch64-apple-darwin/release/libreview_extension.dylib build/native/macos-aarch64/
+cp target/aarch64-apple-darwin/release/*.dylib build/native/macos-aarch64/
 python3 scripts/pack.py --target macos-aarch64
 ```
 

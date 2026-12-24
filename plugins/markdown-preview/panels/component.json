@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "markdown-preview",
+  "version": "0.2.0",
+  "title": "Markdown 预览",
+  "description": "预览项目 Markdown，按章节提问，实时编辑并经确认保存。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "Markdown 预览",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "read": {
+      "capability": "desktop.files.read",
+      "localOnly": true
+    },
+    "search": {
+      "capability": "desktop.files.search",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "save": {
+      "capability": "desktop.files.save",
+      "localOnly": true
+    }
+  }
+}

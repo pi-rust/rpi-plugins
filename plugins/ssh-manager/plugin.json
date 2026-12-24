@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "ssh-manager",
+  "version": "0.2.0",
+  "name": "SSH 诊断",
+  "nameEn": "SSH Diagnostics",
+  "descriptionZh": "在已核实的主机查看系统、负载、根分区或指定 systemd 服务状态。",
+  "descriptionEn": "Check system, load, disk or a named systemd service on a verified SSH host.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "SSH 诊断",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "SSH 诊断",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "使用已独立验证的测试主机和只读账号。"
+    ],
+    "screenshots": [
+      {
+        "file": "host.png",
+        "alt": "主机设置",
+        "steps": [
+          "填写主机与用户名"
+        ],
+        "expect": "显示完整地址和端口"
+      },
+      {
+        "file": "check.png",
+        "alt": "检查范围",
+        "steps": [
+          "选择根分区用量"
+        ],
+        "expect": "预览 disk"
+      },
+      {
+        "file": "draft.png",
+        "alt": "请求确认",
+        "steps": [
+          "写入草稿"
+        ],
+        "expect": "保留在当前项目会话草稿"
+      },
+      {
+        "file": "service.png",
+        "alt": "服务状态",
+        "steps": [
+          "选择服务状态，填写 demo.service"
+        ],
+        "expect": "预览只包含已核对的主机、账号、端口和单个服务"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "kind": "skill",
+      "name": "work-ssh-check-v2",
+      "version": "0.2.0",
+      "source": {
+        "type": "bundled",
+        "path": "resources/work-ssh-check-v2"
+      }
+    }
+  ]
+}

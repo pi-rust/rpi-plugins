@@ -1,0 +1,12 @@
+#memberSessions > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#memberSessions[open] > summary { margin-bottom: 10px; }
+#memberCount { color: var(--muted); font-size: 12px; font-weight: 400; }
+#memberRoster:empty, #memberOrigin:empty, #memberEvents:empty { display: none; }
+#memberRoster button { max-width: 100%; white-space: normal; }
+#memberRoster button[aria-pressed=true] { border-color: var(--accent); }
+#memberBound { display: grid; gap: 8px; }
+#memberResources { white-space: pre-wrap; margin-top: 6px; }
+#memberStop { color: var(--red); }

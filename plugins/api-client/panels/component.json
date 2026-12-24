@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "api-client",
+  "version": "0.2.0",
+  "title": "API 调试",
+  "description": "从项目加载 GET 检查，验证多个 JSON 字段，支持离线样本与统计报告。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "API 调试",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "get": {
+      "capability": "desktop.network.get",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "read": {
+      "capability": "desktop.files.read",
+      "localOnly": true
+    }
+  }
+}

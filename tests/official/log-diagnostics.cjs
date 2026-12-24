@@ -1,0 +1,41 @@
+const panel=require('./panel.cjs');
+const assert=require('node:assert/strict');
+let content='warn sample\nERROR token=private\nerror demo <script>\n',sha='a',draft,denied=false;
+panel('log-diagnostics',async(action,args)=>{
+  if(action==='draft'){draft=args.text;return {inserted:true}}
+  assert.equal(action,'read');
+  assert.equal(args.path,'demo.log');
+  if(denied)throw Error('读取被拒绝');
+  return {content,sha256:sha.repeat(64)};
+},async({$,click,wait,calls})=>{
+  await $('#path').fill('../demo.log');await click('load');
+  await wait('#message','相对路径');assert.equal(calls.length,0);
+  await $('#path').fill('demo.log');await click('load');
+  await wait('#count','2 行');assert(!(await $('#matches').innerText()).includes('private'));
+  await click('save');sha='b';content='error demo\n';
+  await click('insert');await wait('#message','日志已变');assert(!draft);
+  await click('load');await wait('#change','变化 -1');
+  await wait('#trend','截断或轮转');
+  await $('#q').fill('demo');await wait('#change','条件已变');
+  await click('insert');await wait('#message','已追加');
+  assert(!draft.includes('demo'));
+  await $('#q').fill('');sha='c';content='ERROR\n'.repeat(18);await click('load');
+  await wait('#page','1 / 2');await click('next');await wait('#page','2 / 2');
+  await click('watch');
+  sha='d';content+='{"level":"info","message":"error recovered"}\n{"severity":"ERROR","message":"oops"}\n';
+  await wait('#trend','新增 2 行');await wait('#totals','19 错误行');
+  await click('watch');await wait('#watchState','已停止');
+  sha='e';content='{"levelname":"WARNING","to\\u006ben":"private"}\nERROR pass\x1b[32mword: private\n';
+  await click('load');await wait('#totals','隐藏 2 行');
+  await wait('#totals','1 警告行');
+  assert(!(await $('#matches').innerText()).includes('private'));
+  await click('watch');denied=true;
+  await wait('#message','读取被拒绝');
+  assert(await $('#review').isHidden());
+  assert(await $('#watch').isDisabled());
+  assert.equal(await $('#matches').textContent(),'');
+  denied=false;
+  content='-----BEGIN PRIVATE KEY-----';await click('load');await wait('#message','私钥');
+  assert(await $('#review').isHidden());
+  await click('clear');assert.equal(await $('#path').inputValue(),'');
+}).catch(err=>{console.error(err);process.exitCode=1});

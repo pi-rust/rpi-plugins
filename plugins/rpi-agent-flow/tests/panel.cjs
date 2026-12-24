@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const engine = process.env.BROWSER || 'chromium';
-const html = fs.readFileSync(path.join(__dirname, '../panels/flow.html'), 'utf8');
+const html = fs.readFileSync(path.join(process.argv[4] || path.resolve(__dirname, '..'), 'panels/flow.html'), 'utf8');
 assert.ok(Buffer.byteLength(html) <= 64 * 1024);
 const bridge = fs.readFileSync(process.argv[2], 'utf8');
 const output = fs.readFileSync(process.argv[3], 'utf8');
@@ -41,7 +41,11 @@ async function main() {
               if (action === 'draft') {
                 window.drafts.push(args.text);
                 value = { inserted: true };
-              } else if (action === 'session') value = { value: { activity: 'inactive' } };
+              } else if (action === 'bots-get' && args.key === 'flow.focus.v1') {
+                window.focusReads = (window.focusReads || 0) + 1;
+                value = { found: true, value: { time: Date.now(), ...window.hint } };
+              }
+              else if (action === 'session') value = { value: { activity: 'inactive' } };
               else if (action === 'trace') value = { messages: window.messages };
               else if (action === 'flow-state') {
                 if(args.roomPage && window.readFailure){
@@ -124,9 +128,38 @@ async function main() {
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') });
     };
     await frame.getByText('会话空闲').waitFor();
+    if (!html.includes(' data-compat>')) {
+      const worker = { role:'审查', state:'failed', attempt:2, session:'fixture', activity:[], deps:[], text:'', task:'核对' };
+      // The only effect of a fresh, matching pointer is keyboard focus.
+      for (const [n, change] of [{time:0},{attempt:1},{state:'done'},{id:'other'},{}].entries()) {
+        await page.evaluate(({n, change, worker}) => {
+          const id = `test-${n}`;
+          window.hint = {id, index:0, attempt:2, state:'failed', ...change};
+          workInspectorPanelEvent(JSON.stringify({type:'hostState',field:'agentFlow',value:{id,base:'abc',goal:'test',workers:[worker]}}));
+        },{n, change, worker});
+        await page.waitForFunction(n => window.focusReads === n + 1,n);
+        await find('.live-worker').waitFor();
+        if (n === 4) await find('.live-worker.located:focus').waitFor();
+        else assert.equal(await find('.live-worker.located').count(), 0);
+      }
+      const uuid='782e751f-8655-408f-878d-6f8705bd39bb';
+      for(const [n, change] of [{time:0},{room:'not-a-room'},{},{id:'wrong'}].entries()) {
+        await page.evaluate(({n,change,worker,uuid})=>{
+          const id=`room-${n}`;
+          window.hint={id,index:9,room:uuid,...change};
+          workInspectorPanelEvent(JSON.stringify({type:'hostState',field:'agentFlow',value:{id,base:'abc',goal:'test',workers:[worker]}}));
+        },{n,change,worker,uuid});
+        await page.waitForFunction(n => window.focusReads === n+6,n);
+        await find('#mess').waitFor({state:n===1||n===2?'visible':'hidden'});
+        assert.equal(await find('#roomId').inputValue(),n===2?uuid:'');
+      }
+      assert.equal(await page.evaluate(()=>window.operations),undefined);
+      await click('#composeTab');
+    }
     await click('#example');
     assert.equal(await find('.task').count(), 3);
     assert.equal(await find('#graph .stage').count(), 2);
+    await require('./theme.cjs')(page,find,()=>screenshot('flow-dark'));
     await screenshot('compose');
     await click('#auto summary');
     await click('#split');

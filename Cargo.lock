@@ -167,76 +167,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "desktop-compare"
-version = "0.1.0"
-dependencies = [
- "rpi-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "desktop-cost-meter"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-git"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-markdown"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-notes"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-pomodoro"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-ports-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "fs2",
- "rpi-plugin-sdk",
- "serde",
- "serde_json",
- "tempfile",
- "token-usage-core",
-]
-
-[[package]]
-name = "desktop-session-search"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
-name = "desktop-taskboard"
-version = "0.1.0"
-dependencies = [
- "desktop-ports-core",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1290,14 +1220,6 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
-
-[[package]]
-name = "token-usage-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde_json",
-]
 
 [[package]]
 name = "tokio"

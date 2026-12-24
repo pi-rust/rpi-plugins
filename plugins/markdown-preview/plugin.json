@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "id": "markdown-preview",
+  "version": "0.2.0",
+  "name": "Markdown 预览",
+  "nameEn": "Markdown Preview",
+  "descriptionZh": "预览项目 Markdown，按章节提问，实时编辑并经确认保存。",
+  "descriptionEn": "Preview Markdown, ask about sections, edit with live preview and confirm saves.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "Markdown 预览",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Markdown 预览",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在项目中准备包含分级标题、表格、代码块、外链和任务清单的 README.md。"
+    ],
+    "screenshots": [
+      {
+        "file": "preview.png",
+        "alt": "README 的安全预览",
+        "steps": [
+          "在项目树打开 Markdown 预览，读取 README.md。"
+        ],
+        "expect": "显示标题和表格"
+      },
+      {
+        "file": "outline.png",
+        "alt": "通过目录跳转",
+        "steps": [
+          "选择第二个标题。"
+        ],
+        "expect": "对应章节显示在视野中"
+      },
+      {
+        "file": "source.png",
+        "alt": "对照源码",
+        "steps": [
+          "切换到源码页。"
+        ],
+        "expect": "显示 Markdown 原文"
+      },
+      {
+        "file": "editing.png",
+        "alt": "实时编辑并对照 Markdown 渲染",
+        "steps": [
+          "读取 README.md，点击编辑，添加二级标题和一行正文，不保存。"
+        ],
+        "expect": "源码、未保存提示和实时预览均显示。"
+      }
+    ]
+  }
+}

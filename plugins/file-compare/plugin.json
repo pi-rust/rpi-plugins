@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "id": "file-compare",
+  "version": "0.2.0",
+  "name": "文件与目录对比",
+  "nameEn": "File Compare",
+  "descriptionZh": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
+  "descriptionEn": "Compare files and directories, resolve three-way conflicts and confirm replacement of the left file.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "文件与目录对比",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "文件与目录对比",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "准备 old 和 new 两个项目子目录，放入同名且部分内容不同的文本。"
+    ],
+    "screenshots": [
+      {
+        "file": "folders.png",
+        "alt": "两个目录的变更汇总",
+        "steps": [
+          "切换为目录模式并比较 old 和 new。"
+        ],
+        "expect": "变更清单与未检查项目数量"
+      },
+      {
+        "file": "lines.png",
+        "alt": "按行显示新增与删除",
+        "steps": [
+          "选择一项已修改的文本。"
+        ],
+        "expect": "左右行号与增删标记"
+      },
+      {
+        "file": "review.png",
+        "alt": "准备差异复核请求",
+        "steps": [
+          "点击准备复核。"
+        ],
+        "expect": "两份文件的路径和摘要"
+      },
+      {
+        "file": "merge.png",
+        "alt": "三方冲突选择和合并结果",
+        "steps": [
+          "在共同基准的两个副本中分别改写同一行。选择三方合并，填入三个项目路径后预览。",
+          "选择保留右侧，停留在预览，不保存。"
+        ],
+        "expect": "一处冲突已处理，完整结果中显示右侧修改。"
+      }
+    ]
+  }
+}

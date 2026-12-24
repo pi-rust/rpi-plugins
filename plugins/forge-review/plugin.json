@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "forge-review",
+  "version": "0.2.0",
+  "name": "托管平台审查",
+  "nameEn": "GitHub and GitLab Review",
+  "descriptionZh": "核对 GitHub 或 GitLab 的 Issue、分支、提交与 CI，阻止混用过期提交。",
+  "descriptionEn": "Review issues, branches and CI with revision checks for GitHub and GitLab.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "托管平台审查",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "托管平台审查",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "使用获准公开的测试仓库和已知编号。"
+    ],
+    "screenshots": [
+      {
+        "file": "issue.png",
+        "alt": "Issue 请求",
+        "steps": [
+          "选择 GitHub 并输入仓库与编号"
+        ],
+        "expect": "预览只读 Issue 请求"
+      },
+      {
+        "file": "change.png",
+        "alt": "合并请求",
+        "steps": [
+          "选择 GitLab 及合并请求"
+        ],
+        "expect": "预览平台与 MR 编号"
+      },
+      {
+        "file": "draft.png",
+        "alt": "审查草稿",
+        "steps": [
+          "写入草稿"
+        ],
+        "expect": "会话未自动发送"
+      },
+      {
+        "file": "revision.png",
+        "alt": "锁定提交",
+        "steps": [
+          "解析获准的测试 MR 链接并填写完整提交摘要"
+        ],
+        "expect": "请求预览显示仓库、MR 编号与头提交摘要"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "kind": "skill",
+      "name": "work-forge-read-v2",
+      "version": "0.2.0",
+      "source": {
+        "type": "bundled",
+        "path": "resources/work-forge-read-v2"
+      }
+    }
+  ]
+}

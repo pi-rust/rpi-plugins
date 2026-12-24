@@ -1,0 +1,65 @@
+<style>
+/* include theme.css */
+label{display:grid;gap:4px}
+</style>
+<header><h1>托管平台审查</h1><small>只读 · 本机会话</small></header>
+<section class="stack">
+  <details><summary>从链接填写</summary>
+    <label>公开站点的 Issue、PR 或 MR 链接<input id="link" type="url" autocomplete="off" placeholder="https://github.com/team/demo/pull/12"></label>
+    <button id="parse">解析并替换表单</button>
+  </details>
+  <label>平台<select id="platform"><option value="github">github.com · gh</option><option value="gitlab">gitlab.com · glab</option></select></label>
+  <label>仓库路径<input id="repo" spellcheck="false" placeholder="team/project"></label>
+  <label>查询对象<select id="kind"><option value="issue">Issue</option><option value="change">PR / MR 与 CI</option></select></label>
+  <label>编号<input id="number" type="number" min="1" max="2147483647" placeholder="42"></label>
+  <label id="revision" hidden>期望的头提交 SHA · 可选<input id="sha" spellcheck="false" placeholder="填写完整的 40 或 64 位提交摘要">
+    <small>读取前后复核变更。状态缺失、过期或截断时不能确认全部通过。</small></label>
+  <small>使用本机已登录的 CLI。仅查询指定编号的摘要，不下载评论、发布评审或合并代码。</small>
+  <small>请求和结果可能发送给模型，请仅使用允许共享的目标和数据。</small>
+</section>
+<section class="stack">
+  <h2>请求预览</h2><pre class="box" id="preview"></pre>
+  <button id="insert" class="primary" disabled>写入草稿</button>
+  <small>需启用 work-forge-read-v2、read 和 bash。核对后发送，在会话中查看结果。</small>
+</section>
+<p role="status" id="message">正在连接…</p>
+<script>
+'use strict';
+/* include client.js */
+/* include local-request.js */
+function validate(repo,platform,number){
+  const parts=repo.split('/');
+  if(parts.length<2||parts.length>(platform==='github'?2:8)||parts.some(p=>!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(p)||p.endsWith('.')))throw Error('请填写组织和仓库路径，例如 team/project。');
+  if(!Number.isInteger(number)||number<1||number>2147483647)throw Error('请填写有效编号。');
+}
+function start(){
+  requestPanel('work-forge-read-v2',()=>{
+    if($('link').value.trim())throw Error('请先解析链接或清空链接再手动填写。');
+    const platform=$('platform').value,repo=$('repo').value,kind=$('kind').value,number=Number($('number').value);
+    $('revision').hidden=kind!=='change';
+    validate(repo,platform,number);
+    const sha=kind==='change'?$('sha').value.trim().toLowerCase():'';
+    if(sha&&!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))throw Error('请使用完整的 40 或 64 位十六进制提交摘要。');
+    return {platform,repo,kind,number,...(sha?{sha}:{})};
+  });
+  $('link').oninput=()=>{
+    if(!$('link').value){$('repo').oninput();return}
+    $('insert').disabled=true;
+    $('preview').textContent='请先解析链接并核对目标。';
+  };
+  $('parse').onclick=()=>{
+    const link=$('link').value.trim();
+    const gh=/^https:\/\/github\.com\/([^?#]+)\/(issues|pull)\/([1-9]\d*)\/?$/.exec(link);
+    const gl=/^https:\/\/gitlab\.com\/([^?#]+)\/-\/(issues|merge_requests)\/([1-9]\d*)\/?$/.exec(link);
+    try{
+      if(!gh&&!gl)throw Error('仅接受 github.com 或 gitlab.com 的完整链接，去掉参数与片段。');
+      const [,repo,kind,n]=gh||gl,platform=gh?'github':'gitlab';
+      validate(repo,platform,Number(n));
+      $('repo').value=repo;$('platform').value=platform;
+      $('number').value=n;$('kind').value=kind==='issues'?'issue':'change';
+      $('sha').value=$('link').value='';
+      $('repo').oninput();
+    }catch(e){$('insert').disabled=true;message(e.message,true)}
+  };
+}
+</script>

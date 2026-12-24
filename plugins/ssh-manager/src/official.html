@@ -1,0 +1,41 @@
+<style>
+/* include theme.css */
+label{display:grid;gap:4px}
+</style>
+<header><h1>SSH 诊断</h1><small>只读 · 本机会话</small></header>
+<section class="stack">
+  <label>主机名或 IPv4<input id="host" placeholder="dev.example.org" spellcheck="false"></label>
+  <label>远程账号<input id="user" autocomplete="off" placeholder="dev" spellcheck="false"></label>
+  <label>端口<input id="port" type="number" min="1" max="65535" value="22"></label>
+  <label>执行一项检查<select id="check"><option value="system">系统版本 · uname -sr</option><option value="load">运行时间与负载 · uptime</option><option value="disk">根分区用量 · df -Pk /</option><option value="service">systemd 服务状态</option></select></label>
+  <label id="unit" hidden>服务全名<input id="service" placeholder="example.service" spellcheck="false"><small>仅查询加载、运行、子状态与结果，不读取环境变量和日志。</small></label>
+  <small>仅限已在本机 known_hosts 核验的主机。使用默认公钥认证，忽略 SSH 配置、代理跳转和转发。不接受密码或自定义命令。</small>
+  <small>请求和结果可能发送给模型，请仅使用允许共享的目标和数据。</small>
+</section>
+<section class="stack">
+  <h2>请求预览</h2><pre class="box" id="preview"></pre>
+  <button id="insert" class="primary" disabled>写入草稿</button>
+  <small>需启用 work-ssh-check-v2、read 和 bash。核对后发送，在会话中查看结果。</small>
+</section>
+<p role="status" id="message">正在连接…</p>
+<script>
+'use strict';
+/* include client.js */
+/* include local-request.js */
+function start(){
+  requestPanel('work-ssh-check-v2',()=>{
+    const host=$('host').value,user=$('user').value,port=Number($('port').value),check=$('check').value;
+    $('unit').hidden=check!=='service';
+    if(host.length>253||host.split('.').some(part=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part)))throw Error('请填写主机名或 IPv4。');
+    if(/^[.0-9]+$/.test(host)&&(host.split('.').length!==4||host.split('.').some(p=>Number(p)>255||String(Number(p))!==p)))throw Error('请使用完整的 IPv4 地址。');
+    if(!/^[a-z_][a-z0-9_-]{0,31}$/i.test(user))throw Error('请填写远程账号。');
+    if(!Number.isInteger(port)||port<1||port>65535)throw Error('请输入 1–65535 之间的端口。');
+    if(check==='service'){
+      const service=$('service').value;
+      if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}\.service$/.test(service))throw Error('填写单个以 .service 结尾的普通服务名。');
+      return {host,user,port,check,service};
+    }
+    return {host,user,port,check};
+  });
+}
+</script>

@@ -14,7 +14,7 @@ Draft a code review plan in a WorkrPi session or display a checklist using the n
 
 ## Install and use
 
-Use WorkrPi 0.1.38 or a newer compatible version. Open **Settings → Integrations → Resource Catalog → Plugins** and import the Review Workbench release TAR. The local rpi node must be ready.
+Use WorkrPi 0.1.38 or a newer compatible version. Build a local `review-workbench` TAR and import it from **Settings → Integrations → Resource Catalog → Plugins**. The local rpi node must be ready. [Local packaging instructions](../../docs/PLUGIN_SPEC.md#本地构建和导入)
 
 - Select `/review-plan` in the composer to draft a request covering expected behavior, edge cases, and regression tests. Add details of the changes under review.
 - In the local project's resource settings, enable the review package, skill, and `review-workbench-extension-0-1-2` as needed. Run `/review-checklist` in a session with the extension loaded.

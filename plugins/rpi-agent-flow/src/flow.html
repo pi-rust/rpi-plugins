@@ -5,25 +5,26 @@
   <title>rpi-agent-flow</title>
   <style>
     :root {
-      color-scheme: light dark;
-      --bg: #f6f8fc;
-      --card: white;
-      --fg: #15233b;
-      --line: #dce2eb;
-      --muted: #586782;
-      --accent: #355ec7;
+      color-scheme: light;
+      --bg: #fff;
+      --card: #f2f2f2;
+      --fg: #202020;
+      --line: #e3e3e3;
+      --muted: #6b6b6b;
+      --accent: #202020;
       --green: #087860;
-      --red: #bb3933;
+      --red: #a03c35;
       --gold: #986000;
       --soft: color-mix(in srgb, var(--accent) 9%, var(--card));
     }
     :root[data-theme='dark'] {
-      --bg: #131821;
-      --card: #1d2430;
-      --fg: #e7edf8;
-      --muted: #a5b3ca;
-      --line: #354051;
-      --accent: #93b3ff;
+      color-scheme: dark;
+      --bg: #191919;
+      --card: #2c2c2c;
+      --fg: #eee;
+      --muted: #aaa;
+      --line: #373737;
+      --accent: #eee;
       --green: #5dd8b6;
       --red: #ff9288;
       --gold: #f2c56e;
@@ -48,7 +49,7 @@
     main {
       max-width: 880px;
       margin: auto;
-      padding: 18px 16px 32px;
+      padding: 12px 12px 24px;
     }
     h1,
     h2,
@@ -56,8 +57,7 @@
       margin: 0;
     }
     h1 {
-      font-size: 18px;
-      letter-spacing: -0.5px;
+      font-size: 15px;
     }
     h2 {
       font-size: 14px;
@@ -92,18 +92,21 @@
       font: inherit;
       color: inherit;
       border: 1px solid var(--line);
-      background: var(--card);
-      border-radius: 8px;
+      background: var(--bg);
+      border-radius: 6px;
       min-width: 0;
       max-width: 100%;
-      padding: 7px 10px;
+      padding: 5px 8px;
     }
     button,
     select {
       cursor: pointer;
     }
     button {
-      font-weight: 550;
+      font-weight: 500;
+      font-size: 12px;
+      min-height: 28px;
+      padding: 4px 8px;
     }
     textarea {
       display: block;
@@ -128,8 +131,8 @@
     }
     button.primary,
     button.primary:hover:not(:disabled) {
-      background: var(--accent);
-      color: var(--card);
+      background: var(--fg);
+      color: var(--bg);
       border-color: transparent;
     }
     .link {
@@ -150,9 +153,9 @@
       place-items: center;
       background: var(--soft);
       color: var(--accent);
-      border-radius: 10px;
-      width: 34px;
-      height: 34px;
+      border-radius: 6px;
+      width: 28px;
+      height: 28px;
     }
     .badge,
     .chip {
@@ -201,8 +204,8 @@
     .box {
       border: 1px solid var(--line);
       background: var(--card);
-      border-radius: 12px;
-      padding: 14px;
+      border-radius: 6px;
+      padding: 10px;
     }
     .box textarea,
     .box input {
@@ -226,7 +229,7 @@
     .info {
       padding: 10px 12px;
       background: var(--soft);
-      border-radius: 8px;
+      border-radius: 6px;
       color: var(--accent);
     }
     #notice,
@@ -235,12 +238,12 @@
     }
     #runs .ticket {
       background: var(--bg);
-      border-radius: 8px;
+      border-radius: 6px;
     }
     #changes article {
       padding: 12px;
       background: var(--bg);
-      border-radius: 9px;
+      border-radius: 6px;
       gap: 6px;
     }
     #output,
@@ -248,7 +251,7 @@
       background: var(--card);
       margin: 6px 0;
       padding: 10px;
-      border-radius: 8px;
+      border-radius: 6px;
       font:
         12px/1.55 ui-monospace,
         monospace;
@@ -422,7 +425,7 @@
     #team {
       padding: 12px;
       background: var(--bg);
-      border-radius: 9px;
+      border-radius: 6px;
     }
     #goal {
       min-height: 82px;
@@ -448,7 +451,10 @@
     summary {
       cursor: pointer;
       color: var(--accent);
-      font-weight: 550;
+      font-weight: 500;
+      font-size: 12px;
+      min-height: 28px;
+      padding: 4px 8px;
     }
     .team,
     .focus,
@@ -512,7 +518,7 @@
     .attention {
       background: color-mix(in srgb, var(--gold) 6%, var(--card));
       padding: 10px;
-      border-radius: 8px;
+      border-radius: 6px;
     }
     .panes {
       display: grid;
@@ -531,7 +537,7 @@
     .worker-result {
       padding: 10px;
       background: var(--soft);
-      border-radius: 8px;
+      border-radius: 6px;
     }
     @media (min-width: 700px) {
       .team {
@@ -563,7 +569,7 @@
     .answer {
       background: var(--bg);
       padding: 10px;
-      border-radius: 8px;
+      border-radius: 6px;
       max-height: 190px;
       overflow: auto;
     }
@@ -635,7 +641,7 @@
       flex: 1;
       min-width: 166px;
       background: var(--soft);
-      border-radius: 10px;
+      border-radius: 6px;
       padding: 10px;
     }
     .mail,
@@ -643,7 +649,8 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr);
     }
-    .live-worker:focus {
+    .live-worker:focus,
+    .located {
       outline: 2px solid var(--accent);
     }
     .live-worker:has(.question) {
@@ -680,7 +687,7 @@
       padding: 12px;
       gap: 6px;
       background: var(--bg);
-      border-radius: 8px;
+      border-radius: 6px;
     }
     #roomMessages p,
     #claimBody {
@@ -710,7 +717,7 @@
             <circle cx="5" cy="18" r="2.5" />
             <circle cx="19" cy="12" r="2.5" /></svg
         ></span>
-        <h1>rpi-agent-flow</h1>
+        <h1>任务与记录</h1>
         <button class="minor" id="recent" hidden>批次历史</button>
       </div>
       <span class="badge dot" id="activity">连接中</span>
@@ -742,7 +749,7 @@
           <button class="minor" id="extend">＋ 追加任务</button>
           <button class="minor" id="digest">写入汇总草稿</button>
         </div>
-        <small>点右栏的全屏按钮可展开工作台。审批请在独立会话中处理。</small>
+        <small>右栏可全屏。请在独立会话中审批。</small>
       </div>
       <section class="box stack" id="coach" hidden>
         <div class="row between">
@@ -752,6 +759,7 @@
             <button id="coordinate" class="minor"></button>
           </div>
         </div>
+        <small>授权后每轮任务结束时自动审阅公开报告，最多 3 轮。暂停不打断当前轮。答复和追加任务须另行确认。</small>
         <p id="advice"></p>
         <div id="suggestions" class="row"></div>
       </section>
@@ -762,7 +770,7 @@
         </div>
         <div id="joinRoom" class="stack">
           <button id="createRoom" class="primary">一键创建本机团队</button>
-          <small>自动创建临时房间和成员身份，仅限本机。断开后清理。也可连接已加入的房间。</small>
+          <small>本机临时房间和成员身份在断开后清理。也可连接已有房间。</small>
           <input id="roomId" placeholder="房间 UUID（不要填写邀请或凭据）" aria-label="房间 UUID" />
           <div class="row">
             <select id="roomKind" class="grow" aria-label="房间身份">
@@ -919,9 +927,9 @@
           <summary>按团队目标自动拆分</summary>
           <div class="stack" style="margin-top: 10px">
             <button id="delegate" class="primary" disabled>交给协调者 · 写入执行草稿</button>
-            <small>发送后由主 Agent 拆分并执行。只使用上方目标、并发和权限，下方手动分工不参与。</small>
+            <small>主 Agent 按上方目标、并发和权限拆分执行，忽略手动分工。</small>
             <button id="split" disabled>仅拆分 · 写入规划草稿</button>
-            <small>先审阅再运行。在「协作与记录」中打开计划并调整。</small>
+            <small>在「协作与记录」审阅调整后运行。</small>
           </div>
         </details>
       </div>
@@ -931,7 +939,7 @@
       </div>
       <div id="graph" class="graph" hidden></div>
       <div id="tasks" class="stack"></div>
-      <p id="empty" class="help">每项任务由一位独立 Agent 执行。可添加多个任务，给后续任务勾选依赖。</p>
+      <p id="empty" class="help">每项由独立 Agent 执行。后续任务可勾选依赖。</p>
       <div class="stack actionbar" id="footer" hidden>
         <div class="row between">
           <small id="bytes"></small><small id="sendHint">先核对会话草稿，再发送</small>
@@ -958,6 +966,10 @@
   <script>
     'use strict';
     const $ = (id) => document.getElementById(id);
+    const clear = node => node.replaceChildren();
+    const pressed = (node, value) => node.setAttribute('aria-pressed', value);
+    const aria = (node, value) => node.setAttribute('aria-label', value);
+    const center = node => node.scrollIntoView({block:'center'});
     const bytes = (s) => new TextEncoder().encode(s).length;
     const el = (tag, cls, text) => {
       const node = document.createElement(tag);
@@ -992,7 +1004,7 @@
             reject(
               new Error(
                 ['flow-start', 'flow-control'].includes(action)
-                  ? '确认超时，请核对活动和会话列表，勿重复启动。'
+                  ? '确认超时，请核对会话，勿重复启动。'
                   : action === 'draft'
                     ? '写入结果未知，请先核对会话草稿。'
                     : '读取超时，请刷新。',
@@ -1007,11 +1019,11 @@
     }
     function showRecords(open) {
       $('workers').hidden = true;
-      $('workersTab').setAttribute('aria-pressed', 'false');
+      pressed($('workersTab'), 'false');
       $('compose').hidden = open;
       $('records').hidden = !open;
-      $('composeTab').setAttribute('aria-pressed', String(!open));
-      $('historyTab').setAttribute('aria-pressed', String(open));
+      pressed($('composeTab'), String(!open));
+      pressed($('historyTab'), String(open));
       notice();
       if (open) refresh();
       window.scrollTo(0, 0);
@@ -1062,7 +1074,7 @@
       const row = el('div', 'policy'),
         label = el('label', '', lead ? '协调者模型' : '模型');
       const model = el('select', 'model');
-      model.setAttribute('aria-label', role + '模型');
+      aria(model, role + '模型');
       model.choice = choice;
       populateModels(model);
       model.onchange = () => {
@@ -1075,7 +1087,7 @@
       else {
         const tools = el('select', 'tools');
         const help = el('label', '', '工具范围');
-        tools.setAttribute('aria-label', role + '工具范围');
+        aria(tools, role + '工具范围');
         for (const [value, name] of Object.entries(toolNames)) tools.add(new Option(name, value));
         tools.value = choice.tools || 'default';
         tools.onchange = () => {
@@ -1187,7 +1199,7 @@
       if (bytes(JSON.stringify(wire)) > 2400) return '请将计划精简到 2400 字节以内。';
     }
     function graph(target, list) {
-      target.replaceChildren();
+      clear(target);
       target.hidden = !list.length;
       const levels = [],
         stages = [];
@@ -1236,7 +1248,7 @@
             ? '已有批次运行中'
             : `创建工作树并执行 · ${p.tasks.length} 项`;
         $('permission').textContent =
-          '每项从当前 HEAD 创建新分支和本机 RPI 会话，按成员选择模型和工具。未提交修改不会复制，依赖只传报告和路径，不自动合并。';
+          '每项从当前 HEAD 创建新分支和本机 RPI 会话，按成员选择模型和工具。不复制未提交修改。依赖只传报告和路径，不自动合并。';
       }
       graph($('graph'), p.tasks);
     }
@@ -1253,7 +1265,7 @@
     };
     function renderTasks() {
       $('auto').open = tasks.length === 0;
-      $('tasks').replaceChildren();
+      clear($('tasks'));
       $('empty').hidden = !!tasks.length;
       $('footer').hidden = !tasks.length;
       $('count').textContent = tasks.length ? `任务分工 · ${tasks.length}/8` : '手动分工';
@@ -1265,11 +1277,11 @@
           remove = el('button', 'minor', '移除');
         role.value = t.role;
         role.placeholder = '角色';
-        role.setAttribute('aria-label', `任务 ${i + 1} 角色`);
+        aria(role, `任务 ${i + 1} 角色`);
         task.value = t.task;
         task.rows = 2;
         task.placeholder = '具体任务、文件范围和验收要求';
-        task.setAttribute('aria-label', `任务 ${i + 1} 分工`);
+        aria(task, `任务 ${i + 1} 分工`);
         role.oninput = () => {
           t.role = role.value;
           edit();
@@ -1475,9 +1487,9 @@
       function pick(ids) {
         item.selection = ids;
         buttons.forEach((b, i) =>
-          b.setAttribute('aria-pressed', String(ids.length ? ids.includes(i - 1) : i === 0)),
+          pressed(b, String(ids.length ? ids.includes(i - 1) : i === 0)),
         );
-        main.replaceChildren();
+        clear(main);
         if (!ids.length) {
           const inbox = el('div', 'box stack');
           inbox.append(line(el('h2', '', '协调者收件箱'), el('small', '', '按交付时间')));
@@ -1536,7 +1548,7 @@
         const panes = el('div', 'panes');
         if (p.tasks.length > 1) {
           const compare = el('select', 'minor');
-          compare.setAttribute('aria-label', '对比另一项');
+          aria(compare, '对比另一项');
           compare.add(new Option('对比另一项…', ''));
           names.forEach((name, i) => {
             if (i !== ids[0]) compare.add(new Option(name, String(i)));
@@ -1612,7 +1624,7 @@
         const b = action('', 'member', () => pick([i]));
         b.append(el('span', 'status ' + rows[i].state), el('span', 'name', name));
         b.title = name + ' · ' + labels[rows[i].state];
-        b.setAttribute('aria-label', b.title);
+        aria(b, b.title);
         buttons.push(b);
         rail.append(b);
       });
@@ -1621,7 +1633,7 @@
     }
     function renderRecord() {
       const board = $('board');
-      board.replaceChildren();
+      clear(board);
       const item = items[$('history').selectedIndex];
       if (!item) {
         const empty = el('div', 'box empty');
@@ -1722,7 +1734,7 @@
         cursor = page.nextCursor;
         $('older').hidden = !cursor;
         const list = $('history');
-        list.replaceChildren();
+        clear(list);
         list.hidden = !items.length;
         items.forEach((r, i) =>
           list.add(
@@ -1805,7 +1817,7 @@
       view = next;
       compactKey = '';
       for (const btn of $('views').querySelectorAll('button'))
-        btn.setAttribute('aria-pressed', String(btn.dataset.view === view));
+        pressed(btn, String(btn.dataset.view === view));
       $('stream').hidden = view !== 'grid';
       $('compact').hidden = ['grid', 'git', 'room'].includes(view);
       $('mess').hidden = view !== 'room';
@@ -1833,8 +1845,10 @@
       switchView('grid');
       const card = $('stream').children[i];
       if (!card) return;
-      card.scrollIntoView({ block: 'center' });
+      center(card);
       card.focus({ preventScroll: true });
+      card.classList.add('located');
+      setTimeout(() => card.classList.remove('located'), 4000);
     }
     function renderCompact() {
       if (!batch || ['grid', 'git', 'room'].includes(view)) return;
@@ -1849,7 +1863,7 @@
       if (compactKey === token) return;
       compactKey = token;
       const container = $('compact');
-      container.replaceChildren();
+      clear(container);
       container.className = view;
       const ticket = (i) => {
         const w = ws[i],
@@ -1935,10 +1949,13 @@
         }
       }
     }
+    let reviewDraft;
     $('extend').onclick = () => {
+      reviewDraft=null;
       target = -1;
       const editor = $('workerEditor');
       editor.hidden = false;
+      // relay-add
       editor.dataset.operation = 'add';
       editor.dataset.id = batch.id;
       $('extra').hidden = false;
@@ -1961,7 +1978,10 @@
       $('sendWorker').textContent = '创建新任务';
       $('extraRole').focus();
     };
+    // relay-code
     function messageWorker(index) {
+      // relay-reset
+      reviewDraft=null;
       $('extra').hidden = true;
       $('forward').hidden = false;
       const w = batch.workers[index];
@@ -1981,19 +2001,25 @@
       });
       $('instruction').value = '';
       $('instruction').focus();
-      editor.scrollIntoView({ block: 'center' });
+      center(editor);
     }
+    let changingReview=false;
     $('coordinate').onclick = async () => {
+      if(changingReview)return;
+      changingReview=true;
+      const id=batch.id;
       const c = batch.coordinator;
       $('coordinate').disabled = true;
       try {
         const operation = c.remaining ? 'pause' : 'coordinate';
         const result = await call('flow-control', { id: batch.id, operation, index: 8, attempt: c.revision });
+        if(id!==batch.id)return;
         if (!result?.submitted) throw Error('请先核对协调状态。');
         notice();
       } catch (e) {
-        notice(e.message, true);
+        if(id===batch.id)notice(e.message, true);
       } finally {
+        changingReview=false;
         renderReview();
       }
     };
@@ -2003,17 +2029,17 @@
       const c = batch.coordinator;
       $('coach').hidden = !c;
       if (!c) return;
-      $('coordinate').disabled =
+      $('coordinate').disabled = changingReview || ((batch.automation?.active||batch.storage_error)&&!c.remaining) ||
         batch.integration?.verification?.status === 'running' ||
         !batch.base ||
         batch.checking ||
         (c.busy && !c.remaining);
-      $('coordinate').textContent = c.remaining ? '暂停后续复核' : '开启自动复核';
+      $('coordinate').textContent = c.remaining ? '暂停后续复核' : c.busy?'等待本轮结束':c.revision?'重新授权复核':'开启自动复核';
       $('openReview').hidden = !c.session;
       $('reviewState').textContent =
         modelLabel(batch.coordinatorModel) +
         ' · ' +
-        (c.busy ? `第 ${c.round} 轮复核中` : c.remaining ? '已开启' : '已暂停') +
+        (c.busy ? `第 ${c.round} 轮复核中` : c.error?'需人工核对': c.remaining ? '已开启' : c.revision?'已暂停或预算已用完':'未开启') +
         ` · 剩余 ${c.remaining} 轮`;
       const a = c.advice,
         box = $('suggestions');
@@ -2021,31 +2047,39 @@
       $('advice').textContent =
         c.error ||
         a?.summary ||
-        (c.busy ? '正在核对提问、阻塞与交付…' : '每轮任务结束后生成建议，最多 3 轮。发送前由你确认。');
-      box.replaceChildren();
-      if (!a || batch.checking) return;
+        (c.busy ? '正在核对提问、阻塞与交付…' : c.remaining?'等待本轮任务结束。':'核对后可授权自动复核。');
+      clear(box);
+      if (!a || batch.checking || c.busy || c.error || batch.storage_error) return;
       for (const r of a.replies) {
         const i = r.worker - 1;
         box.append(
           action(`编辑给 ${memberName(batch.workers[i], i)} 的答复`, 'minor', () => {
+            if (!$('workerEditor').hidden) return notice('请先处理当前成员草稿。',true);
             messageWorker(i);
+            reviewDraft=JSON.stringify(c);
             $('instruction').value = r.text;
           }),
         );
       }
-      if (a.next)
+      if (a.next && batch.workers.length<8)
         box.append(
           action('编辑后续分工', 'minor', () => {
+            if($('extend').disabled)return;
+            if (!$('workerEditor').hidden) return notice('请先处理当前成员草稿。',true);
             $('extend').click();
+            reviewDraft=JSON.stringify(c);
+            extraPolicy.tools='none';
+            $('extraPolicy').querySelector('.tools').value='none';
             $('extraRole').value = a.next.role;
             $('instruction').value = a.next.task;
             for (const n of $('extraDeps').querySelectorAll('input'))
               n.checked = a.next.deps.includes(+n.value);
-            $('workerEditor').scrollIntoView({ block: 'center' });
+            center($('workerEditor'));
           }),
         );
     }
     $('dismiss').onclick = () => {
+      // relay-dismiss
       $('workerEditor').hidden = true;
       target = -1;
     };
@@ -2058,6 +2092,8 @@
       $('forward').value = '';
     };
     $('sendWorker').onclick = () => {
+      if(reviewDraft && (batch.checking || batch.storage_error || JSON.stringify(batch.coordinator)!==reviewDraft))
+        return notice('复核状态已改变，请保留需要的文字并重新核对建议。',true);
       const editor = $('workerEditor'),
         w = batch.workers[target];
       if (editor.dataset.operation === 'add' && editor.dataset.id === batch.id) {
@@ -2083,6 +2119,7 @@
       $('sendWorker').disabled = true;
       const w = batch.workers[index];
       try {
+        // relay-check
         const r = await call('flow-control', {
           id: batch.id,
           index,
@@ -2119,8 +2156,8 @@
     function showWorkers() {
       showRecords(false);
       $('compose').hidden = true;
-      $('composeTab').setAttribute('aria-pressed', 'false');
-      $('workersTab').setAttribute('aria-pressed', 'true');
+      pressed($('composeTab'), 'false');
+      pressed($('workersTab'), 'true');
       $('workers').hidden = false;
     }
     $('workersTab').onclick = showWorkers;
@@ -2164,7 +2201,7 @@
         const key = [batch.checking, w.attempt, w.pending, w.session, w.state].join('/');
         if (key !== last) {
           last = key;
-          actions.replaceChildren();
+          clear(actions);
           if (batch.checking && !['running', 'approval'].includes(w.state))
             actions.append(el('small', '', '正在核对批次…'));
           else if (w.pending) actions.append(el('small', '', '等待节点回执…'));
@@ -2208,7 +2245,7 @@
       selected = [];
     function resetGit() {
       selected = [];
-      $('changes').replaceChildren();
+      clear($('changes'));
       $('integrate').hidden = true;
     }
     function renderGit() {
@@ -2353,7 +2390,7 @@
       try {
         await call('flow-control', { id: batch.id, token: batch.integration.token, operation, ...args });
         notice();
-        if (args.text) $('coach').scrollIntoView({ block: 'center' });
+        if (args.text) center($('coach'));
       } catch (e) {
         notice(e.message, true);
       } finally {
@@ -2394,11 +2431,11 @@
         : '';
       $('revokePeer').hidden = !a?.active;
       $('leaveRoom').disabled = $('postRoom').disabled = !!a?.active;
-      const key = JSON.stringify([r?.key, a?.active, ws.map((w) => [w.attempt, w.state, w.pending])]);
+      const key = JSON.stringify([batch.id, r?.key, a?.active, ws.map((w) => [w.attempt, w.state, w.pending])]);
       if (key === routeKey) return;
       routeKey = key;
       const box = $('routes');
-      box.replaceChildren();
+      clear(box);
       const available = (from, to) =>
         human &&
         ws[from]?.state === 'question' &&
@@ -2492,7 +2529,7 @@
         readStatus();
         roomItems = [];
         retryPost = null;
-        $('roomMessages').replaceChildren();
+        clear($('roomMessages'));
         $('roomText').value = '';
         $('assign').checked = false;
         $('mention').replaceChildren(new Option('全体成员', ''));
@@ -2547,7 +2584,7 @@
       roomItems = roomItems.concat(page.messages).slice(-32);
       const box = $('roomMessages'),
         follow = box.scrollHeight - box.scrollTop - box.clientHeight < 35;
-      box.replaceChildren();
+      clear(box);
       for (const m of roomItems) {
         const row = el('article', 'stack');
         let label = `#${m.seq} · ${m.sender.name}`;
@@ -2670,7 +2707,9 @@
       const fresh = batch?.id !== data.id;
       if (fresh) {
         $('dismiss').click();
-        $('stream').replaceChildren();
+        $('roomId').value='';
+        $('roomKind').value='human';
+        clear($('stream'));
         cards = list.map((w, i) => workerCard(data.id, i, w));
       }
       batch = data;
@@ -2700,7 +2739,35 @@
       $('workersTab').hidden = false;
       if (fresh) switchView('grid');
       else renderCompact();
-      if (fresh && !dirty) showWorkers();
+      if (fresh && !dirty) {
+        showWorkers();
+        // Navigation only. Never call a room control from a saved hint.
+        call('bots-get', { key: 'flow.focus.v1' })
+          .then(({ value: h }) => {
+            if (
+              !h || h.id !== data.id || batch.id !== h.id || dirty || $('workers').hidden ||
+              view !== 'grid' || !Number.isInteger(h.time) || Math.abs(Date.now() - h.time) > 120000
+            ) return;
+            // relay-focus
+            if (h.index === 9) {
+              if (!batch.room && !$('roomId').value && typeof h.room === 'string' &&
+                  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(h.room)) {
+                $('roomId').value = h.room;
+                $('roomKind').value = 'human';
+              }
+              switchView('room');
+              center($('mess'));
+            } else if (h.index === 8 && batch.coordinator){
+              if(h.revision!==batch.coordinator.revision)notice('复核已更新，请核对当前建议。',true);
+              center($('coach'));
+            }
+            else if (Number.isInteger(h.index)) {
+              const w = batch.workers[h.index];
+              if (w && !w.pending && w.attempt === h.attempt && w.state === h.state) focusWorker(h.index);
+            }
+          })
+          .catch(() => {});
+      }
       update();
     }
     $('closeSaved').onclick = () => ($('saved').hidden = true);
@@ -2761,11 +2828,11 @@
         if (!receipt?.id) throw Error('没有启动回执，请在侧栏核对再重试。');
         showWorkers();
         if (batch?.id !== receipt.id) {
-          $('stream').replaceChildren();
+          clear($('stream'));
           $('batchGoal').textContent = p.goal;
           $('batchStatus').textContent = '已提交，等待首个事件…';
           $('batchBase').textContent = '';
-          $('liveBar').replaceChildren();
+          clear($('liveBar'));
         }
       } catch (e) {
         notice(e.message, true);
@@ -2787,13 +2854,13 @@
       port = event.ports[0];
       port.onmessage = ({ data }) => {
         if (data?.type === 'theme') {
-          if (['dark', 'light'].includes(data.mode)) {
-            document.documentElement.dataset.theme = data.mode;
-            document.documentElement.style.colorScheme = data.mode;
-          }
-          for (const key of ['--bg', '--card', '--fg', '--muted', '--line', '--accent']) {
+          if (!['dark', 'light'].includes(data.mode)) return;
+          const root = document.documentElement;
+          root.dataset.theme = data.mode;
+          for (const key of ['--bg', '--card', '--fg', '--muted', '--line', '--accent', '--red', '--green', '--gold']) {
             const value = data.values?.[key];
-            if (/^#[0-9a-f]{8}$/i.test(value)) document.documentElement.style.setProperty(key, value);
+            if (/^#[0-9a-f]{8}$/i.test(value)) root.style.setProperty(key, value);
+            else root.style.removeProperty(key);
           }
         } else if (data?.type === 'hostState' && data.field === 'agentFlow') observeFlow(data.value);
         else if (data?.type === 'hostState' && data.field === 'session') observe(data.value);

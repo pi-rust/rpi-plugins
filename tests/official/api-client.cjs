@@ -1,0 +1,98 @@
+const panel=require('./panel.cjs');
+const assert=require('node:assert/strict');
+let response={status:200,text:'{"list":[{"a/b":42,"title":"<script>x</script>"}]}'}, draft;
+let plan={version:1,method:'GET',url:'https://example.org/user/{{id}}?lang=zh',
+  status:200,checks:[{pointer:'/list/0/a~1b',expected:42},{pointer:'/ok',expected:true}]};
+panel('api-client',async (action,args)=>{
+  if(action==='draft'){draft=args.text;return {inserted:true}}
+  if(action==='read'){
+    assert.deepEqual(args,{path:'checks/demo.json',offset:0});
+    const content=JSON.stringify(plan);
+    return {content,sha256:require('node:crypto').createHash('sha256').update(content).digest('hex')};
+  }
+  assert.equal(action,'get');
+  assert.deepEqual(args,{url:'https://example.org/user/a%2Fb?lang=zh'});
+  if(!response)throw Error('操作已取消');
+  return response;
+},async ({$,calls,click,wait,snap})=>{
+  await wait('#target','填写');
+  for(const url of ['http://example.org','https://localhost/','https://127.0.0.1','https://example.org/?token=private','https://test@example.org','https://example.org:8080']){
+    await $('#url').fill(url);
+    assert(await $('#send').isDisabled());
+  }
+  await $('#url').fill('https://example.org/user/{{id}}?lang=zh');
+  await $('#vars input').fill('a/b');
+  await $('#field').check();
+  await $('#expected').fill('42');
+  await $('#pointer').fill('/list/0/a~1b');
+  assert.equal(calls.length,0);
+  await click('send');
+  await wait('#outcome','验证通过');
+  await click('format');
+  assert.equal(await $('#body script').count(),0);
+  await snap('ok');
+  await $('#expected').fill('41');
+  assert(await $('#result').isHidden());
+  await click('send');
+  await wait('#detail','不匹配');
+  await click('prepare');await click('insert');
+  await wait('#message','已追加');
+  assert(draft.includes('验证失败')&&!/example|title|list|42|41/.test(draft));
+  response={status:200,text:'{"list":[],"list":[]}'};
+  await click('send');
+  await wait('#detail','不是可安全核对');
+  response={status:404,text:'Not Found'};
+  await $('#field').uncheck();await click('send');
+  await wait('#outcome','404 · 验证失败');
+  response=null;await click('send');
+  await wait('#message','取消');
+  assert(await $('#result').isHidden());
+  assert(await $('#send').isEnabled());
+  const count=()=>calls.filter(c=>c.action==='get').length, before=count();
+  await $('summary').first().click();
+  await $('#file').fill('checks/demo.json');await click('load');
+  await wait('#source','demo.json');
+  assert(await $('#send').isDisabled());
+  assert(await $('#checks input').isEnabled());
+  assert(await $('#checks textarea').isEnabled());
+  await $('#vars input').fill('a/b');
+  await click('export');
+  assert.deepEqual(JSON.parse(await $('#config').inputValue()),plan);
+  assert.equal(count(),before);
+  response={status:200,text:'{"list":[{"a/b":42}],"ok":true}'};
+  await $('summary').last().click();
+  await $('#sample').fill(response.text);
+  await click('simulate');
+  await wait('#outcome','未发请求');
+  await wait('#detail','2 / 2');
+  await click('prepare');await click('insert');
+  await wait('#message','已追加');
+  assert(draft.includes('未执行网络请求')&&!draft.includes('list'));
+  plan.status=201;
+  await click('send');
+  await wait('#message','文件已变化');
+  assert.equal(count(),before);
+  plan.status=200;
+  await click('send');
+  await wait('#outcome','验证通过');
+  await wait('#detail','2 / 2');
+  await snap('checks');
+  await click('add');
+  await $('#checks input').last().fill('/ok');
+  await $('#checks textarea').last().fill('false');
+  await click('send');
+  await wait('#message','请勿重复');
+  assert.equal(count(),before+1);
+  await $('#url').fill('https://other.example.org/user/{{id}}');
+  assert.equal(await $('#vars input').inputValue(),'');
+  await $('#url').fill('https://example.org/a/%2E./b');
+  assert(await $('#send').isDisabled());
+  plan.method='POST';
+  await $('#url').fill('https://example.org/user/test');
+  await click('load');
+  await wait('#message','GET 配置');
+  assert(await $('#send').isDisabled());
+  await click('clear');
+  assert.equal(await $('#config').inputValue(),'');
+  assert.equal(await $('#sample').inputValue(),'');
+}).catch(err=>{console.error(err);process.exitCode=1});

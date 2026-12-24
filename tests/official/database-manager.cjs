@@ -1,0 +1,40 @@
+const panel=require('./panel.cjs');
+const assert=require('node:assert/strict');
+let draft;
+panel('database-manager',async (action,args)=>{
+  assert.equal(action,'draft');
+  draft=args.text;
+  return {inserted:true};
+},async ({$,calls,click,wait})=>{
+  await $('#preview').filter({hasText:/./}).waitFor();
+  assert(await $('#insert').isDisabled());
+  await $('#path').fill('../bad.sqlite');
+  assert(await $('#insert').isDisabled());
+  await $('#path').fill('test.db');
+  await wait('#preview','schema');
+  await $('#mode').selectOption('query');
+  await $('#sql').fill('delete from users');
+  assert(await $('#insert').isDisabled());
+  const expected={path:'test.db',mode:'query',sql:'SELECT "<script>"',limit:20};
+  await $('#sql').fill(expected.sql);
+  await wait('#preview','SELECT');
+  assert.equal(calls.length,0);
+  await click('insert');
+  await wait('#message','已追加');
+  assert(draft.includes('work-sqlite-read-v2'));
+  assert.deepEqual(JSON.parse(draft.split('\n').at(-1)),expected);
+  await $('#mode').selectOption('table');
+  await $('#table').fill('orders');
+  await wait('#preview','"table":"orders"');
+  await $('#mode').selectOption('plan');
+  await $('#sql').fill('SELECT id FROM orders WHERE name=?');
+  await $('#params').fill('[{"x":2}]');
+  assert(await $('#insert').isDisabled());
+  await $('#params').fill('[9007199254740992]');
+  assert(await $('#insert').isDisabled());
+  await $('#params').fill('["演示"]');
+  await click('insert');
+  await wait('#message','已追加');
+  assert.deepEqual(JSON.parse(draft.split('\n').at(-1)),{path:'test.db',mode:'plan',
+    sql:'SELECT id FROM orders WHERE name=?',limit:20,params:['演示']});
+}).catch(err=>{console.error(err);process.exitCode=1});

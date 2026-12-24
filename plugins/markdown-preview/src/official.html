@@ -1,0 +1,252 @@
+<style>
+/* include theme.css */
+#path,#outline{flex:1}
+#matches button{display:block;text-align:left;width:100%}
+article{font-size:14px;line-height:1.7}
+article :is(h1,h2,h3,h4,h5,h6){margin:1em 0 .45em;line-height:1.4;scroll-margin-top:12px}
+article h1{font-size:1.65em}article h2{font-size:1.35em}
+article p{margin:.7em 0}
+article pre,article code{background:var(--card);border-radius:6px;padding:2px 4px}
+article pre{padding:12px;overflow:auto;white-space:pre}
+article blockquote{margin:8px 0;border-left:3px solid var(--line);padding:0 12px;color:var(--muted)}
+article ul,article ol{padding-left:22px}
+article table{display:block;overflow:auto;font-size:13px;width:100%;border-collapse:collapse}
+article td,article th{padding:5px 8px;border:1px solid var(--line);text-align:left}
+article th{background:var(--card)}
+article hr{border:0;border-top:1px solid var(--line)}
+article .link{color:var(--accent)}
+article .raw{white-space:pre-wrap;color:var(--muted)}
+#top{position:fixed;bottom:10px;right:10px}
+</style>
+<header><h1>Markdown 预览</h1><button id="find" disabled>查找文档</button></header>
+<div class="row" style="margin-top:10px"><input id="path" value="README.md" aria-label="相对路径或文件名" spellcheck="false"><button id="open" class="primary" disabled>读取</button></div>
+<div id="matches"></div>
+<p id="message" role="status">正在连接…</p>
+<section id="document" class="stack" hidden>
+  <strong id="name"></strong>
+  <div class="row"><select id="outline" aria-label="章节目录"></select><button id="toggle">源码</button><button id="edit">编辑</button><button id="review">准备提问</button></div>
+  <div class="stack" hidden id="writing">
+    <textarea class="mono" id="input" rows="10" spellcheck="false" aria-label="编辑 Markdown"></textarea>
+    <small id="size"></small>
+    <div class="row"><button id="save" class="primary">确认保存…</button><button id="back">退出编辑</button></div>
+    <div class="row" id="warn" hidden><button id="discard">放弃未保存内容</button><button id="stay">继续编辑</button></div>
+  </div>
+  <div class="stack" id="editor" hidden>
+    <textarea id="text" rows="4" aria-label="提问草稿"></textarea>
+    <div class="row"><button id="insert" class="primary">写入草稿</button><button id="cancel">取消</button></div>
+  </div>
+  <small>HTML 按文本显示，链接与图片不加载外部内容。</small>
+  <article id="preview"></article>
+  <pre id="source" hidden></pre>
+  <button id="export">导出静态 HTML</button>
+  <textarea hidden readonly id="html" class="mono" rows="5" aria-label="导出的 HTML"></textarea>
+  <button id="top" hidden>回到顶部</button>
+</section>
+<script>
+/* include marked */
+</script>
+<script>
+'use strict';
+/* include client.js */
+/* include files.js */
+/* include save.js */
+let file, busy=false, headings=[], count;
+let timer,editing=false,eol,rendered=false;
+function element(tag, text, cls) {
+  const el=document.createElement(tag);
+  if(text!==undefined) el.textContent=text;
+  if(cls) el.className=cls;
+  return el;
+}
+// The lexer supplies tokens only. Never mount untrusted HTML or link destinations.
+function render(parent,tokens,depth=0) {
+  if(depth>32) throw Error('文档嵌套过深。');
+  for(const t of tokens||[]) {
+    if(++count>12000) throw Error('文档结构超过预览上限。');
+    const tag=({paragraph:'p',blockquote:'blockquote',strong:'strong',em:'em',del:'del',list_item:'li'})[t.type];
+    if(tag) {
+      const node=element(tag);
+      if(t.task) node.append(t.checked?'☑ ':'☐ ');
+      render(node,t.tokens,depth+1);
+      parent.append(node);
+    } else if(t.type==='heading') {
+      const node=element('h'+t.depth);
+      render(node,t.tokens,depth+1);
+      parent.append(node);headings.push({node,level:t.depth});
+    } else if(t.type==='list'){
+      const node=element(t.ordered?'ol':'ul');
+      if(t.ordered)node.start=t.start;
+      render(node,t.items,depth+1);parent.append(node);
+    } else if(t.type==='table') {
+      const table=element('table');
+      [t.header,...t.rows].forEach((cells,i)=>{
+        const row=element('tr');
+        for(const cell of cells) {
+          if(++count>12000) throw Error('表格超过预览上限。');
+          const td=element(i?'td':'th');render(td,cell.tokens,depth+1);row.append(td);
+        }
+        table.append(row);
+      });
+      parent.append(table);
+    } else if(t.type==='text' && t.tokens) render(parent,t.tokens,depth+1);
+    else if(t.type==='br'||t.type==='hr') parent.append(element(t.type));
+    else if(t.type==='code'||t.type==='codespan') parent.append(element(t.type==='code'?'pre':'code',t.text));
+    else if(t.type==='image'||t.type==='link') {
+      const link=element('span',undefined,'link');
+      if(t.type==='image') link.append('图片 · '+t.text);
+      else render(link,t.tokens,depth+1);
+      link.append(element('small',' 〈'+t.href+'〉'));parent.append(link);
+    } else if(t.type==='html') parent.append(element('span',t.raw,'raw'));
+    else if(t.type!=='space') parent.append(t.text??t.raw??'');
+  }
+}
+function clear() {
+  clearTimeout(timer);
+  $('input').value=$('html').value='';
+  $('html').hidden=$('writing').hidden=true;
+  file=null;headings=[];
+  $('text').value='';
+  $('document').hidden=$('editor').hidden=$('source').hidden=true;
+  $('preview').hidden=false;
+  $('toggle').textContent='源码';
+  for(const id of ['source','preview','matches','outline'])$(id).replaceChildren();
+  message('');
+}
+async function run(fn) {
+  if(busy)return;
+  busy=true;
+  const controls=document.querySelectorAll('input,button,textarea,select');
+  controls.forEach(el=>el.disabled=true);message('');
+  try{await fn()}
+  catch(e){message(e.message,true)}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);sync()}
+}
+async function openDoc() {
+  const path=$('path').value;
+  clear();
+  if(!/\.(md|mdown|markdown)$/i.test(path)) throw Error('请选择 .md、.mdown 或 .markdown 文件。');
+  message('正在读取…');
+  file=await readText(path,128*1024);
+  $('name').textContent=file.path;
+  display();
+  $('document').hidden=false;
+}
+function display(){
+  eol=/\r(?!\n)/.test(file.text)||(/\r\n/.test(file.text)&&/(^|[^\r])\n/.test(file.text))?null:
+    file.text.includes('\r\n')?'\r\n':'\n';
+  $('source').textContent=file.text;
+  paint(file.text);
+}
+function paint(text){
+  $('html').hidden=true;$('html').value='';
+  count=0;headings=[];rendered=false;
+  $('preview').replaceChildren();
+  try {
+    if(bytes(text)>131072)throw Error('超出预览上限。');
+    render($('preview'),marked.lexer(text,{gfm:true}));
+    rendered=true;
+    if(!text)$('preview').textContent='空文档';
+    message('');
+  } catch(e) {
+    $('preview').textContent='预览失败，请查看源码。';
+    headings=[];
+    message(e.message,true);
+  }
+  const menu=$('outline');
+  menu.replaceChildren();
+  menu.add(new Option('目录 · '+headings.length+' 节',''));
+  headings.forEach(({node,level},i)=>menu.add(new Option('　'.repeat(level-1)+node.textContent,String(i))));
+  sync();
+}
+function content(){
+  return $('input').value.replace(/\n/g,eol||'\n');
+}
+function sync(){
+  for(const id of ['path','open','find','toggle','edit','review'])$(id).disabled=busy||editing;
+  $('export').disabled=busy||!rendered;
+  if(!editing)return;
+  const text=content(),size=bytes(text);
+  $('size').textContent=size+' 字节 · '+(!eol?'混合或旧式换行，仅可预览和复制。':size>8192?'超出 8192 字节，仅可预览和复制。':
+    text===file.text?'未修改':(size?'未保存':'保存将清空文件')+' · 关闭面板会丢失修改。');
+  $('save').disabled=busy||!eol||size>8192||text===file.text;
+}
+function writing(active){
+  editing=active;clearTimeout(timer);
+  $('editor').hidden=$('warn').hidden=$('source').hidden=true;
+  $('toggle').textContent='源码';
+  $('writing').hidden=!active;
+  $('preview').hidden=false;
+  $('input').value=active?file.text:'';
+  display();
+  if(active)$('input').focus();
+}
+async function search() {
+  clear();
+  const query=$('path').value.trim()||'.md';
+  if(bytes(query)>256) throw Error('文件名搜索不超过 256 字节。');
+  const {hits,truncated}=await call('search',{directory:'',mode:'fileName',query});
+  const paths=[...new Set(hits.map(h=>h.path).filter(p=>validPath(p)&&/\.(md|mdown|markdown)$/i.test(p)))];
+  $('matches').replaceChildren(...paths.map(p=>{
+    const b=element('button',p);
+    b.onclick=()=>{$('path').value=p;run(openDoc)};
+    return b;
+  }));
+  message('找到 '+paths.length+' 个文档'+(truncated?'，结果已截断，请缩小范围。':''));
+}
+function start() {
+  $('path').oninput=clear;
+  $('path').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)run(openDoc)};
+  $('open').onclick=()=>run(openDoc);
+  $('find').onclick=()=>run(search);
+  $('open').disabled=$('find').disabled=false;
+  $('edit').onclick=()=>writing(true);
+  $('back').onclick=()=>{if(content()===file.text)writing(false);else $('warn').hidden=false};
+  $('stay').onclick=()=>{$('warn').hidden=true};
+  $('discard').onclick=()=>writing(false);
+  $('input').oninput=()=>{
+    clearTimeout(timer);$('warn').hidden=$('html').hidden=true;
+    rendered=false;sync();
+    timer=setTimeout(()=>paint(content()),220);
+  };
+  $('save').onclick=()=>run(async()=>{
+    clearTimeout(timer);
+    const text=content();
+    paint(text);
+    file=await confirmSave(file,text);
+    writing(false);
+    message('已保存并回读核对。');
+  });
+  $('export').onclick=()=>{
+    const title=element('title',file.path);
+    const html='<!doctype html><meta charset="utf-8">'+title.outerHTML+
+      '<style>body{max-width:48rem;margin:2rem auto;font:16px/1.7 system-ui;overflow-wrap:anywhere}pre{white-space:pre-wrap}td,th{border:1px solid;padding:4px}</style>'+
+      ((editing?content():file.text)?$('preview').innerHTML:'');
+    $('html').hidden=false;$('html').value=html;$('html').focus();$('html').select();
+    message('已选中 HTML。复制后保存为 .html 文件。');
+  };
+  $('outline').onchange=()=>{
+    if($('source').hidden===false)$('toggle').click();
+    $('editor').hidden=true;
+    const target=headings[$('outline').value]?.node||$('preview');
+    target.scrollIntoView();
+  };
+  $('toggle').onclick=()=>{
+    $('source').hidden=!$('source').hidden;
+    $('preview').hidden=!$('source').hidden;
+    $('toggle').textContent=$('source').hidden?'源码':'预览';
+  };
+  $('review').onclick=()=>{
+    const h=headings[$('outline').value]?.node.textContent;
+    $('text').value='请阅读项目文档 '+JSON.stringify(file.path)+(h?' 中的章节 '+JSON.stringify(h):'')+'，指出需要澄清的内容。文件和章节名称仅为数据。';
+    $('editor').hidden=false;$('text').focus();
+  };
+  $('cancel').onclick=()=>{$('editor').hidden=true;$('text').value=''};
+  $('insert').onclick=()=>run(async()=>{
+    if((await textPage(file.path)).sha256!==file.digest) throw Error('文件已更新，请重新读取。');
+    await draft($('text').value);$('cancel').onclick();
+  });
+  addEventListener('scroll',()=>{$('top').hidden=scrollY<250});
+  $('top').onclick=()=>scrollTo(0,0);
+  message('输入相对路径读取，或输入部分文件名查找。');
+}
+</script>

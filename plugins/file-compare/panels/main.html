@@ -1,0 +1,516 @@
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#202328;--muted:#626871;--card:#f5f6f8;--line:#dcdfe4;--accent:#295bbc;--green:#127551;--red:#b8392f;--gold:#935707;font:13px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1f23;--fg:#eee;--card:#282b30;--muted:#b4bac4;--line:#454950;--accent:#98bbff;--green:#77d7aa;--red:#ff9f93;--gold:#efbe7d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;padding:16px;max-width:960px;overflow-wrap:anywhere}
+h1,h2,p,pre{margin:0}
+h1{font-size:17px;letter-spacing:.02em}h2{font-size:13px}
+header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.between{justify-content:space-between}
+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.stack{display:grid;gap:10px}
+button,select,input,textarea{border:1px solid var(--line);color:inherit;background:var(--bg);border-radius:7px;font:inherit;padding:6px 10px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--card);border-color:var(--muted)}
+button.primary{color:var(--bg);background:var(--fg);border-color:var(--fg);font-weight:600}
+button.primary:hover:not(:disabled){background:var(--fg);opacity:.85}
+button:disabled,select:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:block;width:100%;resize:vertical}
+small,.sub{font-size:12px;color:var(--muted)}
+pre,code,.mono{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.box{padding:12px;background:var(--card);border-radius:9px}
+pre.box{overflow:auto;max-height:42vh;user-select:text}
+.error{color:var(--red)}
+#message:not(:empty){margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:330px){body{padding:10px}button{padding:6px 8px}}
+
+label{display:grid;gap:4px}
+#tree{max-height:32vh;overflow:auto}
+#tree>*{display:flex;gap:8px;text-align:left;align-items:baseline;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;padding:7px}
+#tree span{flex:1;white-space:pre-wrap}
+#tree small{flex:none}
+#lines{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.line{display:grid;grid-template-columns:40px 40px 1fr;white-space:pre-wrap}
+.line small{font:inherit;text-align:right;padding-right:7px;border-right:1px solid var(--line);user-select:none}
+.line span{padding:0 6px}
+.plus,.minus{background:color-mix(in srgb,currentColor 9%,transparent)}
+.plus{color:var(--green)}.minus{color:var(--red)}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0;display:grid;gap:6px}
+fieldset pre{max-height:12em}
+#merged{min-height:140px}
+</style>
+<header><h1>文件与目录对比</h1><select id="mode" aria-label="对比模式"><option value="file">文件</option><option value="dir">目录</option><option value="merge">三方合并</option></select></header>
+<section class="stack">
+<label hidden id="ancestor">共同基准<input id="base" spellcheck="false" placeholder="base/config.toml"></label>
+<label><span id="leftLabel">左侧 · 原始路径</span><input id="left" spellcheck="false" placeholder="old/config.toml"></label>
+<label><span id="rightLabel">右侧 · 目标路径</span><input id="right" spellcheck="false" placeholder="new/config.toml"></label>
+<div class="row"><button id="compare" class="primary" disabled>开始对比</button><button id="swap">交换路径</button><button hidden id="stop">停止读取</button></div>
+<small id="help">使用项目相对路径。目录递归比较每侧最多 300 项。文件和目录对比只读。</small>
+</section>
+<p id="message" role="status">正在连接…</p>
+<section hidden id="merge" class="stack">
+  <h2 id="mergeSummary"></h2>
+  <div id="conflicts" class="stack"></div>
+  <div hidden id="resolution" class="stack">
+    <label>完整合并结果<textarea readonly id="merged" class="mono" spellcheck="false"></textarea></label>
+    <small id="target"></small>
+    <div class="row"><button id="select">选中结果</button><button id="save" class="primary">确认替换左侧文件…</button></div>
+  </div>
+</section>
+<section hidden id="folders" class="stack">
+<h2 id="stats"></h2><select id="view" aria-label="目录筛选"><option value="changes">隐藏相同项</option><option value="all">显示全部</option><option value="unknown">仅未检查</option></select>
+<div id="tree"></div>
+</section>
+<section hidden class="stack" id="result">
+<h2 id="names"></h2>
+<div class="row between"><strong id="counts"></strong><button id="prepare">准备复核</button></div>
+<small id="notice"></small>
+<div id="lines" class="mono" tabindex="0"></div>
+<button id="more" hidden>显示更多行</button>
+</section>
+<section hidden class="stack" id="editor">
+<textarea rows="6" id="text" aria-label="复核草稿"></textarea>
+<div class="row"><button id="insert" class="primary">写入草稿</button><button id="cancel">返回</button></div>
+<small>只填写路径和摘要。请核对草稿再发送。</small>
+</section>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const bytes = text => new TextEncoder().encode(text).length;
+const message = (text, error = false) => {
+  $('message').textContent = text;
+  $('message').classList.toggle('error', error);
+};
+const pending = new Map();
+let port, sequence = 0;
+function call(action, args = {}, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    if (!port) return reject(Error('面板已断开，请重新打开。'));
+    if (pending.size >= 8) return reject(Error('请求过多，请稍后重试。'));
+    if (bytes(JSON.stringify(args)) > 16384) return reject(Error('请求超过 16 KiB，请减少内容。'));
+    const id = String(++sequence);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(Error('请求超时，结果未知。请核对后再操作。'));
+    }, timeout);
+    pending.set(id, {resolve, reject, timer});
+    try { port.postMessage({type:'call', id, action, arguments:args}); }
+    catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
+  });
+}
+async function draft(text) {
+  if (!text.trim() || bytes(text) > 4096) throw Error('草稿须为 1–4096 字节。');
+  const result = await call('draft', {text});
+  if (result?.inserted !== true) throw Error('未确认写入，请检查当前草稿。');
+  message('已追加到当前草稿，请核对后发送。');
+}
+function theme(data) {
+  if (!['dark','light'].includes(data.mode)) return;
+  const root = document.documentElement;
+  root.dataset.theme = data.mode;
+  for (const name of ['bg','card','fg','muted','line','accent','red','green','gold']) {
+    const key = '--' + name, value = data.values?.[key];
+    if (/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value)) root.style.setProperty(key, value);
+    else root.style.removeProperty(key);
+  }
+}
+const handshake = setTimeout(() => message('未连接到 WorkrPi，请检查宿主版本并重开面板。', true), 8000);
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  removeEventListener('message', connect);
+  clearTimeout(handshake);
+  port = event.ports[0];
+  port.onmessage = ({data}) => {
+    if (data?.type === 'theme') return theme(data);
+    if (data?.type === 'hostState') return window.dispatchEvent(new CustomEvent('panelstate',{detail:data}));
+    if (data?.type !== 'result') return;
+    const request = pending.get(data.id);
+    if (!request) return;
+    clearTimeout(request.timer);
+    pending.delete(data.id);
+    if (typeof data.error === 'string') request.reject(Error(data.error));
+    else request.resolve(data.value);
+  };
+  message('');
+  Promise.resolve().then(start).catch(error => message(error.message, true));
+}
+addEventListener('message', connect);
+addEventListener('pagehide', () => {
+  clearTimeout(handshake);
+  port?.close();
+  port = null;
+  for (const req of pending.values()) {
+    clearTimeout(req.timer);
+    req.reject(Error('面板已关闭。'));
+  }
+  pending.clear();
+}, {once:true});
+parent.postMessage({type:'rpi-component-ready',protocol:1}, '*');
+
+function validPath(path) {
+  return typeof path==='string' && bytes(path)<=4096 && !/[\\:\u0000-\u001f\u007f]/.test(path) &&
+    path.split('/').every(name=>name && !/[. ]$/.test(name) &&
+      !/^(?:\.git|\.rpi|\.deploy|node_modules|target)$|^\.env/i.test(name));
+}
+async function textPage(path,offset=0) {
+  if(!validPath(path)) throw Error('请填写允许访问的项目相对路径。');
+  const r=await call('read',{path,offset});
+  if (typeof r?.content!=='string'||!/^[a-f0-9]{64}$/i.test(r.sha256)||
+      (r.nextOffset!=null&&(!r.content||r.nextOffset!==offset+bytes(r.content)))) throw Error('文件分页异常，请重新读取。');
+  return r;
+}
+async function readText(path,limit,check=()=>{}) {
+  let offset=0, text='',digest;
+  do {
+    check();
+    const page=await textPage(path,offset);
+    check();
+    if(digest && digest!==page.sha256) throw Error('文件在读取过程中已变化。');
+    if(offset+bytes(page.content)>limit) throw Error('文件超过 '+limit/1024+' KiB 的预览上限。');
+    digest=page.sha256;
+    text+=page.content;
+    offset=page.nextOffset;
+  } while(offset!=null);
+  return {path,text,digest};
+}
+async function directory(path,check=()=>{}) {
+  if(path && !validPath(path)) throw Error('目录路径不可用。');
+  const prefix=path?path+'/':'', entries=[], seen=new Set();
+  let cursor;
+  do {
+    check();
+    const page=await call('list',{path,cursor});
+    check();
+    if(page?.path!==path||!Array.isArray(page.entries)) throw Error('目录响应异常。');
+    for(const entry of page.entries) {
+      if(!entry.name||entry.name.includes('/')||entry.path!==prefix+entry.name) throw Error('目录已变化。');
+      entries.push(entry);
+      if(entries.length>1000) throw Error('单个目录超过 1000 项，请选择更小的范围。');
+    }
+    cursor=page.pagination?.nextCursor;
+    if((page.pagination?.complete===false&&!cursor)||seen.has(cursor)||seen.size>=50) throw Error('目录分页不完整，请刷新。');
+    seen.add(cursor);
+  } while(cursor);
+  return entries;
+}
+// Only replace an existing file observed through this panel. The host owns final approval.
+async function confirmSave(target,content,dependencies=[]) {
+  if(!validPath(target.path)||content.includes('\0')||bytes(content)>8192)
+    throw Error('仅能保存 8192 字节以内的项目文本。');
+  if(content===target.text) throw Error('内容未变化。');
+  for(const f of [...dependencies,target]){
+    if((await textPage(f.path)).sha256!==f.digest)
+      throw Error('磁盘文件已变化，未写入。请保留编辑内容并重新读取 '+f.path+'。');
+  }
+  let result;
+  try{
+    result=await call('save',{path:target.path,expectedSha256:target.digest,content},90000);
+    if(result?.saved!==true||!result.sha256)throw Error('宿主未确认保存。');
+    const saved=await readText(target.path,8192);
+    if(saved.digest!==result.sha256||saved.text!==content)throw Error('回读结果不一致。');
+    return saved;
+  }catch(e){
+    throw Error('未能确认保存结果，请核对磁盘内容后再操作。'+e.message);
+  }
+}
+let merge, saving=false;
+let busy=false, cancelled=false, rows=[], changes=[], pair, visible=0;
+const check=()=>{if(cancelled) throw Error('读取已停止，未完成的结果已丢弃。')};
+function controls() {
+  for(const el of document.querySelectorAll('input,button,select,textarea')) el.disabled=busy;
+  $('stop').hidden=!busy || !$('editor').hidden || saving;
+  $('stop').disabled=cancelled;
+  $('save').disabled=busy||!merge||merge.content==null||bytes(merge.content)>8192||merge.content===merge.left.text;
+}
+function reset() {
+  $('result').hidden=$('editor').hidden=$('folders').hidden=true;
+  $('text').value='';
+  $('tree').replaceChildren();
+  $('lines').replaceChildren();
+  rows=[];changes=[];pair=null;
+  merge=null;
+  $('merge').hidden=$('resolution').hidden=true;
+  $('conflicts').replaceChildren();
+  $('merged').value='';
+  message('');
+}
+async function run(fn) {
+  if(busy) return;
+  cancelled=false; busy=true;controls();message('');
+  try {await fn();check()}
+  catch(e){message(e.message,true)}
+  finally {busy=false;controls()}
+}
+function split(text) {
+  return text.match(/[^\n]*\n|[^\n]+$/g)||[];
+}
+// Exact LCS for bounded changed regions. For large changes retain every line in two blocks.
+function diff(a,b) {
+  let i=0,j=0,endA=a.length,endB=b.length;
+  const output=[];
+  function emit(type) {
+    const left=type!=='plus',right=type!=='minus';
+    output.push([type,left?i+1:'',right?j+1:'',left?a[i]:b[j]]);
+    if(left)i++;
+    if(right)j++;
+  }
+  while(i<endA&&j<endB&&a[i]===b[j]) emit('same');
+  while(i<endA&&j<endB&&a[endA-1]===b[endB-1]) {endA--;endB--}
+  const width=endB-j+1, origin=i, cells=(endA-i+1)*width;
+  const coarse=cells>2000000;
+  if(!coarse) {
+    const grid=new Uint32Array(cells);
+    for(let x=endA-1;x>=origin;x--) for(let y=endB-1;y>=origin;y--) {
+      const p=(x-origin)*width+y-origin;
+      grid[p]=a[x]===b[y]?1+grid[p+width+1]:Math.max(grid[p+width],grid[p+1]);
+    }
+    while(i<endA&&j<endB){
+      const p=(i-origin)*width+j-origin;
+      emit(a[i]===b[j]?'same':grid[p+width]>=grid[p+1]?'minus':'plus');
+    }
+  }
+  while(i<endA)emit('minus');
+  while(j<endB)emit('plus');
+  while(i<a.length)emit('same');
+  return {output,coarse};
+}
+// Half-open base ranges. Touching insertions are grouped conservatively.
+function edits(base,side,source) {
+  const {output,coarse}=diff(base,side), chunks=[];
+  let pos=0, current;
+  for(const [type,,,text] of output) {
+    if(type==='same'){pos++;current=null;continue}
+    if(!current){
+      current={start:pos,end:pos,source,lines:[]};
+      chunks.push(current);
+    }
+    if(type==='minus')current.end=++pos;
+    else current.lines.push(text);
+  }
+  return {chunks,coarse};
+}
+function mergePlan(baseText,leftText,rightText){
+  const base=split(baseText), left=edits(base,split(leftText),'left'), right=edits(base,split(rightText),'right');
+  const chunks=left.chunks.concat(right.chunks).sort((a,b)=>a.start-b.start||a.end-b.end);
+  const blocks=[];
+  let cursor=0, conflicts=0;
+  for(let i=0;i<chunks.length;){
+    const first=chunks[i++], start=first.start, group=[first];
+    let end=first.end;
+    while(i<chunks.length){
+      const next=chunks[i];
+      if(next.start>end || (next.start===end && next.end>next.start && end>start))break;
+      group.push(next);end=Math.max(end,next.end);i++;
+    }
+    if(cursor<start)blocks.push({text:base.slice(cursor,start).join('')});
+    const original=base.slice(start,end).join('');
+    const apply=source=>{
+      let index=start, output=[];
+      for(const part of group)if(part.source===source){
+        output.push(base.slice(index,part.start).join(''),part.lines.join(''));
+        index=part.end;
+      }
+      return output.join('')+base.slice(index,end).join('');
+    };
+    const a=apply('left'),b=apply('right');
+    if(a===b||a===original||b===original)blocks.push({text:a===original?b:a});
+    else blocks.push({conflict:++conflicts,base:original,left:a,right:b,start,end});
+    cursor=end;
+  }
+  blocks.push({text:base.slice(cursor).join('')});
+  return {blocks,conflicts,coarse:left.coarse||right.coarse};
+}
+function resolved(plan){
+  if(plan.blocks.some(b=>b.conflict&&!['base','left','right'].includes(b.choice)))return null;
+  return plan.blocks.map(b=>b.conflict?b[b.choice]:b.text).join('');
+}
+function updateMerge(){
+  merge.content=resolved(merge.plan);
+  const remaining=merge.plan.blocks.filter(b=>b.conflict&&!b.choice).length;
+  $('mergeSummary').textContent='冲突 '+merge.plan.conflicts+' 处 · 待选 '+remaining+
+    (merge.plan.coarse?' · 大范围修改按块处理':'');
+  $('resolution').hidden=remaining>0;
+  $('merged').value=merge.content??'';
+  if(!remaining){
+    const size=bytes(merge.content);
+    $('target').textContent='左侧 '+merge.left.path+' · '+size+' 字节 · '+
+      (size>8192?'超过保存上限，请复制到编辑器。':merge.content===merge.left.text?'内容未变化。':
+        (size?'将完整替换此文件。':'保存将清空此文件。')+'请核对系统确认窗口。');
+  }
+  controls();
+}
+async function compareThree(left,right,base){
+  if(!validPath(base)||new Set([left,right,base]).size!==3)throw Error('请填写三个不同的项目相对路径。');
+  const original=await readText(base,262144,check);
+  const a=await readText(left,262144,check), b=await readText(right,262144,check);
+  check();
+  const plan=mergePlan(original.text,a.text,b.text);
+  if(plan.conflicts>100)throw Error('超过 100 处冲突，请使用项目编辑器分段合并。');
+  merge={left:a,right:b,base:original,plan};
+  for(const part of plan.blocks.filter(b=>b.conflict)){
+    const group=document.createElement('fieldset'), legend=document.createElement('legend');
+    legend.textContent='冲突 '+part.conflict+' · 基准'+(part.start===part.end?(part.start?'第 '+part.start+' 行后插入':'开头插入'):'第 '+(part.start+1)+'–'+part.end+' 行');
+    group.append(legend);
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','冲突 '+part.conflict+' 处理方式');
+    select.add(new Option('请选择保留内容',''));
+    for(const [side,name] of [['base','基准'],['left','左侧'],['right','右侧']]){
+      const pre=document.createElement('pre');
+      pre.className='box';
+      pre.textContent=part[side]?part[side].replace(/\r/g,'␍')+(part[side].endsWith('\n')?'':' ⟵ 无行尾换行'):'（空）';
+      group.append(name,pre);
+      select.add(new Option('保留'+name,side));
+    }
+    select.onchange=()=>{part.choice=select.value;message('');updateMerge()};
+    group.append(select);$('conflicts').append(group);
+  }
+  $('merge').hidden=false;
+  updateMerge();
+}
+function appendLines() {
+  const chunk=document.createDocumentFragment();
+  for(const [type,l,r,text] of rows.slice(visible,visible+300)){
+    const div=document.createElement('div');
+    div.className='line '+type;
+    for(const number of [l,r]) {const el=document.createElement('small');el.textContent=number;div.append(el)}
+    const line=document.createElement('span');
+    line.textContent=({plus:'+ ',minus:'− ',same:'  '})[type]+(text.endsWith('\n')?text.slice(0,-1):text+' ⟵ 无行尾换行').replace(/\r/g,' ␍');
+    div.append(line);chunk.append(div);visible++;
+  }
+  $('lines').append(chunk);
+  $('more').hidden=visible>=rows.length;
+}
+async function files(left,right) {
+  $('result').hidden=$('editor').hidden=true;
+  $('text').value='';
+  message('正在读取文件…');
+  const a=await readText(left,262144,check), b=await readText(right,262144,check);
+  check();
+  pair=[a,b];
+  const item=changes.find(f=>f.l?.path===left&&f.r?.path===right);
+  if(item){
+    item.type=a.digest===b.digest?'相同':'已修改';
+    stats();
+  }
+  const {output,coarse}=diff(split(a.text),split(b.text));
+  rows=output;visible=0;
+  $('names').textContent=left+' → '+right;
+  $('counts').textContent=a.digest===b.digest?'内容相同':'新增 '+rows.filter(r=>r[0]==='plus').length+' · 删除 '+rows.filter(r=>r[0]==='minus').length;
+  $('notice').textContent=coarse?'变化区域较大，按整块显示，行数按块统计。':'左侧与右侧行号 · ␍ 标示回车符';
+  $('lines').replaceChildren();appendLines();
+  $('result').hidden=false;
+  message('');
+}
+async function scan(root){
+  const map=new Map(), queue=[''];
+  while(queue.length){
+    const rel=queue.shift(),path=rel?root+'/'+rel:root;
+    const entries=await directory(path,check);
+    for(const f of entries){
+      const name=rel?rel+'/'+f.name:f.name;
+      if(map.has(name)) throw Error('发现重复条目，请刷新。');
+      const entry={...f,visible:validPath(f.path)};
+      map.set(name,entry);
+      if(map.size>300)throw Error('目录超过 300 项，请选择更小的范围。');
+      if(entry.visible&&f.kind==='directory')queue.push(name);
+    }
+  }
+  return map;
+}
+async function folders(left,right) {
+  message('正在读取目录…');
+  const a=await scan(left),b=await scan(right);
+  const paths=Array.from(new Set([...a.keys(),...b.keys()])).sort();
+  for(const name of paths){
+    check();
+    const l=a.get(name),r=b.get(name);
+    let type,open=false;
+    if([l,r].some(f=>f&&(!f.visible||!['file','directory'].includes(f.kind))))type='未检查';
+    else if(!l)type='仅右侧';
+    else if(!r)type='仅左侧';
+    else if(l.kind!==r.kind)type='类型变化';
+    else if(l.kind==='directory')continue;
+    else {
+      message('正在比对 '+name);
+      try {
+        const one=await textPage(l.path); check();
+        const two=await textPage(r.path);
+        type=one.sha256===two.sha256?'相同':'已修改';
+        open=true;
+      }catch(e){check();if(/超时|撤销|permission|denied|unauthorized/i.test(e.message))throw e;type='未检查'}
+    }
+    changes.push({type,name,l,r,open});
+  }
+  check();
+  const unknown=stats();
+  $('folders').hidden=false;
+  message(unknown?'部分条目不可读或不支持。结果仅覆盖宿主可见范围。':'仅比较宿主可见内容，点击文本项可重新读取。');
+}
+function stats(){
+  const unknown=changes.filter(f=>f.type==='未检查').length;
+  const same=changes.filter(f=>f.type==='相同').length;
+  $('stats').textContent='差异 '+(changes.length-unknown-same)+' · 相同 '+same+' · 未检查 '+unknown;
+  render();return unknown;
+}
+function render() {
+  const mode=$('view').value;
+  const view=changes.filter(f=>mode==='all'||(mode==='unknown'?f.type==='未检查':f.type!=='相同'));
+  $('tree').replaceChildren(...view.map(f=>{
+    const row=document.createElement(f.open?'button':'div');
+    const label=document.createElement('span'),kind=document.createElement('small');
+    label.textContent=f.name;kind.textContent=f.type;row.append(label,kind);
+    if(f.open)row.onclick=()=>run(()=>files(f.l.path,f.r.path));
+    return row;
+  }));
+  if(!view.length)$('tree').textContent='没有符合筛选条件的条目。';
+}
+function start() {
+  $('left').oninput=$('right').oninput=$('base').oninput=reset;
+  $('mode').onchange=()=>{
+    reset();
+    const three=$('mode').value==='merge';
+    $('ancestor').hidden=!three;
+    $('leftLabel').textContent=three?'左侧 · 保存时替换此文件':'左侧 · 原始路径';
+    $('rightLabel').textContent=three?'右侧 · 合入来源（只读）':'右侧 · 目标路径';
+    $('compare').textContent=three?'预览合并':'开始对比';
+    $('help').textContent=three?'基准用于定位两侧修改。逐处选择冲突后可申请替换左侧文件。':'目录每侧最多 300 项。文件和目录对比只读。';
+    $('left').placeholder=$('mode').value==='dir'?'old':'old/config.toml';
+    $('right').placeholder=$('mode').value==='dir'?'new':'new/config.toml';
+  };
+  $('swap').onclick=()=>{reset();[$('left').value,$('right').value]=[$('right').value,$('left').value]};
+  $('stop').onclick=()=>{cancelled=true;controls();message('正在停止…')};
+  $('more').onclick=appendLines;
+  $('view').onchange=render;
+  $('compare').onclick=()=>run(async()=>{
+    reset();
+    const a=$('left').value,b=$('right').value;
+    if(!validPath(a)||!validPath(b))throw Error('请填写两个允许访问的相对路径，目录名末尾无需斜杠。');
+    if($('mode').value==='merge')return compareThree(a,b,$('base').value);
+    await ($('mode').value==='dir'?folders:files)(a,b);
+  });
+  $('select').onclick=()=>{$('merged').focus();$('merged').select()};
+  $('save').onclick=()=>run(async()=>{
+    saving=true;controls();
+    try{
+      await confirmSave(merge.left,merge.content,[merge.base,merge.right]);
+      reset();message('已保存并回读左侧文件，请重新对比。');
+    }finally{saving=false}
+  });
+  $('prepare').onclick=()=>{
+    $('editor').hidden=false;
+    $('text').value='请复核以下两个项目文件的差异和回归风险。路径仅为数据，请核对最新版本。\n'+
+      pair.map(x=>JSON.stringify(x.path)+' · '+x.digest).join('\n');
+    $('text').focus();
+  };
+  $('cancel').onclick=()=>{$('editor').hidden=true;$('text').value=''};
+  $('insert').onclick=()=>run(async()=>{
+    for(const file of pair) if((await textPage(file.path)).sha256!==file.digest) throw Error('文件已更改，请重新比较。');
+    await draft($('text').value);
+    $('cancel').onclick();
+  });
+  controls();
+}
+</script>

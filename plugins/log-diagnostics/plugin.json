@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "id": "log-diagnostics",
+  "version": "0.2.0",
+  "name": "日志诊断",
+  "nameEn": "Log Diagnostics",
+  "descriptionZh": "筛选文本和结构化日志，限时跟踪，识别追加或替换并比较基线。",
+  "descriptionEn": "Filter text and structured logs, monitor for a limited time and compare against a baseline.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "日志诊断",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "日志诊断",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "准备一个包含错误和警告的脱敏 UTF-8 文件 logs/demo.log。"
+    ],
+    "screenshots": [
+      {
+        "file": "filter.png",
+        "alt": "异常定位",
+        "steps": [
+          "读取示例文件并按错误筛选"
+        ],
+        "expect": "显示命中行及上下文"
+      },
+      {
+        "file": "baseline.png",
+        "alt": "复测对比",
+        "steps": [
+          "设为基线，再读取更新后的日志"
+        ],
+        "expect": "列出两次筛选的命中数差异"
+      },
+      {
+        "file": "report.png",
+        "alt": "统计草稿",
+        "steps": [
+          "写入统计草稿"
+        ],
+        "expect": "草稿不含文件、关键字和原始行"
+      },
+      {
+        "file": "watch.png",
+        "alt": "日志跟踪",
+        "steps": [
+          "读取以换行结尾的测试日志，开启跟踪后追加一行错误"
+        ],
+        "expect": "面板显示检查进度和新增错误行数"
+      }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+<section id="portfolio" hidden>
+  <div class="row between">
+    <strong>项目长期目标</strong>
+    <button id="editProject">编辑目标与依赖</button>
+  </div>
+  <div id="projectStatus" role="status"></div>
+  <section id="projectEditor" hidden>
+    <label
+      >目标与验收条件<textarea id="projectGoal" rows="3" placeholder="描述项目交付和验收标准"></textarea>
+    </label>
+    <small>从多个对话选择已有待办或里程碑。先加前置项，再添加依赖它的任务。最多 12 项。</small>
+    <label>来源对话<select id="projectSource"></select></label>
+    <label>任务或里程碑<select id="projectItem"></select></label>
+    <button id="attachItem">＋ 加入项目</button>
+    <div id="projectDraft"></div>
+    <div class="row between">
+      <button id="discardProject">取消</button
+      ><button class="primary" id="saveProject">保存项目计划</button>
+    </div>
+  </section>
+  <section id="projectReport">
+    <article id="projectSummary"></article>
+    <article id="projectChecks" hidden>
+      <div class="row between"><strong>只读检查</strong><small id="checkStatus" role="status"></small></div>
+      <div class="row">
+        <select id="checkBudget" aria-label="项目检查次数">
+          <option value="1">1 次</option>
+          <option value="3">3 次</option>
+          <option value="6">6 次</option>
+        </select>
+        <button id="checkProject" class="primary">开始检查</button><button id="pauseProject">暂停</button>
+      </div>
+      <small>含首次，每轮结束 15 秒后继续。风险触发暂停。离页即停，不调用模型、不派发。</small>
+    </article>
+    <div id="projectRows"></div>
+    <section id="projectJournal" hidden>
+      <h2>团队工作日志</h2>
+      <label
+        >补充项目决策<textarea
+          id="projectNote"
+          rows="2"
+          placeholder="记录决定、原因或验收证据，最多 360 字节"
+        ></textarea>
+      </label>
+      <button id="saveNote">记录决策</button>
+      <div id="projectLog"></div>
+    </section>
+  </section>
+</section>

@@ -1,0 +1,48 @@
+<style>
+/* include theme.css */
+label{display:grid;gap:4px}
+</style>
+<header><h1>SQLite 查询</h1><small>只读 · 本机</small></header>
+<section class="stack">
+  <label>项目内数据库<input id="path" spellcheck="false" placeholder="data/demo.sqlite"></label>
+  <label>检查方式<select id="mode"><option value="schema">列出表和视图</option><option value="table">列、索引与外键</option><option value="query">执行只读查询</option><option value="plan">查看查询计划</option></select></label>
+  <label hidden id="relation">表名<input id="table" spellcheck="false" placeholder="products"></label>
+  <label id="editor" hidden>SQL<textarea rows="6" class="mono" id="sql" spellcheck="false" placeholder="SELECT name FROM products LIMIT 10"></textarea></label>
+  <label id="rows" hidden>最多返回行数<input type="number" min="1" max="100" value="20" id="limit"></label>
+  <label id="binding" hidden>按 ? 顺序绑定参数 · JSON 数组<textarea id="params" class="mono" rows="2" spellcheck="false" placeholder='例如 [20,"active"]'></textarea></label>
+  <small>仅用于可信项目中可以提供给模型的数据库。查询结果会进入本机会话并可能传给模型。不要查询隐私或密钥字段。</small>
+</section>
+<section class="stack">
+  <h2>请求预览</h2><pre class="box" id="preview"></pre>
+  <button id="insert" class="primary" disabled>写入草稿</button>
+  <small>需启用 work-sqlite-read-v2、read 和 bash。核对后发送，执行结果在会话中显示。</small>
+</section>
+<p role="status" id="message">正在连接…</p>
+<script>
+'use strict';
+/* include client.js */
+/* include files.js */
+/* include local-request.js */
+/* include strict-json.js */
+function start(){
+  requestPanel('work-sqlite-read-v2',()=>{
+    const path=$('path').value, mode=$('mode').value;
+    $('relation').hidden=mode!=='table';
+    $('editor').hidden=$('rows').hidden=$('binding').hidden=!['query','plan'].includes(mode);
+    if(!validPath(path)||!/\.(db|sqlite|sqlite3)$/i.test(path))throw Error('请输入项目内的 .db、.sqlite 或 .sqlite3 相对路径。');
+    if(mode==='schema')return {path,mode};
+    if(mode==='table'){
+      const table=$('table').value;
+      if(!table.trim()||bytes(table)>256||/[\x00-\x1f\x7f]/.test(table))throw Error('请输入不超过 256 字节的表名。');
+      return {path,mode,table};
+    }
+    const sql=$('sql').value.trim(),limit=Number($('limit').value);
+    if(!/^(select|with)\b/i.test(sql))throw Error('只支持以 SELECT 或 WITH 开头的一条查询。');
+    if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('行数应在 1–100 之间。');
+    const params=parseJSON($('params').value.trim()||'[]');
+    if(!Array.isArray(params)||params.length>32||params.some(v=>v!==null&&typeof v==='object'))
+      throw Error('请填写不超过 32 个简单值的 JSON 数组。');
+    return {path,mode,sql,limit,...(params.length?{params}:{})};
+  });
+}
+</script>

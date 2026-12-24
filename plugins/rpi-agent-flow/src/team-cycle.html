@@ -1,0 +1,85 @@
+<style>
+  #cycle .row > select {
+    flex: 1;
+    min-width: 110px;
+  }
+  #cycle .info {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #cycle .signal {
+    border-left: 3px solid var(--accent);
+  }
+  #cycle .signal.risk {
+    border-color: var(--red);
+  }
+  #cycle .signal.delivered {
+    border-color: var(--green);
+  }
+  #cycle .member {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  #cycle .limits {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #cycle .limits label {
+    gap: 5px;
+  }
+  #cycle #cycleFacts {
+    max-height: 214px;
+    overflow: auto;
+  }
+  #cycle .pick {
+    align-items: flex-start;
+  }
+  #cycle .pick input {
+    flex: none;
+  }
+  #cycle details > section {
+    margin-top: 8px;
+  }
+  #cycle .error:empty {
+    display: none;
+  }
+  #cycle progress {
+    width: 100%;
+    height: 7px;
+    accent-color: var(--green);
+  }
+  #cycle #cycleState {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+    padding-block: 6px;
+  }
+  #cycle #cycleState:empty {
+    display: none;
+  }
+  @media (min-width: 750px) {
+    #cycleGrid {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+    }
+  }
+</style>
+<section id="cycle" hidden>
+  <div class="row between">
+    <button id="cycleBack" class="plain">‹ 返回知识库</button><strong>团队复盘</strong>
+  </div>
+  <label>负责人和来源对话<select id="cycleSource"></select></label>
+  <div class="row between">
+    <button id="cycleRefresh">核对进度</button><button id="cycleLink">关联来源对话</button>
+  </div>
+  <p id="cycleState" role="status"></p>
+  <div id="cycleBudget" class="row between" hidden>
+    <strong id="cycleBalance"></strong><button id="cycleStop">暂停并接管</button>
+  </div>
+  <section id="cycleGrid">
+    <section id="feedback"></section>
+    <section id="cycleActions"></section>
+  </section>
+</section>

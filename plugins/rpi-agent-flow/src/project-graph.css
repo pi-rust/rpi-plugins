@@ -1,0 +1,49 @@
+.projectGraph > div {
+  display: flex;
+  gap: 2px;
+  color: var(--muted);
+}
+.projectGraph svg {
+  flex: none;
+}
+.projectGraph > div > div {
+  flex: 1;
+}
+.projectGraph > div button {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.projectGraph span,
+.projectGraph small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projectGraph button small {
+  max-width: 42%;
+  flex: none;
+}
+.projectGraph [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.projectGraph [data-phase='complete'] {
+  color: var(--green);
+}
+.projectGraph [data-phase='risk'],
+.projectGraph .upstream,
+.projectGraph .hot {
+  color: var(--red);
+  stroke-width: 2;
+}
+.projectGraph > small {
+  display: block;
+  white-space: normal;
+  margin-block: 8px;
+}

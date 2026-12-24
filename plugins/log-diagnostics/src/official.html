@@ -1,0 +1,187 @@
+<style>
+/* include theme.css */
+label{display:grid;gap:4px}
+.hit{color:var(--red);font-weight:600}
+#matches{max-height:45vh;overflow:auto}
+</style>
+<header><h1>日志诊断</h1><small>本机 · 只读</small></header>
+<section class="stack">
+  <label>项目日志路径<input id="path" placeholder="logs/demo.log" spellcheck="false"></label>
+  <div class="row"><button class="primary" id="load">读取 / 复测</button><button id="clear">清空</button></div>
+  <div class="row"><button id="watch" disabled>跟踪变化</button><small id="watchState">每 3 秒检查一次，最多 20 次</small></div>
+  <small>UTF-8 · 最多 512 KiB。常见凭据行自动隐藏，仍请只读取获准查看的日志。</small>
+</section>
+<p id="message" role="status">正在连接…</p>
+<section id="review" class="stack" hidden>
+  <h2 id="totals"></h2>
+  <small id="trend"></small>
+  <div class="row">
+    <select id="level" aria-label="级别"><option value="error">错误</option><option value="warn">警告</option><option value="all">全部</option></select>
+    <input id="q" maxlength="128" placeholder="包含文本" aria-label="过滤文本">
+  </div>
+  <div class="row between"><strong id="count"></strong><button id="save">设为基线</button></div>
+  <p class="box" id="change" hidden></p>
+  <div id="matches" class="stack"></div>
+  <div class="row between"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+  <h2>统计草稿</h2>
+  <pre class="box" id="summary"></pre><button id="insert">写入草稿</button>
+</section>
+<script>
+'use strict';
+/* include client.js */
+/* include files.js */
+let file,rows=[],base,page=0,busy=false,timer,watching=false,generation=0,round=0;
+const size=15;
+function stop(reason='已停止跟踪'){
+  generation++;clearTimeout(timer);watching=false;
+  $('watch').textContent='跟踪变化';
+  $('watch').disabled=busy||!file;
+  $('watchState').textContent=reason;
+}
+function reset(){
+  delete $('matches').dataset.view;
+  rows=[];file=base=null;page=0;$('review').hidden=true;
+  stop('每 3 秒检查一次，最多 20 次');
+  for(const id of ['matches','summary','totals','change','count','page','trend'])$(id).replaceChildren();
+  message('');
+}
+function parse(text){
+  if(text.includes('\0'))throw Error('不支持二进制文件。');
+  const clean=text.replace(/\x1b\[[0-9;]*m/g,'').replace(/[\x00-\x09\x0b-\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,'');
+  if(/-----BEGIN [^-]*PRIVATE KEY/i.test(clean))throw Error('检测到私钥标记，已停止显示。');
+  const lines=clean.split(/\r\n?|\n/);
+  if(lines.at(-1)==='')lines.pop();
+  if(lines.length>50000)throw Error('超过 50000 行，请选择更小的文件。');
+  const sensitive=/auth|bearer|password|passwd|cookie|secret|token|api.?key|:\/\/[^/\s]+@|sk-|private.?key|access.?key/i;
+  return lines.map((line,i)=>{
+    let level,redact=sensitive.test(line);
+    if(/^\s*\{/.test(line)){
+      try{
+        const object=JSON.parse(line);
+        const label=object.level??object.severity??object.levelname;
+        if(typeof label==='string'){
+          if(/^(?:error|err|fatal|critical|panic)$/i.test(label))level='error';
+          else if(/^warn(?:ing)?$/i.test(label))level='warn';
+          else if(/^(?:debug|info|trace|notice)$/i.test(label))level='other';
+        }
+        if(/\\u[\da-f]{4}/i.test(line)){
+          const stack=[object];
+          while(stack.length&&!redact){
+            const v=stack.pop();
+            if(typeof v==='string')redact=sensitive.test(v);
+            else if(v&&typeof v==='object')for(const [k,value] of Object.entries(v)){
+              if(sensitive.test(k)){redact=true;break}
+              stack.push(value);
+            }
+          }
+        }
+      }catch{}
+    }
+    level??=/\b(error|err|fatal|panic|exception|failed|critical)\b|错误|异常/i.test(line)?'error':
+      /\bwarn(ing)?\b|警告/i.test(line)?'warn':'other';
+    const text=redact?'[已隐藏可能含凭据的行]':line;
+    return {i,level,text,redact};
+  });
+}
+function comparison(previous,prior,current,next){
+  if(!previous)return '首次读取';
+  if(previous.digest===current.digest)return '文件未变';
+  if(next.length<prior.length)return '行数减少，可能已截断或轮转';
+  if(previous.complete&&next.length>prior.length&&
+     prior.every((r,i)=>!r.redact&&r.text===next[i].text&&!next[i].redact))
+    return '原有行一致 · 新增 '+(next.length-prior.length)+' 行';
+  return '文件内容已变化，无法确认仅追加，请核对是否轮转';
+}
+function render(){
+  if(!file)return;
+  const q=$('q').value.trim().toLowerCase(),level=$('level').value,key=JSON.stringify([q,level]);
+  const hits=rows.filter(r=>(level==='all'||level===r.level)&&r.text.toLowerCase().includes(q));
+  const total=rows.length,errors=rows.filter(r=>r.level==='error').length,warns=rows.filter(r=>r.level==='warn').length;
+  const general=total+' 行 · '+errors+' 错误行 · '+warns+' 警告行';
+  $('totals').textContent=general+' · 隐藏 '+rows.filter(r=>r.redact).length+' 行';
+  $('count').textContent=hits.length+' 行匹配';
+  const current={key,count:hits.length,total,digest:file.digest};
+  $('save').onclick=()=>{base=current;render()};
+  const diff=base&&base.key===key?'基线 '+base.total+' 行中匹配 '+base.count+' 行，变化 '+(hits.length-base.count)+' 行'+(base.digest===file.digest?'（文件未变）':'（仅比较快照总数）'):'';
+  $('change').hidden=!base;
+  $('change').textContent=diff||'筛选条件已变，恢复原条件或重新设置基线。';
+  const pages=Math.max(1,Math.ceil(hits.length/size));
+  page=Math.min(page,pages-1);
+  $('prev').disabled=!page;$('next').disabled=page+1>=pages;
+  $('page').textContent=(page+1)+' / '+pages;
+  const list=$('matches'),view=JSON.stringify([key,file.digest,page]);
+  const scroll=list.dataset.view===view?list.scrollTop:0;
+  list.dataset.view=view;list.replaceChildren();
+  for(const {i} of hits.slice(page*size,(page+1)*size)){
+    const pre=document.createElement('pre');pre.className='box';
+    for(const r of rows.slice(Math.max(0,i-1),i+2)){
+      const line=document.createElement('span');
+      line.className=r.i===i?'hit':'sub';
+      line.textContent=(r.i+1)+'  '+r.text.slice(0,500)+(r.text.length>500?'…':'')+'\n';
+      pre.append(line);
+    }
+    list.append(pre);
+  }
+  if(!hits.length)list.textContent='没有匹配行。';
+  list.scrollTop=scroll;
+  $('summary').textContent='请根据日志统计建议下一步验证方法。按级别与关键字估算，行数不代表独立事件数。\n'+general+'。'+$('level').selectedOptions[0].textContent+(q?'（含文本过滤）':'')+'匹配 '+hits.length+' 行。'+diff+'\n'+$('trend').textContent;
+}
+async function perform(action){
+  if(busy)return;busy=true;message('');
+  const controls=document.querySelectorAll('input,select,button');
+  controls.forEach(el=>el.disabled=true);
+  $('watch').disabled=!watching;
+  try{await action()}catch(e){message(e.message,true)}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);$('watch').disabled=!file;render()}
+}
+async function read(expected){
+  const current=()=>{if(expected!==generation)throw Error('已停止读取。')};
+  try{
+    const path=$('path').value;
+    if(watching&&file){
+      const first=await textPage(path);current();
+      if(first.sha256===file.digest)return;
+    }
+    const result=await readText(path,512*1024,current);
+    current();
+    const next=parse(result.text);
+    const version={path,digest:result.digest,complete:!result.text||/[\r\n]$/.test(result.text)};
+    $('trend').textContent=comparison(file,rows,version,next);
+    file=version;rows=next;page=0;
+    $('review').hidden=false;message('已读取快照 · '+file.digest.slice(0,12));
+  }catch(error){
+    if(expected!==generation)return;
+    reset();
+    stop('读取失败，已停止跟踪');
+    throw error;
+  }
+}
+function schedule(id){
+  if(!watching||id!==generation)return;
+  if(round>=20){stop('已完成 20 次检查');return}
+  $('watchState').textContent='每 3 秒 · 已检查 '+round+' / 20';
+  timer=setTimeout(async()=>{
+    if(!watching||id!==generation)return;
+    if(!busy){round++;await perform(()=>read(id))}
+    schedule(id);
+  },3000);
+}
+function start(){
+  $('path').oninput=reset;
+  $('clear').onclick=()=>{$('path').value=$('q').value='';$('level').value='error';reset()};
+  $('load').onclick=()=>{if(watching)stop();perform(()=>read(generation))};
+  $('watch').onclick=()=>{
+    if(watching){stop();return}
+    if(!file||busy)return;
+    round=0;watching=true;$('watch').textContent='停止跟踪';schedule(++generation);
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&watching)stop('面板已隐藏，跟踪停止')});
+  addEventListener('pagehide',()=>stop());
+  $('level').oninput=$('q').oninput=()=>{page=0;render()};
+  $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+  $('insert').onclick=()=>perform(async()=>{
+    if((await textPage(file.path)).sha256!==file.digest)throw Error('日志已变，请重新读取。');
+    await draft($('summary').textContent);
+  });
+}
+</script>

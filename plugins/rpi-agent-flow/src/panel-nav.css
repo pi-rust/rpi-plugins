@@ -1,0 +1,33 @@
+/* Shared segmented navigation, using the live desktop palette. */
+nav.panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--tabs, 3), minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: var(--card);
+  border-radius: 10px;
+}
+.panel-tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding-inline: 2px;
+  white-space: nowrap;
+}
+.panel-tabs button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+  border-color: var(--line);
+}
+.panel-tabs button:hover:not(:disabled) {
+  color: var(--accent);
+}
+@media (max-width: 340px) {
+  nav.panel-tabs.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.panel-tabs.four {
+  --tabs: 4;
+}

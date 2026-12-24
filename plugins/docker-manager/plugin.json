@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "docker-manager",
+  "version": "0.2.0",
+  "name": "Docker 检查",
+  "nameEn": "Docker Inspector",
+  "descriptionZh": "按项目检查本机 Compose 状态、健康度和副本日志，支持显式选择 Colima。",
+  "descriptionEn": "Inspect Compose status, health and replica logs for the local project, including Colima.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "Docker 检查",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Docker 检查",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "使用本机 Docker 上的脱敏 Compose 示例项目 demo。"
+    ],
+    "screenshots": [
+      {
+        "file": "project.png",
+        "alt": "项目状态请求",
+        "steps": [
+          "填写 demo"
+        ],
+        "expect": "预览仅列出项目和状态操作"
+      },
+      {
+        "file": "service.png",
+        "alt": "服务日志筛选",
+        "steps": [
+          "选择日志并填写 web"
+        ],
+        "expect": "预览行数与服务名"
+      },
+      {
+        "file": "draft.png",
+        "alt": "核对会话草稿",
+        "steps": [
+          "写入草稿"
+        ],
+        "expect": "展示授权范围，未自动发送"
+      },
+      {
+        "file": "detail.png",
+        "alt": "核对指定副本",
+        "steps": [
+          "选择健康与退出状态，填写 web 和演示容器短 ID abcdef012345。"
+        ],
+        "expect": "仅包含所选服务和副本。"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "kind": "skill",
+      "name": "work-compose-read-v2",
+      "version": "0.2.0",
+      "source": {
+        "type": "bundled",
+        "path": "resources/work-compose-read-v2"
+      }
+    }
+  ]
+}

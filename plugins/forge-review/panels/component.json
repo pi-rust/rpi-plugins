@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "forge-review",
+  "version": "0.2.0",
+  "title": "托管平台审查",
+  "description": "核对 GitHub 或 GitLab 的 Issue、分支、提交与 CI，阻止混用过期提交。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "托管平台审查",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}

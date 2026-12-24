@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "id": "api-client",
+  "version": "0.2.0",
+  "name": "API 调试",
+  "nameEn": "API Checks",
+  "descriptionZh": "从项目加载 GET 检查，验证多个 JSON 字段，支持离线样本与统计报告。",
+  "descriptionEn": "Load GET checks from project files, verify multiple JSON fields and test sample responses offline.",
+  "engines": {
+    "work": ">=0.1.59, <0.2.0"
+  },
+  "contributions": [
+    {
+      "type": "ui",
+      "id": "open",
+      "slot": "project.tree.actions",
+      "scope": "project",
+      "title": "API 调试",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "main",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "API 调试",
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    }
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "准备允许访问、无需登录且无敏感数据的公网 HTTPS 测试 API。"
+    ],
+    "screenshots": [
+      {
+        "file": "request.png",
+        "alt": "请求参数和目标核对",
+        "steps": [
+          "输入带 {{id}} 的 URL 并填写变量。"
+        ],
+        "expect": "显示完整请求目标与预期状态码"
+      },
+      {
+        "file": "check.png",
+        "alt": "响应与断言结果",
+        "steps": [
+          "填写 JSON Pointer 和预期值后确认运行。"
+        ],
+        "expect": "状态码与通过的断言"
+      },
+      {
+        "file": "report.png",
+        "alt": "生成不含响应正文的报告",
+        "steps": [
+          "改用不匹配的预期值重试，点击准备报告。"
+        ],
+        "expect": "失败摘要和可编辑草稿"
+      },
+      {
+        "file": "sample.png",
+        "alt": "离线样本核对两项字段",
+        "steps": [
+          "填写 /total 的预期值 104，添加 /ok 的预期值 true。",
+          "在样本区填写 {\"total\":104,\"ok\":true}，点仅验证样本。"
+        ],
+        "expect": "显示未发请求、通过 2 项。"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "project-knowledge",
+  "version": "0.2.0",
+  "title": "项目知识库",
+  "description": "检索项目文档，自选行范围，核验并重新定位变动的引用。",
+  "panels": [
+    {
+      "id": "main",
+      "title": "项目知识库",
+      "slot": "inspector.tabs",
+      "entry": "main.html",
+      "protocol": 1
+    }
+  ],
+  "actions": {
+    "search": {
+      "capability": "desktop.files.search",
+      "localOnly": true
+    },
+    "read": {
+      "capability": "desktop.files.read",
+      "localOnly": true
+    },
+    "draft": {
+      "capability": "desktop.insertDraft",
+      "localOnly": true
+    }
+  }
+}
