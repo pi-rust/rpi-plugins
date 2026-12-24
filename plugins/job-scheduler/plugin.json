@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
   "id": "job-scheduler",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "name": "定时任务",
   "nameEn": "Job Scheduler",
-  "descriptionZh": "从 WorkrPi 的时钟图标打开项目调度面板。当前为界面预览，创建和运行任务需要本机节点提供调度能力。",
-  "descriptionEn": "Open the project scheduler from the WorkrPi clock icon. This is a panel preview. Creating and running jobs requires scheduler capabilities on the local node.",
-  "engines": { "work": ">=0.1.39, <0.2.0" },
+  "descriptionZh": "从 WorkrPi 左侧时钟图标在独立的左侧栏打开项目调度面板，不占用会话区。当前为界面预览，创建和运行任务需要本机节点提供调度能力。",
+  "descriptionEn": "Open the project scheduler from the WorkrPi clock icon in a dedicated left column without taking over the conversation. This is a panel preview. Creating and running jobs requires node job capabilities on the local node. Agent jobs use a disposable temporary directory unless a working directory is provided.",
+  "engines": { "work": ">=0.1.72, <0.2.0" },
   "contributions": [
     {
       "type": "ui",
@@ -20,15 +20,15 @@
     {
       "type": "ui",
       "id": "jobs-panel",
-      "slot": "inspector.tabs",
+      "slot": "sidebar.tabs",
       "scope": "project",
       "title": "定时任务",
-      "text": "此页面需要支持交互面板和 node.scheduler 能力的 WorkrPi，并连接本机项目。"
+      "text": "此页面需要支持交互面板和 node.jobs 能力的 WorkrPi，并连接本机项目。"
     }
   ],
   "screenshotCapture": {
     "setup": [
-      "在已接入 node.scheduler 能力的 WorkrPi 桌面中导入当前插件 TAR，确认六项面板能力授权。",
+      "在已接入 node.jobs 能力的 WorkrPi 桌面中导入当前插件 TAR，确认任务能力授权。",
       "打开名为 scheduler-demo 的本机 Git 项目，添加可公开的未跟踪文件 demo.txt。",
       "打开时钟面板，确认刷新能加载任务列表、新建任务可用，再执行以下配方。英文版保留实拍界面，使用英文标题与标注。"
     ],

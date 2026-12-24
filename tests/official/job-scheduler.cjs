@@ -12,7 +12,7 @@ const saveHeld = new Promise(resolve => { releaseSave = resolve; });
 panel('job-scheduler', async (action, args) => {
   if (action === 'list-jobs') {
     assert.deepEqual(args, {});
-    if (!listAvailable) throw Error('node.scheduler.list unsupported by node components');
+    if (!listAvailable) throw Error('node.jobs.list unsupported by node components');
     return { revision: String(revision), jobs: job ? [{ ...job, nextAt: job.enabled ? nextAt : null }] : [], nextCursor: null };
   }
   if (action === 'get-job') {
@@ -80,6 +80,7 @@ panel('job-scheduler', async (action, args) => {
   await $('#offset').fill('+08:00');
   await $('#action-type').selectOption('command');
   await $('#program').fill('git');
+  await $('#cwd').fill('/var/tmp/job-work');
   await click('add-argument');
   await $('#arguments textarea').first().fill('status');
   await click('add-argument');
@@ -97,6 +98,7 @@ panel('job-scheduler', async (action, args) => {
   await wait('#detail-title', '工作日项目检查');
   assert.deepEqual(writes()[0].arguments.schedule, { type: 'cron', expression: '0 9 * * 1-5', offset: '+08:00' });
   assert.deepEqual(writes()[0].arguments.action.argv, ['git', 'status', '--short', '']);
+  assert.equal(writes()[0].arguments.cwd, '/var/tmp/job-work');
 
   await click('toggle');
   await wait('#detail-enabled', '已暂停');

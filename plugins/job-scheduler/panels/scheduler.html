@@ -196,6 +196,8 @@
             <label>任务类型
               <select id="action-type"><option value="prompt">Agent 提示词</option><option value="command">项目命令</option></select>
             </label>
+            <label>工作目录（可选）<input id="cwd" placeholder="绝对路径。留空按任务类型使用默认目录"></label>
+            <small id="workdir-note" class="muted">Agent 任务留空时使用一次性临时目录，任务结束后自动清理。命令任务留空时使用当前项目目录。</small>
             <fieldset id="prompt-fields"><label>提示词<textarea id="prompt" rows="5" required placeholder="描述每次运行要完成的工作"></textarea></label></fieldset>
             <fieldset id="command-fields" class="stack" hidden disabled>
               <label>可执行程序<input id="program" required placeholder="git"></label>
@@ -483,6 +485,10 @@
       $('offset').value = schedule?.offset ?? '+00:00';
       $('action-type').value = action?.type ?? 'prompt';
       $('prompt').value = action?.text ?? '';
+      $('cwd').value = draft.job?.cwd ?? '';
+      $('workdir-note').textContent = action?.type === 'prompt'
+        ? 'Agent 任务留空时使用一次性临时目录，任务结束后自动清理。'
+        : '命令任务留空时使用当前项目目录。填写后使用指定的绝对目录。';
       $('program').value = action?.argv?.[0] ?? '';
       for (const id of ['title', 'prompt', 'program', 'expression']) $(id).setCustomValidity('');
       $('arguments').replaceChildren();
@@ -545,7 +551,8 @@
           type: 'command',
           argv: [$('program').value, ...Array.from($('arguments').querySelectorAll('textarea'), field => field.value)]
         };
-        const changes = { title, schedule: draftSchedule(), action };
+        const cwd = $('cwd').value.trim();
+        const changes = { title, schedule: draftSchedule(), action, cwd: cwd || null };
         const saved = await mutation('save-job', { id: draft.id, revision: draft.revision, ...changes });
         show('list');
         await loadList();
