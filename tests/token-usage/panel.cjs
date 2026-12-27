@@ -14,23 +14,25 @@ async function test(browser) {
     contentType: 'text/html', body: '<body style="margin:0"></body>',
   }));
   await page.goto('https://panel.invalid/');
-  const storage = new Map();
+  const storage = new Map(), panel = new Map();
   let query, failWrite = false, requests = 0;
   await page.exposeFunction('invoke', async (action, args) => {
     const { key, value } = args;
+    const store = args.scope === 'panel' ? panel : storage;
     try {
       switch (action) {
+        case 'observe-context': return { value: { field: 'context', value: null } };
         case 'observe-session': return { value: { field: 'session', value: { runStats: null } } };
         case 'list-nodes': return { value: [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };
-        case 'cache-get': return { value: { found: storage.has(key), value: storage.get(key) } };
+        case 'cache-get': return { value: { found: store.has(key), value: store.get(key) } };
         case 'cache-set':
           if (failWrite) return { error: 'disk full' };
           assert.ok(Buffer.byteLength(JSON.stringify(args)) <= 16 * 1024);
           assert.ok(Buffer.byteLength(JSON.stringify(value)) <= 15 * 1024);
           assert.ok(Buffer.byteLength(key) <= 128);
-          storage.set(key, value);
+          store.set(key, value);
           return { value: { stored: true } };
-        case 'cache-delete': return { value: { deleted: storage.delete(key) } };
+        case 'cache-delete': return { value: { deleted: store.delete(key) } };
         case 'usage-entries':
           requests++;
           return { value: await query(args) };
@@ -42,7 +44,7 @@ async function test(browser) {
     }
   });
   const el = selector => page.frameLocator('iframe').locator(selector);
-  const open = () => page.evaluate(html => {
+  const remount = () => page.evaluate(html => {
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.style = 'width:100%;height:880px;border:0';
@@ -58,6 +60,7 @@ async function test(browser) {
     frame.srcdoc = html;
     document.body.replaceChildren(frame);
   }, html);
+  const open = () => { panel.clear(); return remount(); };
   const done = () => el('#refresh:enabled').waitFor();
   const refresh = async () => { await el('#refresh').click(); await done(); };
   const count = () => el('#requests').textContent();
@@ -78,22 +81,42 @@ async function test(browser) {
       hasMore: true, entries: [entry('e', args.endMs - 10_000)],
     });
     assert.equal(args.cursor, 'more');
-    return reply(args, 'initial', { entries: [entry('e', args.endMs - 10_000),
-      ...Array.from({ length: 125 }, (_, i) => entry('例'.repeat(30) + i, args.startMs + 60000))] });
+    return reply(args, 'initial', { entries: [entry('e', args.endMs - 10_000)] });
   };
+  const select = async range => { await el(`[data-range="${range}"]`).click(); await done(); };
   await open(); await done();
   assert.equal(await count(), '2');
   assert.ok(!JSON.stringify([...storage]).includes('must not persist'));
-  assert.ok(storage.size >= 6);
   const before = requests;
-  await el('[data-range="7d"]').click();
+  query = args => {
+    assert.equal(args.cursor, 'initial');
+    assert.equal(args.endMs - args.startMs, 168 * 3600_000);
+    return reply(args, 'wide', { entries: Array.from({ length: 125 }, (_, i) =>
+      entry('例'.repeat(30) + i, args.startMs + 60000)) });
+  };
+  await select('7d');
   assert.equal(await count(), '252');
+  assert.ok(storage.size >= 6);
   assert.equal(await el('.bar').count(), 7);
-  await el('[data-range="1h"]').click();
-  assert.equal(requests, before);
+  const previousRequests = requests;
+  await el('[aria-controls="context-view"]').click();
+  await remount(); await done();
+  assert.equal(await el('[data-range="7d"]').getAttribute('aria-pressed'), 'true');
+  assert.ok(await el('#context-view').isVisible());
+  assert.equal(requests, previousRequests);
+  await el('[aria-controls="usage-view"]').click();
+  assert.equal(await count(), '252');
+  query = args => {
+    assert.equal(args.cursor, 'wide');
+    assert.equal(args.endMs - args.startMs, 3600_000);
+    return reply(args, 'narrow');
+  };
+  await select('1h');
+  assert.equal(await count(), '2');
+  assert.equal(requests, before + 4);
   const { promise, resolve } = Promise.withResolvers();
   query = async args => {
-    assert.equal(args.cursor, 'initial');
+    assert.equal(args.cursor, 'narrow');
     await promise;
     return reply(args, 'edited', { removed: [{ sessionId: 'same', entryId: 'e' }],
       entries: args.nodeId === 'a' ? [entry('e', args.endMs - 8000, 'new-owner')] : [] });
@@ -120,10 +143,10 @@ async function test(browser) {
   const hour = 3600_000;
   const week = 168 * hour;
   query = args => reply(args, 'week', { reset: true, entries: [entry('old', args.endMs - 3 * hour)] });
-  await refresh();
+  await select('7d');
   const fullWeek = JSON.stringify([...storage]);
   query = args => {
-    if (args.endMs - args.startMs === week) {
+    if (args.endMs - args.startMs > hour) {
       assert.equal(args.cursor, 'week');
       ends.set(args.nodeId, args.endMs);
       return reply(args, 'limited', { truncated: true });
@@ -134,23 +157,21 @@ async function test(browser) {
     assert.equal(args.cursor, 'next-hour');
     return reply(args, 'hour', { entries: [entry('recent', args.endMs - 500)] });
   };
-  await open(); await done();
-  assert.equal(await count(), '2');
-  assert.equal(await el('.bar.missing').count(), 0);
-  assert.doesNotMatch(await el('#status').textContent(), /显示缓存|不完整|上限/);
+  await refresh();
+  assert.equal(await count(), '4');
+  assert.equal(await el('.bar.missing').count(), 7);
   assert.equal(JSON.stringify([...storage]), fullWeek);
-  await el('[data-range="5h"]').click();
+  await select('5h');
   assert.equal(await count(), '4');
   assert.equal(await el('.bar.missing').count(), 4);
   assert.match(await el('#status').textContent(), /上限/);
-  await el('[data-range="1h"]').click();
 
   // Even the short query may hit a per-session limit. Never cache a partial cursor.
   query = args => reply(args, 'limited-again', { truncated: true, reset: true,
     entries: args.endMs - args.startMs === hour ? [entry('partial', args.endMs - 500)] : [] });
   await refresh();
-  assert.equal(await count(), '2');
-  assert.equal(await el('.bar.missing').count(), 6);
+  assert.equal(await count(), '4');
+  assert.equal(await el('.bar.missing').count(), 5);
   assert.match(await el('#status').textContent(), /上限/);
   assert.equal(JSON.stringify([...storage]), fullWeek);
   query = args => reply(args, 'no-data', { truncated: true, reset: true });
@@ -174,10 +195,7 @@ async function test(browser) {
     assert.equal(args.cursor, undefined);
     return reply(args, 'empty-hour');
   };
-  await open(); await done();
-  assert.equal(await count(), '0');
-  assert.equal(await el('.bar.missing').count(), 0);
-  await el('[data-range="7d"]').click();
+  await select('7d');
   assert.equal(await count(), '2');
   assert.equal(storage.get('usage-v1:a').cursor, 'empty-hour');
   query = args => {
@@ -208,7 +226,7 @@ async function test(browser) {
   assert.equal(await cards.count(), 2);
   assert.match(await atlas.locator('header').textContent(), /Atlas.*5 个请求 · 2 个会话/);
   assert.equal(await atlas.locator('.context-score').textContent(), '100优秀');
-  assert.deepEqual(await atlas.locator('dd').allTextContents(), ['11K', '20K', '15K', '+500', '90%', '20K']);
+  assert.deepEqual(await atlas.locator('.context-facts dd').allTextContents(), ['11K', '20K', '15K', '+500', '90%', '20K']);
   assert.deepEqual(await atlas.locator('.legend span:not(.dot)').allTextContents(), ['普通输入 5%', '缓存读取 90%', '缓存写入 5%']);
   assert.match(await cards.last().locator('.context-score').textContent(), /—缺少分项/);
   assert.match(await cards.last().locator('footer').textContent(), /有效 2\/3 · 0 对/);
@@ -223,27 +241,89 @@ async function test(browser) {
   await overview.click();
   assert.equal(await count(), '1');
   assert.equal(requests, loaded);
+  query = args => reply(args, 'context-partial', { reset: true, truncated: args.endMs - args.startMs > hour,
+    entries: [0, 1, 2, 3].map(i => entry(`partial-${i}`, args.endMs - 10000 + i)) });
   await open(); await done();
   await context.click();
-  await el('[data-range="5h"]').click();
-  query = args => reply(args, 'context-partial', { reset: true, truncated: args.endMs - args.startMs === week,
-    entries: [0, 1, 2, 3].map(i => entry(`partial-${i}`, args.endMs - 10000 + i)) });
-  await refresh();
+  await select('5h');
   assert.equal(await atlas.locator('.context-score').textContent(), '—覆盖不全');
-  await el('[data-range="1h"]').click();
+  query = args => reply(args, 'complete-hour', { reset:true, entries:[0,1,2,3].map(i => entry(`full-${i}`,args.endMs-500+i)) });
+  await select('1h');
   assert.equal(await atlas.locator('.context-score').textContent(), '65一般');
   query = args => reply(args, 'shrinking', { reset: true,
     entries: [4000, 3800, 3700, 3400].map((input, i) => ({ ...entry(`shrink-${i}`, args.endMs - 8000 + i), input })) });
   await refresh();
-  assert.equal(await atlas.locator('dd').nth(3).textContent(), '-200');
-  assert.equal(await atlas.locator('dd').nth(4).textContent(), '0%');
+  assert.equal(await atlas.locator('.context-facts dd').nth(3).textContent(), '-200');
+  assert.equal(await atlas.locator('.context-facts dd').nth(4).textContent(), '0%');
   assert.equal(await atlas.locator('.context-score').textContent(), '65一般');
   query = args => reply(args, 'no-context', { reset: true });
   await refresh();
   assert.equal(await cards.count(), 0);
   assert.match(await el('#context-cards').textContent(), /暂无用量记录/);
+  // Empty pages must eventually yield control. A remount must neither scan
+  // again nor advance a cursor without the corresponding rows.
+  const pages = new Map();
+  storage.clear();
+  query = args => {
+    const page = (pages.get(args.nodeId) || 0) + 1;
+    pages.set(args.nodeId, page);
+    if (page === 1) ends.set(args.nodeId, args.endMs);
+    assert.equal(args.endMs, ends.get(args.nodeId));
+    assert.equal(args.cursor, page === 1 ? undefined : `pending-${page-1}`);
+    return reply(args, `pending-${page}`, {hasMore:page < 34,
+      entries: [1,34].includes(page) ? [entry(`page-${page}`, args.endMs - 1000)] : []});
+  };
+  await open(); await done();
+  assert.equal(await count(), '2');
+  assert.ok(await el('#continue').isVisible());
+  assert.equal(storage.size, 0);
+  const atPause = requests;
+  await remount(); await done();
+  assert.equal(requests, atPause);
+  assert.equal(await count(), '2');
+  await el('#continue').click(); await done();
+  assert.equal(await count(), '4');
+  assert.ok(await el('#continue').isHidden());
+  assert.equal(storage.get('usage-v1:a').cursor, 'pending-34');
+  // Multi-chunk resumable state must survive a new webview, with no double count.
+  storage.clear();
+  const large = Array.from({length:128}, (_,i) => 'abc'.repeat(38) + i);
+  query = args => {
+    const i = args.cursor ? Number(args.cursor) + 1 : 1;
+    return reply(args, String(i), {hasMore:i < 33, entries: i === 1 ? large.map(id => entry(id, args.endMs - 10)) : []});
+  };
+  await open(); await done();
+  assert.equal(await count(), '256');
+  const calls = requests;
+  await remount(); await done();
+  assert.equal(requests, calls);
+  assert.equal(await count(), '256');
+  await el('#continue').click(); await done();
+  assert.equal(storage.get('usage-v1:a').cursor, '33');
+  assert.equal(await count(), '256');
+  await remount(); await done();
+  assert.equal(requests, calls + 2);
+  assert.equal(await count(), '256');
+  // An oversized unfinished result is a preview only. A stale or incomplete
+  // cursor must never be committed or resumed as if all prior rows were present.
+  storage.clear();
+  query = args => {
+    const i = Number(args.cursor ?? 0) + 1;
+    return reply(args, String(i), {hasMore:true, entries:i <= 6 ?
+      large.map(id => entry(i + '-' + id, args.endMs - 100)) : []});
+  };
+  await open(); await done();
+  const oversized = requests;
+  assert.ok(await el('#continue').isVisible());
+  assert.equal(storage.size, 0);
+  await remount(); await done();
+  assert.equal(requests, oversized);
+  assert.ok(await el('#continue').isHidden());
+  assert.match(await el('#status').textContent(), /预览/);
+  assert.equal(await el('.bar.missing').count(), 6);
+  assert.equal(storage.size, 0);
   assert.deepEqual(errors, []);
-  console.log('PASS: pagination, cache, truncation, context scoring, missing inputs, filters and coverage');
+  console.log('PASS: pagination, cache, truncation, context scoring, coverage, remount and checkpoint resume');
 }
 
 (async () => {

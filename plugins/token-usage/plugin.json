@@ -1,12 +1,37 @@
 {
   "schemaVersion": 2,
   "id": "token-usage",
-  "version": "1.5.0",
+  "version": "1.6.1",
   "name": "Token 用量",
   "nameEn": "Token Usage",
   "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细，分析上下文大小、增长和输入构成。",
   "descriptionEn": "Explore usage, costs, sessions and cache hits by node and model. Track context size, growth and input mix over the last hour, five hours, day or week.",
-  "engines": { "work": ">=0.1.59, <0.2.0" },
+  "engines": { "work": ">=0.1.88, <0.2.0" },
+  "dependencies": [
+    {
+      "kind": "extension",
+      "name": "rpi-context",
+      "version": "^0.1.1"
+    }
+  ],
+  "resources": [
+    {
+      "kind": "extension",
+      "name": "rpi-context",
+      "version": "0.1.1",
+      "source": {
+        "type": "prebuilt",
+        "targets": {
+          "macos-aarch64": "resources/native/macos-aarch64/librpi_context.dylib",
+          "macos-x86_64": "resources/native/macos-x86_64/librpi_context.dylib",
+          "linux-aarch64": "resources/native/linux-aarch64/librpi_context.so",
+          "linux-x86_64": "resources/native/linux-x86_64/librpi_context.so",
+          "windows-aarch64": "resources/native/windows-aarch64/rpi_context.dll",
+          "windows-x86_64": "resources/native/windows-x86_64/rpi_context.dll"
+        }
+      }
+    }
+  ],
   "contributions": [
     {
       "type": "ui",
@@ -29,7 +54,7 @@
       "type": "ui",
       "id": "runtime-ttft",
       "slot": "composer.footer.items",
-      "scope": "sessionMaybe",
+      "scope": "session",
       "title": "TTFT",
       "metric": "ttftMs"
     },
@@ -37,7 +62,7 @@
       "type": "ui",
       "id": "runtime-tps",
       "slot": "composer.footer.items",
-      "scope": "sessionMaybe",
+      "scope": "session",
       "title": "TPS",
       "metric": "tps"
     },
@@ -45,7 +70,7 @@
       "type": "ui",
       "id": "runtime-tpm",
       "slot": "composer.footer.items",
-      "scope": "sessionMaybe",
+      "scope": "session",
       "title": "TPM",
       "metric": "tpm"
     },
@@ -53,14 +78,14 @@
       "type": "ui",
       "id": "runtime-reasoning",
       "slot": "composer.footer.items",
-      "scope": "sessionMaybe",
+      "scope": "session",
       "title": "推理 Token",
       "metric": "reasoningTokens"
     }
   ],
   "screenshotCapture": {
     "setup": [
-      "在支持 chartColumn 和关闭插件标签的隔离 WorkrPi 环境中导入当前 Token 用量 TAR，授权读取节点、增量用量和插件本地存储的读写与删除。",
+      "在支持 chartColumn 和关闭插件标签的隔离 WorkrPi 环境中导入当前 Token 用量 TAR，启用 rpi-context 扩展，授权读取节点、用量、当前会话、上下文、扩展快照和插件存储。",
       "连接只含公开演示会话记录的本机节点。让最近 7 天涵盖 demo / Atlas、demo / Cedar、demo / Nova，最近 5 小时含一条 demo-review-02 会话。",
       "点击窗口最左侧图标栏中提示为「Token 用量（图标栏）」的柱状图图标，等待面板完成缓存同步并显示「已同步」。以下英文宣传图保留实拍界面，采用英文标题与标注。"
     ],

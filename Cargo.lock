@@ -887,6 +887,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpi-context"
+version = "0.1.1"
+dependencies = [
+ "rpi-plugin-sdk",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "rpi-cron"
 version = "0.1.0"
 dependencies = [

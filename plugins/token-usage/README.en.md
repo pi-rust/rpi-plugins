@@ -12,17 +12,19 @@ Screenshots use demo data.
 
 ## Installation
 
-Use a WorkrPi desktop build with incremental usage queries and plugin storage. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.5.0.tar`. Allow the plugin to read the node list, usage entries and current session runtime metrics and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
+This development package requires a WorkrPi build with `desktop.observeContext`, `desktop.readExtensionSnapshot`, `desktop.readToolDefinitionUsage` and panel-scoped storage. Stock 0.1.88 lacks these capabilities. The archive bundles the native `rpi-context` extension 0.1.1 and requires `^0.1.1`. Approve the trusted native code and new panel grants, enable the extension in the target session’s resources and make a new request. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.6.1.tar`. Allow the plugin to read the node list, usage entries and current session runtime metrics and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
 
-Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** to sync the current range every 5 seconds with the incremental cursor. A new query is skipped while another sync is running.
+Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** to sync on current session completion or context changes. Bursts coalesce. Refresh manually for other background sessions.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.5.0.tar \
+rpi-work install token-usage-1.6.1.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
-  --grant-panel desktop.storage.delete --grant-panel desktop.observeSession
+  --grant-panel desktop.storage.delete --grant-panel desktop.observeSession \
+  --grant-panel desktop.observeContext --grant-panel desktop.readExtensionSnapshot \
+  --grant-panel desktop.readToolDefinitionUsage
 ```
 
 ## Time ranges
@@ -42,13 +44,23 @@ If the seven-day sync hits a node read limit, the panel retries the last hour wi
 
 The device cache stores node, session and entry IDs, timestamps, model information, usage, costs and sync metadata. It excludes conversation content. A successful sync prunes expired records. After a node restart or cursor expiry, the previous complete cache stays available until the replacement is complete. Stripes signal gaps and missing fields appear as `—`.
 
-## Context
+Returning to the same tab restores the previous end time, filters, range, view and live mode without restarting the history scan. Closing the tab releases this temporary state. Each node yields after 32 pages or once a completed page crosses the four-second budget. Use **继续加载** to continue the same window. An oversized temporary result may only restore a preview. Use **刷新** to start a new window.
 
-Select **上下文** (Context) to see one card per provider and model, ordered by request count. The view shares the overview’s time, node and model filters. Switching views runs no additional queries.
+## Current session
+
+The top card follows the selected session independently of historical filters. WorkrPi supplies window usage, capacity and the compaction threshold. `≈` marks estimates. Local sessions can also show the latest request captured by [rpi-context](../../crates/rpi-context/README.md). The extension separates system instructions, skills, memory, project instructions, tool descriptions, calls, file reads, other results and conversation text. Tool definitions enter the request chart only when supplied. The separate current catalog estimate requires complete local schemas. Tool schemas, images and other hidden content may cause differences from provider usage. TTFT measures dispatch to the first nonempty text, thinking or tool call delta. End-to-end TPS divides output tokens by the full duration including waiting. The extension retains one local summary per session and excludes content, headers and credentials.
+
+## Historical context
+
+Select **上下文** (Context) to see one card per provider and model, ordered by request count. The view shares the overview’s time, node and model filters. Switching views reuses historical rows. The context card can separately request a local tool catalog summary.
 
 - Input size includes ordinary input, cache reads and cache writes. Typical input is the median. The cache hit rate divides total cache reads by total input.
 - Starting size is the median of the first inputs observed in each session during the selected range. Growth is the median signed change between consecutive requests for the same node, session and model. Missing input fields break a pair.
 - The heuristic score combines cache hits (35), starting size (25), growth (20) and stability (20). Expand the scoring rules for thresholds. The score shows `—` for partial coverage, missing input fields, zero total input or fewer than three valid pairs.
-- Model cards and expanded sessions show RPM calculated from the first and last recorded request. TPS requires output duration and TTFT requires first-token timing. The current node API has neither field, so both show `—` instead of an estimated speed.
+- Model cards and expanded sessions show RPM calculated from the first and last recorded request. TPS requires output duration and TTFT requires first-token timing. The historical usage API has neither field, so both show `—` instead of an estimated speed.
 
-Each model card also includes **Session input composition**. Expand a session to see a stacked bar for ordinary input, cache reads and cache writes, followed by the timestamp, token parts and change from the previous request. The view uses usage records only. The API does not expose model context limits, prompt text or content categories such as system prompts and tool results, so those categories are not inferred.
+Each model card also includes **Session input composition**. Expand a session to see a stacked bar for ordinary input, cache reads and cache writes, followed by the timestamp, token parts and change from the previous request. Historical rows use recorded usage only. They never inherit the latest snapshot from the current session.
+
+## Development
+
+Edit `src/usage.html` and run `python3 plugins/token-usage/build_panel.py` with esbuild 0.25.12. Set `ESBUILD` to override its path. Use `--check` to verify the packaged document.

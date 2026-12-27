@@ -1,0 +1,1462 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token 用量</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f6f5; --card: #fff; --fg: #202826; --muted: #606e69;
+    --line: #dce3df; --accent: #26765c;
+    --input: #328564; --cache: #75bda6; --output: #dca658;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: auto; padding: 18px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 26px; line-height: 1.2; }
+  h2 { font-size: 15px; }
+  #dates, .hint, #status, #chart-detail { color: var(--muted); font-size: 12px; }
+  #dates { margin-top: 4px; }
+  #status { margin: 8px 0 12px; overflow-wrap: anywhere; }
+  .busy { display: flex; gap: 6px; align-items: center; }
+  .busy::before { content: ''; flex: none; width: 12px; height: 12px; border: 2px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  .busy::after { content: attr(data-time); flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .loading .metric strong { width: 65%; height: 1.2em; overflow: hidden; color: transparent; border-radius: 5px;
+    background: linear-gradient(100deg,var(--line) 30%,var(--card) 50%,var(--line) 70%) 0 0 / 250% 100%;
+    animation: shimmer 1.5s linear infinite; }
+  .loading .metric .hint { visibility: hidden; }
+  .loading .overview, .loading .tables, .loading #usage-view > .hint { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shimmer { to { background-position: -250% 0; } }
+  @media (prefers-reduced-motion: reduce) { .busy::before, .loading .metric strong { animation: none; } }
+  .filters, .range, .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+  .filters { margin-top: 14px; }
+  .picker { position: relative; min-width: 0; max-width: 100%; }
+  .picker > button { display: flex; align-items: center; gap: 7px; max-width: 100%; }
+  .picker > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker > button::after { content: ''; border: 4px solid transparent; border-bottom: 0; border-top-color: currentColor; }
+  .choices { position: absolute; z-index: 1; inset: calc(100% + 4px) auto auto 0; display: grid; min-width: 100%;
+    width: max-content; max-width: min(260px,70vw); max-height: 220px; overflow: auto; padding: 4px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 7px; }
+  .choices button { padding: 5px 8px; text-align: left; overflow-wrap: anywhere; border: 0; border-radius: 4px; background: none; }
+  .choices button:hover, .choices button[aria-pressed="true"] { background: color-mix(in srgb,var(--accent) 16%,var(--card)); }
+  .range { gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  button { color: inherit; font: inherit; cursor: pointer; }
+  button.control { background: var(--card); border: 1px solid var(--line); border-radius: 7px; min-height: 32px; padding: 4px 8px; }
+  button.control[aria-pressed="true"] { border-color: color-mix(in srgb,var(--accent) 55%,var(--line)); background: color-mix(in srgb,var(--accent) 11%,var(--card)); }
+  button:disabled { cursor: default; opacity: .55; }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .range button { border: 1px solid transparent; background: transparent; padding: 2px 7px; border-radius: 5px; min-height: 26px; }
+  .range button[aria-pressed="true"], .metric.primary { border-color: color-mix(in srgb,var(--accent) 36%,var(--line)); background: color-mix(in srgb,var(--accent) 11%,var(--card)); }
+  .metrics, .overview, .tables { display: grid; gap: 10px; margin-bottom: 10px; }
+  .metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .overview { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+  .tables { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .card { padding: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .metric strong { display: block; margin: 3px 0; font-size: 23px; line-height: 1.2; letter-spacing: -.4px; overflow-wrap: anywhere; }
+  .metric strong, td.num, dd { font-variant-numeric: tabular-nums; }
+  #trend-status { overflow-wrap: anywhere; }
+  .chart { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; margin-top: 14px; }
+  .scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 10px; text-align: right; }
+  .bars { display: grid; gap: 2px; height: 122px; padding: 0 3px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%); }
+  .bar { display: flex; flex-direction: column; justify-content: end; padding: 0; min-width: 0; border: 0; background: none; }
+  .bar:hover, .bar[aria-pressed="true"] { background: color-mix(in srgb,var(--accent) 17%,transparent); }
+  .bar.missing { background: repeating-linear-gradient(135deg,transparent 0 3px,var(--line) 3px 4px); }
+  .bar span { display: block; flex: none; background: var(--series); }
+  .axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  #chart-detail { margin-top: 6px; min-height: 32px; }
+  .legend button { display: flex; align-items: center; gap: 5px; border: 0; padding: 2px; background: transparent; font-size: 11px; }
+  .legend button[aria-pressed="false"] { text-decoration: line-through; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 4px; background: var(--series); }
+  .series-input { --series: var(--input); } .series-cache { --series: var(--cache); } .series-output { --series: var(--output); }
+  #ring { width: min(115px,100%); aspect-ratio: 1; border-radius: 50%; margin: 12px auto; display: grid; place-items: center; background: var(--line); }
+  #ring span { display: grid; place-items: center; width: 76%; aspect-ratio: 1; border-radius: 50%; background: var(--card); font-size: 16px; font-weight: 650; }
+  #mix { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+  #mix li { display: flex; justify-content: space-between; gap: 7px; font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 7px; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 5px 6px 0; }
+  th { color: var(--muted); font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
+  td:first-child { overflow-wrap: anywhere; }
+  details { padding-block: 6px; border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; overflow-wrap: anywhere; }
+  details p { overflow-wrap: anywhere; margin: 4px 0; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 6px 0; font-size: 12px; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; }
+  .more { margin-top: 7px; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; max-width: 360px; margin-top: 12px; }
+  .views button { font-weight: 600; }
+  #context-view > details { margin-bottom: 12px; padding-top: 0; color: var(--muted); font-size: 12px; }
+  #session-context { margin-bottom: 12px; padding: 16px; overflow-wrap: anywhere; }
+  #prompt-snapshot:not(:empty) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  #prompt-snapshot > p:first-child { font-weight: 600; margin-bottom: 4px; }
+  #prompt-snapshot > p:last-child { margin-top: 6px; }
+  #window-track { margin: 8px 0; }
+  #window-size { font-size: 20px; font-weight: 650; }
+  #prompt-map { display: flex; gap: 3px; height: 96px; margin: 10px 0; }
+  #prompt-map > div { container-type: inline-size; min-width: 0; overflow: hidden; border-radius: 6px;
+    background: color-mix(in srgb,var(--series) 15%,var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--series) 55%,var(--line)); }
+  #prompt-map span { display: block; padding: 8px; white-space: pre-line; font-weight: 600; }
+  @container (max-width: 84px) { #prompt-map span { display: none; } }
+  #context-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 12px; align-items: start; }
+  .context-card { container-type: inline-size; padding: clamp(12px,3vw,20px); border-radius: 16px; font-variant-numeric: tabular-nums; }
+  .context-card:only-child { grid-column: 1 / -1; }
+  .context-card header, .context-card footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .context-card h2 { font-size: 17px; overflow-wrap: anywhere; line-height: 1.35; margin-bottom: 4px; }
+  .context-score { flex: none; text-align: center; font-weight: 650; font-size: 12px; color: var(--tone,var(--muted)); }
+  .context-score strong { display: grid; place-items: center; width: 58px; aspect-ratio: 1; margin: 0 auto 3px;
+    border-radius: 50%; color: var(--fg); font-size: 21px; background: radial-gradient(closest-side,var(--card) 81%,transparent 84%),
+      conic-gradient(var(--tone,var(--muted)) var(--arc,0%),var(--line) 0); }
+  .context-grades { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 8px 14px; margin: 14px 0; font-size: 12px; }
+  .context-grade { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; min-width: 0; }
+  .context-grade > span:first-child, .context-grade > span:last-child { white-space: nowrap; }
+  .context-grade > span:last-child { text-align: right; color: var(--muted); }
+  .context-track { min-width: 0; background: var(--line); height: 6px; border-radius: 6px; overflow: hidden; }
+  .context-track i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
+  .context-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .context-tags span { padding: 3px 9px; font-size: 12px; border-radius: 12px; background: color-mix(in srgb,var(--tone) 13%,var(--card)); }
+  .context-tags span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--tone); border-radius: 50%; }
+  .context-facts { margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .context-facts dd { text-align: left; font-weight: 650; font-size: 19px; overflow-wrap: anywhere; }
+  .context-facts > div { min-width: 0; }
+  .context-performance { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 0 0 12px; }
+  .context-performance > div { min-width: 0; padding: 8px; border-radius: 8px; background: color-mix(in srgb,var(--line) 38%,var(--card)); }
+  .context-performance dt { font-size: 11px; }
+  .context-performance dd { margin-top: 2px; font-size: 17px; font-weight: 650; text-align: left; }
+  .context-performance dd[title] { cursor: help; }
+  .context-strip { display: flex; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0 8px; }
+  .context-strip span { background: var(--series); }
+  .context-card footer { margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .context-sessions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .context-sessions > h3 { margin: 0 0 8px; font-size: 13px; }
+  .context-session { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .context-session summary { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .context-session summary span { color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .session-strip { display: flex; height: 10px; margin-top: 10px; overflow: hidden; border-radius: 5px; background: var(--line); }
+  .session-strip i { display: block; min-width: 2px; background: var(--series); }
+  .session-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; }
+  .session-legend span { color: var(--muted); }
+  .session-request-list { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .session-request-list li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; align-items: baseline; font-size: 11px; }
+  .session-request-list li > span:first-child, .session-request-list li > span:last-child { white-space: nowrap; }
+  .session-request-list li > span:first-child { color: var(--muted); }
+  .session-request-list li > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .context-unavailable { margin-top: 8px; }
+  @container (max-width: 430px) { .context-grades { grid-template-columns: 1fr; } }
+  @media (min-width: 740px) { .context-facts { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+  @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .tables { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) {
+    main { padding: 12px; }
+    .overview { grid-template-columns: 1fr; }
+    .views { max-width: none; }
+    .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .picker > button { width: 100%; justify-content: space-between; }
+    #model .choices { right: 0; left: auto; }
+    .filters .range { width: max-content; }
+    #refresh { justify-self: end; }
+  }
+</style>
+</head>
+<body>
+<main class="loading">
+  <header>
+    <h1>Token 用量</h1>
+    <p id="dates"></p>
+    <div class="range views" role="group" aria-label="统计视图">
+      <button type="button" aria-controls="usage-view" aria-pressed="true">用量概览</button>
+      <button type="button" aria-controls="context-view" aria-pressed="false">上下文</button>
+    </div>
+    <div class="filters" aria-label="用量筛选">
+      <div id="node" class="picker">
+        <button type="button" class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
+        <div id="node-options" class="choices" role="group" aria-label="节点" hidden></div>
+      </div>
+      <div id="model" class="picker">
+        <button type="button" class="control" aria-expanded="false" aria-controls="model-options" disabled><span>全部模型</span></button>
+        <div id="model-options" class="choices" role="group" aria-label="模型" hidden></div>
+      </div>
+      <div class="range" role="group" aria-label="最近用量范围">
+        <button type="button" data-range="1h" aria-pressed="true">1h</button>
+        <button type="button" data-range="5h" aria-pressed="false">5h</button>
+        <button type="button" data-range="1d" aria-pressed="false">1d</button>
+        <button type="button" data-range="7d" aria-pressed="false">7d</button>
+      </div>
+      <button type="button" id="continue" class="control" hidden>继续加载</button>
+      <button type="button" id="refresh" class="control" disabled>刷新</button>
+      <button type="button" id="live" class="control" aria-pressed="false" disabled>实时</button>
+    </div>
+    <p id="status" role="status" class="busy">正在连接用量接口…</p>
+  </header>
+  <div id="usage-view">
+  <section class="metrics" aria-label="用量摘要" aria-busy="true">
+    <article class="card metric primary"><span>总 Token</span><strong id="total">—</strong><p class="hint" id="total-note">所选范围</p></article>
+    <article class="card metric"><span>请求次数</span><strong id="requests">—</strong><p class="hint" id="session-count">会话数 —</p></article>
+    <article class="card metric"><span>缓存命中率</span><strong id="hit">—</strong><p class="hint" id="cached">缓存读取 —</p></article>
+    <article class="card metric"><span>记录费用</span><strong id="cost">—</strong><p class="hint">USD</p></article>
+  </section>
+  <section id="runtime-summary" class="card" aria-label="当前运行指标" hidden>
+    <h2>当前运行指标</h2>
+    <dl class="context-performance">
+      <div><dt>TTFT</dt><dd id="runtime-ttft">—</dd></div>
+      <div><dt>TPS</dt><dd id="runtime-tps">—</dd></div>
+      <div><dt>TPM</dt><dd id="runtime-tpm">—</dd></div>
+      <div><dt>输出 Token</dt><dd id="runtime-output">—</dd></div>
+      <div><dt>推理 Token</dt><dd id="runtime-reasoning">—</dd></div>
+      <div><dt>状态</dt><dd id="runtime-status">—</dd></div>
+    </dl>
+  </section>
+  <div class="overview">
+    <section class="card" aria-labelledby="trend-title">
+      <h2 id="trend-title">用量趋势</h2>
+      <p class="hint" id="trend-status">按时间段汇总</p>
+      <div id="chart-view" hidden>
+        <div class="chart" aria-label="堆叠用量柱状图">
+          <div class="scale" aria-hidden="true"><span id="peak"></span><span>0</span></div><div class="bars" id="bars"></div>
+          <div class="axis" aria-hidden="true"><span id="start-label"></span><span id="end-label"></span></div>
+        </div>
+        <p id="chart-detail" aria-live="polite">选择柱条查看明细</p>
+        <div class="legend" role="group" aria-label="图表显示项">
+          <button type="button" data-series="input" aria-pressed="true"><span class="dot series-input"></span>未缓存输入</button>
+          <button type="button" data-series="cache" aria-pressed="true"><span class="dot series-cache"></span>缓存读取</button>
+          <button type="button" data-series="output" aria-pressed="true"><span class="dot series-output"></span>输出</button>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="mix-title">
+      <h2 id="mix-title">Token 构成</h2>
+      <div id="ring" aria-hidden="true"><span id="ring-total">—</span></div>
+      <ul id="mix"></ul>
+    </section>
+  </div>
+  <div class="tables">
+    <section class="card" aria-labelledby="models-title">
+      <h2 id="models-title">模型用量</h2><p class="hint">按总 Token 排序</p>
+      <div class="scroll"><table><thead><tr><th scope="col">模型</th><th scope="col" class="num">Token</th><th scope="col" class="num">占比</th><th scope="col" class="num">费用</th></tr></thead><tbody id="model-rows"></tbody></table></div>
+    </section>
+    <section class="card" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">会话用量</h2><p class="hint">按总 Token 排序，展开查看明细</p>
+      <div id="sessions"></div>
+      <button type="button" id="more" class="control more" hidden>显示更多会话</button>
+    </section>
+  </div>
+  <p class="hint">未缓存输入含缓存写入。缓存命中率为缓存读取占全部输入的比例。— 表示缺少记录。</p>
+  </div>
+  <section id="context-view" aria-label="上下文统计" hidden>
+    <details>
+      <summary>按模型统计输入 Token · 查看评分规则</summary>
+      <p>输入量为普通输入、缓存读取和缓存写入之和。典型值取中位数。起步取所选时段内各会话首次请求的中位数，增量取同一节点、会话和模型下相邻请求输入量之差的中位数。</p>
+      <p>缓存命中率达到 90% 得 35 分，低于此值按比例计分。起步不超过 16K 得 25 分，达到 128K 得 0 分。每次增量不超过 512 得 20 分，达到 8K 得 0 分。中间按线性比例计分，1K 为 1,000 Token。</p>
+      <p>稳定性按输入量变化不超过上次 10% 或 2K 的比例计分，满分 20。各项四舍五入后相加。90 分起为优秀，75 分起为良好，60 分起为一般，低于 60 分为待优化。</p>
+      <p>评分仅供参考。覆盖有缺口、输入分项缺失、总输入为零或有效相邻请求不足 3 对时，不计算总分。构成按有效记录汇总。</p>
+      <p>RPM 是模型或会话内按首尾记录时间计算的请求速率。历史记录未提供耗时。当前会话最近一次请求的耗时单独展示。</p>
+    </details>
+    <section class="card" id="session-context" hidden>
+      <h2>当前会话 · 上下文窗口</h2>
+      <div id="window-size"></div>
+      <div class="context-track" id="window-track"><i></i></div>
+      <div id="window-note" class="hint"></div>
+      <p class="hint" id="tool-definitions"></p>
+      <div id="prompt-snapshot"></div>
+    </section>
+    <div id="context-cards"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const nodePicker = makePicker($('node'), () => { sessionLimit = sessionBatch; render(); });
+const modelPicker = makePicker($('model'), () => {
+  sessionLimit = sessionBatch;
+  drawSummary();
+});
+const rangeButtons = [...document.querySelectorAll('[data-range]')];
+const minute = 60_000;
+const hour = 60 * minute;
+const ranges = {
+  '1h': { duration: hour, step: 10 * minute, label: '每 10 分钟' },
+  '5h': { duration: 5 * hour, step: hour, label: '每小时' },
+  '1d': { duration: 24 * hour, step: 3 * hour, label: '每 3 小时' },
+  '7d': { duration: 168 * hour, step: 24 * hour, label: '每 24 小时' },
+};
+const series = [
+  ['input', '未缓存输入'], ['cache', '缓存读取'], ['output', '输出'],
+];
+const visibleSeries = new Set(series.map(([key]) => key));
+const format = new Intl.NumberFormat('zh-CN');
+const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 });
+const timestamp = new Intl.DateTimeFormat('zh-CN', {
+  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const sessionBatch = 25;
+const pending = new Map();
+let port;
+let sequence = 0;
+let nodes = [];
+let syncing = false;
+let pendingReload = false;
+let progress = '';
+let range = '1h';
+let snapshotEnd = Date.now();
+let current;
+let chart = [];
+let selectedBucket = -1;
+let sessionLimit = sessionBatch;
+let runtimeStats;
+
+const dashboard = document.querySelector('main');
+const metrics = document.querySelector('.metrics');
+let busyTimer;
+let liveTimer, activeContext, snapshotRevision = 0;
+function setBusy(active) {
+  syncing = active;
+  clearInterval(busyTimer);
+  const status = $('status');
+  status.classList.toggle('busy', active);
+  delete status.dataset.time;
+  metrics.setAttribute('aria-busy', String(active));
+  $('context-view').setAttribute('aria-busy', String(active));
+  $('refresh').disabled = active;
+  $('continue').disabled = active;
+  $('live').disabled = active || !port;
+  if (!active) return;
+  const started = performance.now();
+  busyTimer = setInterval(() => {
+    status.dataset.time = `${Math.floor((performance.now() - started) / 1000)} 秒`;
+  }, 1000);
+}
+
+function setLive(active) {
+  const button = $('live');
+  button.setAttribute('aria-pressed', String(active));
+  clearTimeout(liveTimer);
+  if (active) queueLive();
+  void remember();
+  if (current) render();
+}
+
+function label(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function makePicker(root, change) {
+  const trigger = root.querySelector('button');
+  const caption = trigger.querySelector('span');
+  const choices = root.querySelector('.choices');
+  const all = caption.textContent;
+  let selected = '';
+
+  function show(open) {
+    choices.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+
+  function choose(value, name) {
+    selected = value;
+    caption.textContent = name;
+    for (const button of choices.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.value === value));
+    }
+  }
+
+  trigger.addEventListener('click', () => show(choices.hidden));
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !choices.hidden) {
+      event.stopPropagation();
+      show(false);
+      trigger.focus();
+    }
+  });
+  root.addEventListener('focusout', event => {
+    if (event.relatedTarget && !root.contains(event.relatedTarget)) show(false);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!root.contains(event.target)) show(false);
+  });
+
+  return {
+    get value() { return selected; },
+    set value(value) {
+      const button = [...choices.children].find(el => el.dataset.value === value);
+      if (button) choose(value, button.textContent);
+    },
+    set disabled(disabled) {
+      trigger.disabled = disabled;
+      if (disabled) show(false);
+    },
+    setOptions(options) {
+      const entries = [['', all], ...options];
+      const active = entries.find(([value]) => value === selected) ?? entries[0];
+      choices.replaceChildren(...entries.map(([value, name]) => {
+        const option = label('button', name);
+        option.type = 'button';
+        option.dataset.value = value;
+        option.addEventListener('click', () => {
+          show(false);
+          trigger.focus();
+          if (selected === value) return;
+          choose(value, name);
+          change();
+          void remember();
+        });
+        return option;
+      }));
+      choose(...active);
+    },
+  };
+}
+
+function wireCall(action, args) {
+  return new Promise((resolve, reject) => {
+    const id = String(++sequence);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('查询超时，请重试。'));
+    }, 25000);
+    pending.set(id, { resolve, reject, timer });
+    port.postMessage({ type: 'call', id, action, arguments: args });
+  });
+}
+
+function applyTheme(message) {
+  if (!['light', 'dark'].includes(message.mode)) return;
+  const root = document.documentElement.style;
+  root.colorScheme = message.mode;
+  for (const name of ['--bg', '--card', '--fg', '--muted', '--line', '--accent']) {
+    const value = message.values?.[name];
+    if (typeof value === 'string' && /^#[0-9a-f]{8}$/i.test(value)) root.setProperty(name, value);
+  }
+}
+
+function queueLive() {
+  clearTimeout(liveTimer);
+  if ($('live').getAttribute('aria-pressed') === 'true') {
+    liveTimer = setTimeout(() => {
+      if (!restoring && !nodes.some(n => n.scan)) void loadUsage('live');
+    }, 350);
+  }
+}
+
+function showContext(value) {
+  const changed = activeContext?.sessionId !== value?.sessionId || activeContext?.local !== value?.local;
+  activeContext = value;
+  $('session-context').hidden = !value;
+  if (changed) {
+    $('prompt-snapshot').replaceChildren();
+    $('tool-definitions').textContent = '';
+    void readToolDefinitions();
+    void readSnapshot();
+  }
+  if (!value) return;
+  const size = n => display(metric(n), contextSize);
+  $('window-size').textContent = `${value.estimated ? '≈' : ''}${size(value.tokens)} / ${size(value.window)} Token`;
+  const rate = metric(value.percent);
+  const track = $('window-track');
+  track.hidden = rate === undefined;
+  if (!track.hidden) {
+    track.firstChild.style.width = `${Math.min(rate, 100)}%`;
+    track.style.setProperty('--tone', rate >= 90 ? '#d16b51' : 'var(--input)');
+  }
+  $('window-note').textContent = `已用 ${rate === undefined ? '—' : contextPerMinute.format(rate) + '%'} · 压缩阈值 ${size(value.threshold)}`;
+}
+
+// The live catalog may have changed since the last provider request. Never add
+// its estimate to the request breakdown or disclose schema contents to the panel.
+let toolRevision = 0;
+async function readToolDefinitions() {
+  const revision = ++toolRevision;
+  if (!activeContext?.local || $('context-view').hidden) return;
+  const result = await wireCall('tool-definitions', {}).catch(() => null);
+  if (revision !== toolRevision || result?.sessionId !== activeContext?.sessionId) return;
+  const count = metric(result.count), tokens = metric(result.estimatedTokens);
+  $('tool-definitions').textContent = `当前工具定义 · ${count === undefined ? '数量未知' : count + ' 个'} · ${tokens === undefined ? '未提供完整结构' : '约 ' + format.format(tokens) + ' Token'}`;
+}
+
+async function readSnapshot() {
+  const revision = ++snapshotRevision;
+  const root = $('prompt-snapshot');
+  if (!activeContext?.local) return;
+  try {
+    const {sessionId, value: s} = await wireCall('context-snapshot', {extension: 'rpi-context'});
+    if (revision !== snapshotRevision || sessionId !== activeContext?.sessionId) return;
+    if (!s) {
+      root.replaceChildren(label('p', '尚无请求快照，请在会话资源中启用 rpi-context 后发起请求。', 'hint'));
+      return;
+    }
+    if (s.schemaVersion !== 1 || !Number.isSafeInteger(s.observedAt)) throw new Error();
+    const fmt = n => display(metric(n), contextPerMinute);
+    const map = label('div', '');
+    map.id = 'prompt-map';
+    const legend = label('div', '', 'legend hint');
+    const parts = [['system','系统提示词','#9061df'],['fileReads','文件读取','#00a78b'],
+      ['skills','技能','#d95996'],['memory','记忆','#d69821'],['project','项目指令','#66788d'],
+      ['toolDefinitions','工具定义','#3975d4'],['toolDescriptions','工具说明','#148998'],
+      ['toolCalls','工具调用','#1597da'],['toolResults','其他工具结果','#eb7628'],
+      ['user','用户消息','#5857dc'],['assistant','助手消息','#8989d8']];
+    for (const [key,name,color] of parts) {
+      const n = metric(s.estimatedTokens?.[key]);
+      if (!n) continue;
+      const part = label('div', '');
+      const text = `${name} ${format.format(n)}`;
+      part.style.setProperty('--series', color);
+      part.style.flex = String(n);
+      part.title = text;
+      part.append(label('span', name + '\n' + contextSize.format(n)));
+      map.append(part);
+      const item = label('span', text);
+      item.style.setProperty('--series', color);
+      item.prepend(label('span', '', 'dot'));
+      legend.append(item);
+    }
+    map.hidden = !map.childElementCount;
+    root.replaceChildren(label('p', `本机最近采集 · ${modelName(s)} · ${timestamp.format(s.observedAt)}${s.failed ? ' · 未成功' : ''}`),
+      label('p', `输入 ${fmt(s.inputTokens)} · 缓存读取 ${fmt(s.cacheRead)} · 输出 ${fmt(s.outputTokens)}`, 'hint'),
+      label('p', `TTFT ${fmt(s.ttftMs)} ms · 耗时 ${fmt(s.latencyMs)} ms · 端到端 TPS ${fmt(s.outputTps)}`, 'hint'),
+      map, legend, label('p', s.estimatedTokens?.toolDefinitions == null ? '本次请求未上报工具结构，图中仅计提示词内的工具说明。' : `工具定义约 ${fmt(s.estimatedTokens.toolDefinitions)} Token`, 'hint'),
+      label('p', `可见文本估算（Token） · ${fmt(s.turns)} 条用户消息 · ${fmt(s.toolResults)} 项工具结果 · 跳过 ${fmt(s.skippedBlocks)} 个内容块`, 'hint'));
+  } catch {
+    if (revision === snapshotRevision) root.replaceChildren(label('p', '扩展快照不可用，请检查授权。', 'hint'));
+  }
+}
+
+function renderRuntime(stats) {
+  runtimeStats = stats && typeof stats === 'object' ? stats : undefined;
+  $('runtime-summary').hidden = !runtimeStats;
+  if (!runtimeStats) return;
+  const value = (number, suffix = '') => typeof number === 'number' && Number.isFinite(number)
+    ? `${number.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}${suffix}` : '—';
+  $('runtime-ttft').textContent = value(runtimeStats.ttftMs, ' ms');
+  $('runtime-tps').textContent = `${runtimeStats.outputTpsEstimated ? '≈' : ''}${value(runtimeStats.outputTps, ' tok/s')}`;
+  $('runtime-tpm').textContent = value(runtimeStats.rollingTpm);
+  $('runtime-output').textContent = value(runtimeStats.outputTokens);
+  $('runtime-reasoning').textContent = value(runtimeStats.reasoningTokens);
+  $('runtime-status').textContent = runtimeStats.running ? '运行中' : '已完成';
+}
+
+function connect(event) {
+  if (event.source !== parent || event.data?.type !== 'rpi-component-init' ||
+      event.data.protocol !== 1 || event.ports.length !== 1) return;
+  window.removeEventListener('message', connect);
+  port = event.ports[0];
+  port.onmessage = ({ data }) => {
+    if (data?.type === 'theme') return applyTheme(data);
+    if (data?.type === 'hostState' && data.field === 'session') {
+      renderRuntime(data.value?.runStats);
+      if (!runtimeStats?.running) queueLive();
+      return;
+    }
+    if (data?.type === 'hostState' && data.field === 'context') {
+      showContext(data.value);
+      if (!runtimeStats?.running) queueLive();
+      return;
+    }
+    if (data?.type !== 'result') return;
+    const request = pending.get(data.id);
+    if (!request) return;
+    pending.delete(data.id);
+    clearTimeout(request.timer);
+    if (typeof data.error === 'string') request.reject(new Error(data.error));
+    else request.resolve(data.value);
+  };
+  void wireCall('observe-context', { subscribe: true })
+    .then(result => { if (activeContext === undefined) showContext(result?.value ?? null); })
+    .catch(() => {});
+  void wireCall('observe-session', { subscribe: true })
+    .then(result => renderRuntime(result?.value?.runStats))
+    .catch(() => {});
+  void openPanel().catch(() => {
+    restoring = false;
+    setBusy(false);
+    dashboard.classList.remove('loading');
+    $('status').textContent = '恢复失败，请点击刷新';
+  });
+}
+
+function modelKey(row) {
+  return JSON.stringify([row.provider ?? null, row.model ?? null]);
+}
+
+function modelName(row) {
+  return [row.provider, row.model].filter(Boolean).join(' / ') || '未知模型';
+}
+
+function display(value, formatter = format) {
+  return value === undefined ? '—' : formatter.format(value);
+}
+
+function metric(value) {
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function totals(rows) {
+  const sum = (read) => {
+    let total = 0;
+    for (const row of rows) {
+      const value = metric(read(row));
+      if (value === undefined) return undefined;
+      total += value;
+    }
+    return metric(total);
+  };
+  return {
+    total: sum(row => row.totalTokens), requests: sum(row => row.requests),
+    input: sum(row => metric(row.input) + metric(row.cacheWrite)), cache: sum(row => row.cacheRead),
+    output: sum(row => row.output), cost: rows.length ? sum(row => row.cost) : undefined,
+  };
+}
+
+function group(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    const id = key(row);
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  return [...groups.values()].map(items => ({ row: items[0], items, usage: totals(items) }));
+}
+
+function compareUsage(a, b) {
+  return (b.usage.total ?? -1) - (a.usage.total ?? -1);
+}
+
+function forModel(rows) {
+  return modelPicker.value ? rows.filter(row => modelKey(row) === modelPicker.value) : rows;
+}
+
+function drawModelRows(groups, sum) {
+  const body = $('model-rows');
+  body.replaceChildren();
+  if (!groups.length) {
+    const cell = label('td', current.available ? '没有用量记录' : '用量数据不完整', 'hint');
+    cell.colSpan = 4;
+    body.append(document.createElement('tr'));
+    body.firstChild.append(cell);
+    return;
+  }
+  for (const { row, usage } of groups) {
+    const share = sum > 0 && usage.total !== undefined ? usage.total / sum : undefined;
+    const line = document.createElement('tr');
+    line.append(label('td', modelName(row)), label('td', display(usage.total, compact), 'num'),
+      label('td', display(share, percent), 'num'), label('td', display(usage.cost, currency), 'num'));
+    body.append(line);
+  }
+}
+
+function drawSessionRows(groups) {
+  const container = $('sessions');
+  const expanded = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.session));
+  container.replaceChildren();
+  if (!groups.length) container.append(label('p', current.available ? '没有用量记录' : '用量数据不完整', 'hint'));
+  for (const { row, items, usage } of groups.slice(0, sessionLimit)) {
+    const details = document.createElement('details');
+    details.dataset.session = JSON.stringify([row.nodeId, row.sessionId]);
+    details.open = expanded.has(details.dataset.session);
+    const summary = label('summary', `${row.sessionId} · ${display(usage.total, compact)} Token`);
+    const info = label('p', `${row.nodeName} · ${[...new Set(items.map(modelName))].join('、')}`, 'hint');
+    const list = document.createElement('dl');
+    for (const [name, value] of [['总 Token', display(usage.total)],
+      ...series.map(([key, name]) => [name, display(usage[key])]),
+      ['请求次数', display(usage.requests)], ['记录费用', display(usage.cost, currency)]]) {
+      list.append(label('dt', name), label('dd', value));
+    }
+    details.append(summary, info, list);
+    container.append(details);
+  }
+  $('more').hidden = groups.length <= sessionLimit;
+}
+
+const contextSize = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const contextRate = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 });
+const contextPerMinute = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
+
+function median(values) {
+  if (!values.length) return undefined;
+  values.sort((a, b) => a - b);
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+function requestRate(items) {
+  const ordered = [...items].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+  const span = ordered.at(-1)?.timestamp - ordered[0]?.timestamp;
+  return ordered.length > 1 && Number.isFinite(span) && span > 0
+    ? ordered.length * 60_000 / span : undefined;
+}
+
+function contextStats(items) {
+  const ordered = [...items].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+  const previous = new Map();
+  const sizes = [], starts = [], changes = [];
+  let input = 0, read = 0, write = 0, stable = 0, peak, latest;
+  for (const row of ordered) {
+    const key = JSON.stringify([row.nodeId, row.sessionId]);
+    const last = previous.get(key);
+    latest = metric(row.input) + metric(row.cacheRead) + metric(row.cacheWrite);
+    if (!Number.isFinite(latest)) latest = undefined;
+    if (latest !== undefined) {
+      sizes.push(latest);
+      input += row.input;
+      read += row.cacheRead;
+      write += row.cacheWrite;
+      peak = Math.max(peak ?? 0, latest);
+      if (!previous.has(key)) starts.push(latest);
+      if (last !== undefined) {
+        const delta = latest - last;
+        changes.push(delta);
+        if (Math.abs(delta) <= Math.max(2000, last * .1)) stable++;
+      }
+    }
+    // A missing input breaks the pair. Do not bridge it or invent a new start.
+    previous.set(key, latest);
+  }
+  const total = input + read + write;
+  const hit = total ? read / total : undefined;
+  const start = median(starts), growth = median(changes);
+  const rpm = requestRate(ordered);
+  const lowerIsBetter = (value, full, zero) => value === undefined ? undefined :
+    Math.max(0, Math.min(1, (zero - value) / (zero - full)));
+  const grades = [
+    ['缓存', 35, hit === undefined ? undefined : Math.min(1, hit / .9), '缓存友好', '缓存命中低'],
+    ['起步', 25, lowerIsBetter(start, 16000, 128000), '起步轻', '起步较重'],
+    ['增速', 20, lowerIsBetter(growth, 512, 8000), '增长平缓', '增长较快'],
+    ['稳定性', 20, changes.length ? stable / changes.length : undefined, '稳定', '波动较大'],
+  ];
+  return { sessions: previous.size, valid: sizes.length, pairs: changes.length, typical: median(sizes),
+    peak, start, growth, hit, latest, rpm, time: ordered.at(-1).timestamp,
+    input, read, write, total, grades };
+}
+
+function contextTone(ratio) {
+  return ratio >= .75 ? 'var(--input)' : ratio >= .6 ? 'var(--output)' : '#d16b51';
+}
+
+function contextParts(items) {
+  const values = { input: 0, read: 0, write: 0 };
+  const present = { input: false, read: false, write: false };
+  for (const row of items) {
+    for (const [key, field] of [['input', 'input'], ['read', 'cacheRead'], ['write', 'cacheWrite']]) {
+      const value = metric(row[field]);
+      if (value === undefined) continue;
+      values[key] += value;
+      present[key] = true;
+    }
+  }
+  const total = Object.values(values).reduce((sum, value) => sum + value, 0);
+  return { ...values, present, total };
+}
+
+function requestSize(row) {
+  const parts = contextParts([row]);
+  return parts.present.input && parts.present.read && parts.present.write ? parts.total : undefined;
+}
+
+function appendCompositionGraph(root, parts, className = 'session-strip') {
+  if (!parts.total) {
+    root.append(label('p', '暂无可统计的输入', 'hint'));
+    return;
+  }
+  const strip = label('div', '', className);
+  const legend = label('div', '', 'session-legend hint');
+  for (const [name, key, color] of [['普通输入', 'input', '#7766ce'], ['缓存读取', 'read', 'var(--input)'],
+    ['缓存写入', 'write', 'var(--output)']]) {
+    if (!parts.present[key]) continue;
+    const segment = label('i', '');
+    segment.style.setProperty('--series', color);
+    segment.style.width = `${parts[key] / parts.total * 100}%`;
+    strip.append(segment);
+    const item = label('span', `${name} ${display(parts[key], contextSize)}`);
+    item.style.setProperty('--series', color);
+    item.prepend(label('span', '', 'dot'));
+    legend.append(item);
+  }
+  root.append(strip, legend);
+}
+
+function appendSessionBreakdown(items) {
+  const section = label('section', '', 'context-sessions');
+  const sessions = group(items, row => JSON.stringify([row.nodeId, row.sessionId]))
+    .sort((a, b) => b.items.length - a.items.length);
+  section.append(label('h3', `会话输入组成 · ${sessions.length} 个会话`));
+  section.append(label('p', '历史记录按输入和缓存分项统计。', 'hint context-unavailable'));
+  for (const { row, items: sessionItems } of sessions) {
+    const ordered = [...sessionItems].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
+    const parts = contextParts(ordered);
+    const details = label('details', '', 'context-session');
+    const summary = label('summary', '');
+    summary.append(label('strong', row.sessionId), label('span',
+      `${format.format(ordered.length)} 个请求 · ${display(parts.total, contextSize)} Token · ${display(requestRate(ordered), contextPerMinute)} RPM`));
+    details.append(summary);
+    appendCompositionGraph(details, parts);
+    // Materialize request rows only when expanded. A long session may contain thousands.
+    details.addEventListener('toggle', () => {
+      if (!details.open || details.querySelector('ol')) return;
+      const list = label('ol', '', 'session-request-list');
+      let previous;
+      for (const request of ordered) {
+        const size = requestSize(request);
+        const delta = size === undefined || previous === undefined ? undefined : size - previous;
+        const line = label('li', '');
+        line.append(label('span', timestamp.format(request.timestamp)));
+        const breakdown = ['普通', request.input, '缓存', request.cacheRead, '写入', request.cacheWrite]
+          .map((value, index) => index % 2 ? display(value, contextSize) : value).join(' ');
+        line.append(label('span', breakdown));
+        line.append(label('span', `${display(size, contextSize)}${delta === undefined ? '' : ` · ${delta >= 0 ? '+' : ''}${display(delta, contextSize)}`}`));
+        list.append(line);
+        previous = size;
+      }
+      details.append(list);
+    });
+    section.append(details);
+  }
+  return section;
+}
+
+function contextCard({ row, items }) {
+  const stats = contextStats(items);
+  const card = label('article', '', 'card context-card');
+  const header = label('header', '');
+  const title = label('div', '');
+  title.append(label('h2', modelName(row)), label('p',
+    `${format.format(items.length)} 个请求 · ${format.format(stats.sessions)} 个会话`, 'hint'));
+  const reason = !current.complete ? '覆盖不全' : stats.valid < items.length ? '缺少分项' :
+    !stats.total || stats.pairs < 3 ? '样本不足' : '';
+  const grades = label('div', '', 'context-grades');
+  const tags = label('div', '', 'context-tags');
+  let score = 0;
+  for (const [name, max, ratio, good, poor] of stats.grades) {
+    const points = ratio === undefined ? undefined : Math.round(max * ratio);
+    const track = label('div', '', 'context-track');
+    if (points !== undefined) {
+      score += points;
+      const fill = label('i', '');
+      fill.style.width = `${100 * points / max}%`;
+      fill.style.setProperty('--tone', contextTone(ratio));
+      track.append(fill);
+      if (!reason && (ratio >= .9 || ratio < .6)) {
+        const tag = label('span', ratio >= .9 ? good : poor);
+        tag.style.setProperty('--tone', contextTone(ratio));
+        tags.append(tag);
+      }
+    }
+    const grade = label('div', '', 'context-grade');
+    grade.append(label('span', name), track, label('span', `${points ?? '—'}/${max}`));
+    grades.append(grade);
+  }
+  const badge = label('div', '', 'context-score');
+  const rating = reason || (score >= 90 ? '优秀' : score >= 75 ? '良好' : score >= 60 ? '一般' : '待优化');
+  if (!reason) {
+    badge.style.setProperty('--arc', `${score}%`);
+    badge.style.setProperty('--tone', contextTone(score / 100));
+  }
+  badge.append(label('strong', reason ? '—' : score), label('span', rating));
+  header.append(title, badge);
+  card.append(header, grades, tags);
+  const facts = label('dl', '', 'context-facts');
+  for (const [name, value] of [['典型输入', stats.typical], ['最大输入', stats.peak], ['时段起步', stats.start],
+    ['每次增量', stats.growth], ['缓存命中', stats.hit], ['最新输入', stats.latest]]) {
+    const field = label('div', '');
+    const prefix = name === '每次增量' && value > 0 ? '+' : '';
+    const amount = label('dd', prefix + display(value, name === '缓存命中' ? contextRate : contextSize));
+    if (value !== undefined && name !== '缓存命中') amount.title = `${format.format(value)} Token`;
+    field.append(label('dt', name), amount);
+    facts.append(field);
+  }
+  const performance = label('dl', '', 'context-performance');
+  for (const [name, value, title] of [['RPM', stats.rpm, '按记录时间跨度计算的请求速率'],
+    ['TPS', stats.tps, '当前用量接口未提供响应耗时，无法计算输出速度'],
+    ['TTFT', stats.ttft, '当前用量接口未提供首 Token 时间']]) {
+    const field = label('div', '');
+    const nameLabel = label('dt', name);
+    nameLabel.title = title;
+    const amount = label('dd', display(value, contextPerMinute));
+    amount.title = title;
+    field.append(nameLabel, amount);
+    performance.append(field);
+  }
+  card.append(facts, performance, label('p', '输入 Token 构成', 'hint'));
+  if (stats.total) {
+    const strip = label('div', '', 'context-strip');
+    const legend = label('div', '', 'legend hint');
+    for (const [name, value, color] of [['普通输入', stats.input, '#7766ce'], ['缓存读取', stats.read, 'var(--input)'],
+      ['缓存写入', stats.write, 'var(--output)']]) {
+      const part = label('span', '');
+      part.style.setProperty('--series', color);
+      part.style.width = `${value / stats.total * 100}%`;
+      const text = label('span', `${name} ${display(value / stats.total, contextRate)}`);
+      text.style.setProperty('--series', color);
+      text.title = `${format.format(value)} Token`;
+      text.prepend(label('span', '', 'dot'));
+      legend.append(text);
+      strip.append(part);
+    }
+    card.append(strip, legend);
+  } else card.append(label('p', '暂无可统计的输入', 'hint'));
+  card.append(appendSessionBreakdown(items));
+  const footer = label('footer', '', 'hint');
+  footer.append(label('span', `有效 ${stats.valid}/${items.length} · ${stats.pairs} 对相邻请求`),
+    label('span', `最新请求 ${timestamp.format(stats.time)}`));
+  card.append(footer);
+  return card;
+}
+
+function drawSummary() {
+  const rows = forModel(current?.rows ?? []);
+  if (!$('context-view').hidden) {
+    const groups = group(rows, modelKey).sort((a, b) => b.items.length - a.items.length);
+    const empty = syncing ? '正在同步用量…' : current.complete ? '所选范围暂无用量记录' : '暂无可用的上下文记录';
+    $('context-cards').replaceChildren(...(groups.length ? groups.map(contextCard) : [label('p', empty, 'hint')]));
+    return;
+  }
+  const available = current?.available;
+  const usage = available ? totals(rows) : {};
+  const buckets = series.map(([key, name]) => [key, name, usage[key]]);
+  const denominator = usage.input + usage.cache;
+  const hit = denominator > 0 ? usage.cache / denominator : undefined;
+  const split = buckets.reduce((sum, [, , value]) => sum + value, 0);
+  const groups = group(rows, row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage);
+  $('total').textContent = display(usage.total, compact);
+  $('total-note').textContent = usage.total === undefined ? '所选范围' : `${display(usage.total)} Token`;
+  $('requests').textContent = display(usage.requests);
+  $('session-count').textContent = `会话数 ${available ? display(groups.length) : '—'}`;
+  $('hit').textContent = display(hit, percent);
+  $('cached').textContent = `缓存读取 ${display(usage.cache, compact)}`;
+  $('cost').textContent = display(usage.cost, currency);
+  $('ring-total').textContent = display(metric(split), compact);
+  const inputEnd = usage.input / split * 100;
+  const cacheEnd = denominator / split * 100;
+  $('ring').style.background = split > 0
+    ? `conic-gradient(var(--input) 0 ${inputEnd}%,var(--cache) ${inputEnd}% ${cacheEnd}%,var(--output) ${cacheEnd}% 100%)`
+    : '';
+  $('mix').replaceChildren(...buckets.map(([key, name, value]) => {
+    const description = label('span', name);
+    description.prepend(label('span', '', `dot series-${key}`));
+    const item = document.createElement('li');
+    item.append(description, label('strong', display(value, compact)));
+    return item;
+  }));
+  drawModelRows(group(rows, modelKey).sort(compareUsage), usage.total);
+  drawSessionRows(groups);
+  drawChart();
+}
+
+function chooseModel(rows) {
+  const choices = group(rows, modelKey).sort(compareUsage);
+  modelPicker.setOptions(choices.map(({ row }) => [modelKey(row), modelName(row)]));
+  modelPicker.disabled = !choices.length;
+}
+
+// Persist only normalized usage fields. The host scopes storage to this plugin.
+const fields = ['sessionId', 'entryId', 'timestamp', 'provider', 'model',
+  'input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens', 'cost'];
+const week = ranges['7d'].duration;
+const encoder = new TextEncoder();
+const storageKey = node => `usage-v1:${node.id}`;
+const keyOf = row => JSON.stringify([row.sessionId, row.entryId]);
+const packRow = row => fields.map(field => row[field] ?? null);
+const unpackRow = values => Object.fromEntries(fields.map((field, i) => [field, values[i]]));
+
+// The host revokes the webview on blur. Panel storage lives only as long as
+// this tab. Keep unfinished scans separate from the committed usage cache.
+const panelGet = key => wireCall('cache-get', {scope:'panel', key}).then(r => r.value).catch(() => null);
+const panelSet = (key, value) => wireCall('cache-set', {scope:'panel', key, value}).catch(() => null);
+let restoring = true;
+function remember() {
+  if (restoring) return;
+  return panelSet('view', {range, end:snapshotEnd, node:nodePicker.value, model:modelPicker.value,
+    context:!$('context-view').hidden, live:$('live').getAttribute('aria-pressed') === 'true'});
+}
+
+// A small view can be restored without any disk reads. Larger completed views
+// use the atomic disk cache. Unfinished scans are isolated from that cache.
+const scanBudgetMs = 4000, scanPages = 32;
+const resumeChunkBytes = 13 * 1024, maxResumeChunks = 6;
+async function checkpoint(node, scan) {
+  const key = storageKey(node);
+  const state = {end:snapshotEnd, warning:node.warning};
+  const value = scan ?? node.view;
+  if (!value) return panelSet(key, state);
+  const {rows, ...meta} = value;
+  const durable = !scan && value === node.snapshot && !node.cacheError;
+  const chunks = [[]];
+  let bytes = 0;
+  for (const row of rows.values()) {
+    const values = packRow(row);
+    const size = encoder.encode(JSON.stringify(values)).length + 1;
+    if (bytes + size > resumeChunkBytes) {
+      if (durable) return panelSet(key, state);
+      if (size > resumeChunkBytes || chunks.length >= maxResumeChunks) {
+        // Never advance a cursor without all its rows. Keep a labelled preview.
+        state.view = {rows:chunks[0], start:meta.start, end:snapshotEnd, partial:true};
+        state.warning = '临时结果过大，已保留预览，点击刷新重新同步';
+        return panelSet(key, state);
+      }
+      chunks.push([]);
+      bytes = 0;
+    }
+    chunks.at(-1).push(values);
+    bytes += size;
+  }
+  const stamp = String(crypto.getRandomValues(new Uint32Array(2)));
+  for (let i = 1; i < chunks.length; i++) {
+    if (!await panelSet(`${key}:${i}`, {stamp, rows:chunks[i]})) return panelSet(key, state);
+  }
+  state[scan ? 'scan' : 'view'] = {...meta, stamp, count:chunks.length, rows:chunks[0]};
+  return panelSet(key, state);
+}
+
+async function restoreProgress(node) {
+  const key = storageKey(node);
+  const state = await panelGet(key);
+  if (state?.end !== snapshotEnd) return false;
+  node.warning = state.warning;
+  const saved = state.scan ?? state.view;
+  if (!saved) return false;
+  const {rows:packed, stamp, count = 1, ...meta} = saved;
+  const rows = new Map();
+  for (let i = 0; i < count; i++) {
+    const chunk = i ? await panelGet(`${key}:${i}`) : {stamp, rows:packed};
+    if (!chunk || chunk.stamp !== stamp) return false;
+    for (const values of chunk.rows) {
+      const row = unpackRow(values);
+      rows.set(keyOf(row), row);
+    }
+  }
+  if (state.scan) {
+    node.scan = {...meta, rows};
+    node.view = {rows, start:meta.start, end:snapshotEnd, partial:true};
+  } else node.view = {...meta, rows};
+  return true;
+}
+
+async function openPanel() {
+  const saved = await panelGet('view');
+  if (!saved || !Object.hasOwn(ranges,saved.range) || !Number.isSafeInteger(saved.end)
+      || saved.end > Date.now() || saved.end < Date.now() - week) {
+    restoring = false;
+    return loadUsage();
+  }
+  range = saved.range;
+  snapshotEnd = saved.end;
+  for (const button of rangeButtons) button.setAttribute('aria-pressed', String(button.dataset.range === range));
+  if (saved.context) views[1].click();
+  $('live').setAttribute('aria-pressed', String(saved.live));
+  await loadUsage('restore', saved);
+}
+
+async function readValue(key) {
+  const response = await wireCall('cache-get', { key });
+  return response.found ? response.value : null;
+}
+
+async function writeValue(key, value) {
+  const result = await wireCall('cache-set', { key, value });
+  if (!result.stored) throw new Error('未能保存缓存');
+}
+
+async function restore(node) {
+  const key = storageKey(node);
+  const index = await readValue(key);
+  if (!index) return;
+  const { bank, count, stamp, cursor, start, end } = index;
+  if (![0, 1].includes(bank) || !Number.isInteger(count) || count < 0 || count > 1023 ||
+      !Number.isSafeInteger(end) || !Number.isSafeInteger(start) || start >= end || !cursor) {
+    throw new Error('无效的用量缓存');
+  }
+  node.index = index;
+  if (end <= snapshotEnd - week) {
+    for (let i = 0; i < count; i++) await wireCall('cache-delete', { key: `${key}:${bank}:${i}` });
+    await wireCall('cache-delete', { key });
+    node.index = undefined;
+    return;
+  }
+  if (end > snapshotEnd) return;
+  const rows = new Map();
+  for (let i = 0; i < count; i++) {
+    const part = await readValue(`${key}:${bank}:${i}`);
+    if (!part || part.stamp !== stamp) throw new Error('缓存分块不完整');
+    for (const values of part.rows) {
+      const row = unpackRow(values);
+      if (row.timestamp >= snapshotEnd - week) rows.set(keyOf(row), row);
+      else node.needsPrune = true;
+    }
+    // Newest records are stored first. Display the first hour before loading older chunks.
+    if (!restoring && !node.view && rows.size && part.rows.at(-1)[2] < snapshotEnd - hour) {
+      node.view = { rows, start: end - hour, end };
+      render();
+    }
+  }
+  node.snapshot = node.view = { rows, start, end, cursor };
+  if (!restoring) render();
+}
+
+async function persist(node, changed) {
+  const { rows, start, end, cursor } = node.snapshot;
+  const key = storageKey(node);
+  const old = node.index;
+  if (!changed && old) {
+    const index = { ...old, start, end, cursor };
+    await writeValue(key, index);
+    node.index = index;
+    return;
+  }
+  // Write the inactive bank first. A crash must never advance the cursor past saved data.
+  const bank = old?.bank === 0 ? 1 : 0;
+  const stamp = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const sorted = [...rows.values()].sort((a, b) => b.timestamp - a.timestamp);
+  let count = 0, chunk = [], bytes = 0;
+  async function flush() {
+    await writeValue(`${key}:${bank}:${count}`, { stamp, rows: chunk });
+    count++;
+    chunk = [];
+    bytes = 0;
+  }
+  for (const row of sorted) {
+    const values = packRow(row);
+    const size = encoder.encode(JSON.stringify(values)).length + 1;
+    if (bytes + size > 14 * 1024 && chunk.length) await flush();
+    chunk.push(values);
+    bytes += size;
+  }
+  if (chunk.length) await flush();
+  const index = { bank, count, stamp, start, end, cursor };
+  await writeValue(key, index);
+  node.index = index;
+  for (let i = 0; i < (old?.count ?? 0); i++) {
+    await wireCall('cache-delete', { key: `${key}:${old.bank}:${i}` });
+  }
+}
+
+function render() {
+  const { duration, step, label } = ranges[range];
+  const start = snapshotEnd - duration;
+  const selected = nodes.filter(node => !nodePicker.value || node.id === nodePicker.value);
+  const available = selected.filter(node => node.view);
+  const rows = [];
+  const buckets = Array.from({ length: duration / step }, (_, i) => ({
+    start: start + i * step, end: start + (i + 1) * step, rows: [], partial: false,
+  }));
+  let stale = false, partial = available.length < selected.length;
+  for (const node of available) {
+    const view = node.view;
+    stale ||= view.end < snapshotEnd;
+    partial ||= view.partial || view.start > start;
+    for (const entry of view.rows.values()) {
+      if (entry.timestamp < start || entry.timestamp >= snapshotEnd) continue;
+      const row = { ...entry, nodeId: node.id, nodeName: node.name, requests: 1 };
+      rows.push(row);
+      buckets[Math.floor((entry.timestamp - start) / step)].rows.push(row);
+    }
+  }
+  for (const bucket of buckets) {
+    bucket.partial = selected.some(({ view }) => !view || view.partial ||
+      view.start > bucket.start || view.end < bucket.end);
+  }
+  dashboard.classList.toggle('loading', syncing && !available.length);
+  const complete = available.length > 0 && !partial && !stale;
+  current = { rows, complete, available: rows.length > 0 || complete };
+  chart = available.length ? buckets : [];
+  $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(snapshotEnd)}`;
+  $('trend-status').textContent = `${label}汇总${partial || stale ? ' · 斜纹表示覆盖不完整' : ''}`;
+  const notes = [];
+  if (stale) notes.push('显示缓存');
+  if (partial && available.length) notes.push('部分统计');
+  if (syncing && progress) notes.push(progress);
+  else if (!selected.length) notes.push('连接节点后点击刷新');
+  if ($('live').getAttribute('aria-pressed') === 'true') notes.push('实时刷新 · 当前会话变化时同步');
+  else if (available.length && !partial && !stale) notes.push(rows.length ? `已同步 ${available.length} 个节点` : '所选范围暂无用量记录');
+  for (const node of selected) {
+    if (node.scan) notes.push(`${node.name}：已读 ${node.scan.page} 页，可继续加载`);
+    else if (node.warning) notes.push(`${node.name}：${node.warning}`);
+    else if (node.view?.hourOnly && duration > hour) notes.push(`${node.name}：所选时段达到读取上限，仅最近一小时已完整同步`);
+    if (node.cacheError) notes.push(`${node.name}：缓存不可用，本次使用内存`);
+  }
+  $('status').textContent = notes.join(' · ');
+  chooseModel(rows);
+  drawSummary();
+}
+
+async function readWindow(node, duration, prior) {
+  const start = snapshotEnd - duration;
+  const resume = node.scan?.start === start ? node.scan : null;
+  let cursor = resume?.cursor ?? prior?.cursor;
+  let rows = resume?.rows ?? new Map(prior?.rows);
+  let changed = !!resume || !prior || node.needsPrune || node.index?.cursor !== prior.cursor;
+  let incomplete = resume?.incomplete ?? false, truncated = resume?.truncated ?? false, page = resume?.page ?? 0;
+  const first = page, started = performance.now();
+  node.scan = undefined;
+  do {
+    const data = await wireCall('usage-entries', {
+      nodeId: node.id, startMs: start, endMs: snapshotEnd, cursor, limit: 128,
+    });
+    if (data.nodeId !== node.id || typeof data.hasMore !== 'boolean' || typeof data.reset !== 'boolean' ||
+        typeof data.nextCursor !== 'string' || !data.nextCursor || data.nextCursor === cursor ||
+        !Array.isArray(data.entries) || !Array.isArray(data.removed)) throw new Error('增量响应无效');
+    if (!cursor && !data.reset) throw new Error('缺少首次同步标记');
+    if (data.reset) {
+      if (page && page !== first) throw new Error('同步游标已失效，请刷新');
+      incomplete = truncated = false;
+      rows = new Map();
+      changed = true;
+    }
+    page++;
+    for (const item of data.removed) rows.delete(keyOf(item));
+    for (const entry of data.entries) {
+      if (!entry.entryId || !entry.sessionId || !Number.isSafeInteger(entry.timestamp) ||
+          entry.timestamp < start || entry.timestamp >= snapshotEnd) throw new Error('用量记录无效');
+      rows.set(keyOf(entry), unpackRow(packRow(entry)));
+    }
+    changed ||= data.entries.length > 0 || data.removed.length > 0;
+    truncated ||= data.truncated;
+    incomplete ||= Boolean(data.incompleteSessions || data.skippedRecords || data.truncated);
+    cursor = data.nextCursor;
+    progress = `${node.name} · 同步 ${duration / hour} 小时 · 第 ${page} 页`;
+    if (!data.hasMore) break;
+    const pause = page - first >= scanPages || performance.now() - started >= scanBudgetMs || range !== node.requestedRange;
+    const scan = {rows, start, cursor, page, incomplete, truncated};
+    if (pause || page === 1 || (page % 8 === 0 && rows.size < 100)) await checkpoint(node, scan);
+    if (pause) {
+      node.scan = scan;
+      node.view = {rows, start, end:snapshotEnd, partial:true};
+      return null;
+    }
+    if (!node.snapshot && rows.size && (!node.view || node.view.end < snapshotEnd)) {
+      node.view = { rows, start, end: snapshotEnd, partial: true };
+      render();
+    } else {
+      $('status').textContent = `${node.view ? '显示缓存或部分统计 · ' : ''}${progress}`;
+    }
+  } while (true);
+  for (const [id, row] of rows) {
+    if (row.timestamp < start || row.timestamp >= snapshotEnd) {
+      rows.delete(id);
+      changed = true;
+    }
+  }
+  return { view: { rows, start, end: snapshotEnd, cursor, partial: incomplete }, changed, truncated };
+}
+
+async function syncNode(node, duration) {
+  const prior = node.snapshot;
+  const fallback = node.scan && node.scan.start === snapshotEnd - hour && duration > hour;
+  let result = fallback ? {truncated:true, view:node.view} : await readWindow(node, duration, prior);
+  if (!result) return;
+  if (result.truncated && duration > hour) {
+    // A wider feed may hit its budget. Keep the previous view and try the recent hour.
+    const keepWide = prior && prior.end - prior.start > hour;
+    const history = keepWide ? prior : result.view;
+    node.view = history;
+    progress = `${node.name} · ${ranges[range].label}达到上限，正在同步最近 1 小时`;
+    render();
+    const recent = await readWindow(node, hour);
+    if (!recent) return;
+    const { view } = recent;
+    if (view.partial) {
+      node.warning = recent.truncated ? '最近一小时也达到读取上限，结果不完整' : '最近一小时同步不完整';
+      if (!view.rows.size) {
+        node.view = result.view.rows.size ? result.view : prior ?? result.view;
+        return;
+      }
+    }
+    // Keep older records for wider filters in memory, outside the hour's cursor.
+    const rows = new Map(view.rows);
+    for (const [id, row] of history.rows) {
+      if (row.timestamp < view.start && !rows.has(id)) rows.set(id, row);
+    }
+    node.view = { ...view, rows, hourOnly: true };
+    // Never replace a complete wider snapshot with a shorter fallback.
+    if (view.partial || keepWide) return;
+    result = recent;
+  } else if (result.truncated) {
+    node.warning = '最近一小时达到读取上限，结果不完整';
+    node.view = prior ?? result.view;
+    return;
+  } else if (result.view.partial) {
+    node.warning = '同步不完整，未覆盖原缓存';
+    node.view = prior ?? result.view;
+    return;
+  } else {
+    node.view = result.view;
+  }
+  node.snapshot = result.view;
+  render();
+  try {
+    await persist(node, result.changed);
+    node.needsPrune = false;
+    node.cacheError = false;
+  } catch { node.cacheError = true; }
+}
+
+async function loadUsage(mode = 'refresh', saved) {
+  if (!port) return;
+  if (syncing) {
+    if (mode !== 'live') pendingReload = true;
+    return;
+  }
+  if (!restoring) {
+    void readSnapshot();
+    if (mode === 'refresh') void readToolDefinitions();
+  }
+  const requestedRange = range;
+  const duration = ranges[requestedRange].duration;
+  if (!saved && mode !== 'continue') snapshotEnd = Date.now();
+  progress = saved ? '' : '正在读取节点与缓存…';
+  selectedBucket = -1;
+  setBusy(true);
+  if (saved || mode === 'live' || nodes.some(n => n.view)) $('status').classList.remove('busy');
+  $('status').textContent = progress;
+  nodePicker.disabled = true;
+  let error;
+  try {
+    const available = await wireCall('list-nodes', {});
+    if (!Array.isArray(available)) throw new Error('节点列表格式无效');
+    const previous = new Map(nodes.map(node => [node.id, node]));
+    nodes = available.map(({ id, name }) => ({ ...previous.get(id), id, name, warning: '', cacheError: false }));
+    nodePicker.setOptions(nodes.map(node => [node.id, node.name]));
+    nodePicker.disabled = nodes.length < 2;
+    if (saved) nodePicker.value = saved.node;
+    await remember();
+    for (const node of nodes) {
+      node.requestedRange = requestedRange;
+      if (mode !== 'continue') node.scan = undefined;
+      if (node.snapshot || (saved && await restoreProgress(node))) continue;
+      try { await restore(node); } catch { node.view = undefined; node.cacheError = true; }
+    }
+    if (saved) {
+      render();
+      modelPicker.value = saved.model;
+      if (nodes.length && !nodes.some(n => n.view)) error = '上次读取已中断，点击刷新重新同步';
+      return;
+    }
+    for (const node of nodes) {
+      if (mode === 'continue' && !node.scan) continue;
+      if (range !== requestedRange) break;
+      progress = `${node.name} · 正在同步 ${requestedRange}`;
+      render();
+      try {
+        await syncNode(node, duration);
+        if (!node.scan) await checkpoint(node);
+      } catch (e) { node.warning = e.message; }
+    }
+  } catch (e) { error = e.message; }
+  finally {
+    const reload = pendingReload || range !== requestedRange;
+    pendingReload = false;
+    restoring = false;
+    setBusy(false);
+    $('continue').hidden = !nodes.some(node => node.scan);
+    void remember();
+    render();
+    if (error) $('status').textContent = error;
+    if (reload) void loadUsage();
+  }
+}
+
+function bucketLabel(bucket) {
+  return `${timestamp.format(bucket.start)} – ${timestamp.format(bucket.end)}`;
+}
+
+function bucketDescription(bucket, usage) {
+  const date = bucketLabel(bucket);
+  const metrics = series.filter(([key]) => visibleSeries.has(key))
+    .map(([key, name]) => `${name} ${display(usage[key])}`);
+  if (bucket.partial) metrics.push('含不完整会话记录');
+  return [date, ...metrics].join(' · ');
+}
+
+function drawChart() {
+  $('chart-view').hidden = !chart.length;
+  if (!chart.length) return;
+  const buckets = chart.map(bucket => {
+    const rows = forModel(bucket.rows);
+    return bucket.partial && !rows.length ? {} : totals(rows);
+  });
+  const height = usage => series.reduce((sum, [key]) => sum + (visibleSeries.has(key) ? usage?.[key] ?? 0 : 0), 0);
+  const peak = Math.max(1, ...buckets.map(height));
+  $('peak').textContent = compact.format(peak);
+  $('start-label').textContent = timestamp.format(chart[0].start);
+  $('end-label').textContent = timestamp.format(chart.at(-1).end);
+  const container = $('bars');
+  container.style.gridTemplateColumns = `repeat(${chart.length},minmax(0,1fr))`;
+  const bars = chart.map((bucket, index) => {
+    const usage = buckets[index];
+    const missing = !usage || bucket.partial || series.some(([key]) => visibleSeries.has(key) && usage[key] === undefined);
+    const button = label('button', '', missing ? 'bar missing' : 'bar');
+    button.type = 'button';
+    button.setAttribute('aria-label', bucketDescription(bucket, usage));
+    button.setAttribute('aria-pressed', String(index === selectedBucket));
+    for (const [key] of [...series].reverse()) {
+      if (!visibleSeries.has(key) || !usage?.[key]) continue;
+      const piece = label('span', '', `series-${key}`);
+      piece.style.height = `${usage[key] / peak * 100}%`;
+      button.append(piece);
+    }
+    button.addEventListener('click', () => {
+      bars[selectedBucket]?.setAttribute('aria-pressed', 'false');
+      selectedBucket = index;
+      button.setAttribute('aria-pressed', 'true');
+      $('chart-detail').textContent = bucketDescription(bucket, usage);
+    });
+    return button;
+  });
+  container.replaceChildren(...bars);
+  $('chart-detail').textContent = selectedBucket < 0 ? '选择柱条查看明细' : bucketDescription(chart[selectedBucket], buckets[selectedBucket]);
+}
+
+for (const button of rangeButtons) {
+  button.addEventListener('click', () => {
+    const next = button.dataset.range;
+    if (restoring || !port || next === range) return;
+    range = next;
+    for (const option of rangeButtons) option.setAttribute('aria-pressed', String(option === button));
+    sessionLimit = sessionBatch;
+    selectedBucket = -1;
+    render();
+    void loadUsage();
+  });
+}
+$('more').addEventListener('click', () => {
+  sessionLimit += sessionBatch;
+  drawSessionRows(group(forModel(current.rows), row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage));
+});
+const views = document.querySelectorAll('.views button');
+for (const button of views) {
+  button.addEventListener('click', () => {
+    for (const option of views) {
+      option.setAttribute('aria-pressed', String(option === button));
+      $(option.getAttribute('aria-controls')).hidden = option !== button;
+    }
+    if (current) drawSummary();
+    void readToolDefinitions();
+    void remember();
+  });
+}
+$('live').addEventListener('click', () => {
+  setLive($('live').getAttribute('aria-pressed') !== 'true');
+});
+$('continue').addEventListener('click', () => void loadUsage('continue'));
+$('refresh').addEventListener('click', () => void loadUsage());
+for (const button of document.querySelectorAll('[data-series]')) {
+  button.addEventListener('click', () => {
+    const key = button.dataset.series;
+    if (visibleSeries.has(key)) {
+      if (visibleSeries.size === 1) return;
+      visibleSeries.delete(key);
+    } else visibleSeries.add(key);
+    button.setAttribute('aria-pressed', String(visibleSeries.has(key)));
+    drawChart();
+  });
+}
+window.addEventListener('message', connect);
+parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');
+</script>
+</body>
+</html>
