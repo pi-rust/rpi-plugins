@@ -1089,7 +1089,7 @@ let restoring = true;
 function remember() {
   if (restoring) return;
   return panelSet('view', {range, end:snapshotEnd, node:nodePicker.value, model:modelPicker.value,
-    index:useIndex, revision:historyRevision, context:!$('context-view').hidden, live:$('live').getAttribute('aria-pressed') === 'true'});
+    index:useIndex, revision:useIndex ? nodes[0]?.snapshot?.revision : undefined, context:!$('context-view').hidden, live:$('live').getAttribute('aria-pressed') === 'true'});
 }
 
 // A small view can be restored without any disk reads. Larger completed views
@@ -1169,7 +1169,7 @@ async function openPanel() {
   if (saved.context) views[1].click();
   $('live').setAttribute('aria-pressed', String(saved.live));
   await loadUsage('restore', saved);
-  if (useIndex && saved.revision !== historyRevision && saved.live) queueLive();
+  if (useIndex && nodes[0]?.snapshot?.revision !== historyRevision && saved.live) queueLive();
 }
 
 async function readValue(key) {
