@@ -15,12 +15,14 @@ async function test(browser) {
   }));
   await page.goto('https://panel.invalid/');
   const storage = new Map(), panel = new Map();
+  let indexQuery = () => ({available:false,revision:0});
   let query, failWrite = false, requests = 0;
   await page.exposeFunction('invoke', async (action, args) => {
     const { key, value } = args;
     const store = args.scope === 'panel' ? panel : storage;
     try {
       switch (action) {
+        case 'stats-history': return {value:indexQuery(args)};
         case 'observe-context': return { value: { field: 'context', value: null } };
         case 'observe-session': return { value: { field: 'session', value: { runStats: null } } };
         case 'list-nodes': return { value: [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };
@@ -322,6 +324,30 @@ async function test(browser) {
   assert.match(await el('#status').textContent(), /预览/);
   assert.equal(await el('.bar.missing').count(), 6);
   assert.equal(storage.size, 0);
+  // A second blur before the debounced live refresh must not acknowledge a
+  // newer revision until its rows have actually been applied.
+  let revision = 1;
+  const afters = [];
+  indexQuery = args => {
+    if (!args.startMs) return {available:true,revision};
+    afters.push(args.after);
+    const rows = Array.from({length:revision - args.after}, (_,i) => ({
+      id:args.after + i + 1, timestamp:args.endMs - 50, sessionId:'same',
+      value:{schemaVersion:1,model:'demo',output:1,totalTokens:1},
+    }));
+    return {available:true, revision, rows, nextCursor:null};
+  };
+  await open(); await done();
+  await el('#live').click();
+  await page.waitForTimeout(550); await done();
+  assert.equal(await count(), '1');
+  revision = 2;
+  await remount(); await done();
+  assert.equal(panel.get('view').revision, 1);
+  await remount(); await done();
+  await el('#requests:text-is("2")').waitFor();
+  assert.equal(afters.at(-1),1);
+  assert.equal(panel.get('view').revision, 2);
   assert.deepEqual(errors, []);
   console.log('PASS: pagination, cache, truncation, context scoring, coverage, remount and checkpoint resume');
 }

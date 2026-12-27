@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import subprocess
 import sys
@@ -44,6 +45,11 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp, HTTPServe
     agent.mkdir()
     library = Path(sys.argv[1]).resolve(strict=True)
     session = str(uuid.uuid4())
+    history = '--disabled' not in sys.argv
+    export = agent/'extension-snapshots-v1'/digest('rpi-context')
+    if history:
+        export.mkdir(parents=True)
+        (export/'collection.json').write_text(json.dumps({'context':True,'history':True}))
     model = {'api': 'openai-completions', 'apiKey': 'fixture-only',
              'baseUrl': f'http://127.0.0.1:{server.server_port}/v1',
              'models': [{'id': 'demo', 'contextWindow': 131072, 'maxTokens': 256}]}
@@ -56,6 +62,9 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp, HTTPServe
                '<project_context>\nprivate-project\n</project_context>\n[OptChat memory] private-marker',
                '--provider', 'fixture', '--model', 'demo']
     path = agent/'extension-snapshots-v1'/digest('rpi-context')/(digest(session)+'.json')
+    if '--tui' in sys.argv:
+        tui = Path(sys.argv[sys.argv.index('--tui') + 1]).resolve(strict=True)
+        command.extend(['--extension', str(tui)])
     if '--rpc' in sys.argv[2:]:
         with subprocess.Popen(command + ['--mode', 'rpc'], cwd=root, env=env, text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
@@ -76,6 +85,16 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp, HTTPServe
                                 capture_output=True, text=True, timeout=25)
         assert result.returncode == 0, result.stderr
     server.shutdown()
+    if not history:
+        assert not path.exists() and not (export/'stats.db').exists()
+        print('PASS: no opt-in, no history or context snapshot')
+        sys.exit(0)
+    assert (export/'stats.db').is_file()
+    with sqlite3.connect(export/'stats.db') as db:
+        records = db.execute('SELECT session_id, body FROM panel_events').fetchall()
+        assert len(records) == 1 and records[0][0] == session, len(records)
+        assert json.loads(records[0][1]) == json.loads(path.read_text())
+    assert (export/'revision').exists()
     assert path.exists(), list(agent.rglob('*.json'))
     data = path.read_text()
     assert all(raw not in data for raw in ('fixture-only', 'demo-private-input', 'demo-output', session, 'private-skill', 'private-marker', 'private-project'))

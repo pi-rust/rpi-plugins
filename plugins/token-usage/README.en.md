@@ -12,20 +12,30 @@ Screenshots use demo data.
 
 ## Installation
 
-This development package requires a WorkrPi build with `desktop.observeContext`, `desktop.readExtensionSnapshot`, `desktop.readToolDefinitionUsage` and panel-scoped storage. Stock 0.1.88 lacks these capabilities. The archive bundles the native `rpi-context` extension 0.1.1 and requires `^0.1.1`. Approve the trusted native code and new panel grants, enable the extension in the target session’s resources and make a new request. Connected nodes also need incremental query support. Open **Settings → Integrations → Resource Catalog → Plugins** and import `token-usage-1.6.1.tar`. Allow the plugin to read the node list, usage entries and current session runtime metrics and to read, write and delete its own cache. Click the column chart icon on the far-left rail to open the dashboard. Hover over the icon to see **Token 用量（图标栏）**. The dashboard tab keeps the title **Token 用量**.
+Token Usage 2.0 depends on the separately installed global `rpi-context ^0.2.0` native extension. Install the trusted extension before importing `token-usage-2.0.0.tar`. Use a matching WorkrPi build with `desktop.readExtensionHistory`, `desktop.setExtensionCollection`, extension snapshots and panel storage. The original 0.1.88 build lacks the full contract.
+
+Enable `rpi-context` in each target session. In **本机采集设置** select request history and context analysis independently, then save. Both default to off. The choices take effect next turn for local sessions sharing this agent directory. Disabling capture leaves existing records intact. The TUI and Langfuse clients are optional.
 
 Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** to sync on current session completion or context changes. Bursts coalesce. Refresh manually for other background sessions.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-1.6.1.tar \
+rpi-work install token-usage-2.0.0.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete --grant-panel desktop.observeSession \
   --grant-panel desktop.observeContext --grant-panel desktop.readExtensionSnapshot \
-  --grant-panel desktop.readToolDefinitionUsage
+  --grant-panel desktop.readToolDefinitionUsage \
+  --grant-panel desktop.readExtensionHistory --grant-panel desktop.setExtensionCollection
 ```
+
+## Sources
+
+- **本机采集** reads captured requests through a local time index in pages of up to 128 records. The panel prefers this source when available. Changes are read by revision. TPS and TTFT use medians of recorded samples. This view works without an active session.
+- **原生历史** uses the native ledger for earlier requests, uncaptured sessions and remote nodes. It can require checks across multiple sessions. Missing timings display as `—`.
+
+Sources are separate. The index records requests at capture time and does not mirror later transcript deletions or backfill earlier timings. Inserts prune history older than 90 days by default.
 
 ## Time ranges
 
@@ -48,7 +58,7 @@ Returning to the same tab restores the previous end time, filters, range, view a
 
 ## Current session
 
-The top card follows the selected session independently of historical filters. WorkrPi supplies window usage, capacity and the compaction threshold. `≈` marks estimates. Local sessions can also show the latest request captured by [rpi-context](../../crates/rpi-context/README.md). The extension separates system instructions, skills, memory, project instructions, tool descriptions, calls, file reads, other results and conversation text. Tool definitions enter the request chart only when supplied. The separate current catalog estimate requires complete local schemas. Tool schemas, images and other hidden content may cause differences from provider usage. TTFT measures dispatch to the first nonempty text, thinking or tool call delta. End-to-end TPS divides output tokens by the full duration including waiting. The extension retains one local summary per session and excludes content, headers and credentials.
+The top card follows the selected session independently of historical filters. WorkrPi supplies window usage, capacity and the compaction threshold. `≈` marks estimates. Local sessions can also show the latest request captured by `rpi-context`. The extension separates system instructions, skills, memory, project instructions, tool descriptions, calls, file reads, other results and conversation text. Tool definitions enter the request chart only when supplied. The separate current catalog estimate requires complete local schemas. Tool schemas, images and other hidden content may cause differences from provider usage. TTFT measures dispatch to the first nonempty text, thinking or tool call delta. End-to-end TPS divides output tokens by the full duration including waiting. Latest snapshots and optional history exclude raw content, headers and credentials.
 
 ## Historical context
 
@@ -57,7 +67,7 @@ Select **上下文** (Context) to see one card per provider and model, ordered b
 - Input size includes ordinary input, cache reads and cache writes. Typical input is the median. The cache hit rate divides total cache reads by total input.
 - Starting size is the median of the first inputs observed in each session during the selected range. Growth is the median signed change between consecutive requests for the same node, session and model. Missing input fields break a pair.
 - The heuristic score combines cache hits (35), starting size (25), growth (20) and stability (20). Expand the scoring rules for thresholds. The score shows `—` for partial coverage, missing input fields, zero total input or fewer than three valid pairs.
-- Model cards and expanded sessions show RPM calculated from the first and last recorded request. TPS requires output duration and TTFT requires first-token timing. The historical usage API has neither field, so both show `—` instead of an estimated speed.
+- Model cards and expanded sessions show RPM calculated from the first and last recorded request. TPS requires output duration and TTFT requires first-token timing. The native ledger has neither field, so both show `—` instead of an estimated speed.
 
 Each model card also includes **Session input composition**. Expand a session to see a stacked bar for ordinary input, cache reads and cache writes, followed by the timestamp, token parts and change from the previous request. Historical rows use recorded usage only. They never inherit the latest snapshot from the current session.
 

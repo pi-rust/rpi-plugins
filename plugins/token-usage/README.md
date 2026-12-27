@@ -12,20 +12,30 @@
 
 ## 安装
 
-本地开发版需要包含 `desktop.observeContext`、`desktop.readExtensionSnapshot`、`desktop.readToolDefinitionUsage` 和面板临时存储 的 WorkrPi 构建。原版 0.1.88 还没有这些接口。归档随附原生扩展 `rpi-context` 0.1.1，并声明 `^0.1.1` 依赖。确认信任本机原生代码后安装，在目标会话的资源配置中启用该扩展并发起新请求。通过「设置 → 集成 → 资源目录 → 插件」导入 `token-usage-1.6.1.tar`，确认读取节点、增量用量、当前会话运行指标、上下文、工具定义统计和本机扩展快照，以及读写和删除插件缓存的权限。点击窗口最左侧图标栏中的柱状图图标即可打开面板。悬停时会显示「Token 用量（图标栏）」。
+Token Usage 2.0 依赖独立的原生扩展 `rpi-context ^0.2.0`。先通过本机全局资源目录安装可信的扩展，再导入 `token-usage-2.0.0.tar`。开发版需使用支持 `desktop.readExtensionHistory`、`desktop.setExtensionCollection`、扩展快照和面板临时存储的配套 WorkrPi 构建。原版 0.1.88 尚不具备完整能力。
+
+在需要采集的会话资源中启用 `rpi-context`，打开「本机采集设置」，分别选择「保存请求历史」和「分析上下文」，点击「保存设置」。两项默认关闭，下一轮请求生效。设置对本机同一原生资源目录下加载该扩展的会话共享，关闭开关不会删除已有数据。TUI 和 Langfuse 均为可选客户端。
 
 点击「Token 用量」标签上的 `×` 关闭标签，也可以在右栏「⋯」菜单中选择「关闭当前标签」。点击左侧柱状图图标即可重新打开。打开「实时」后，当前会话运行结束或上下文变化时触发增量同步，短时间内的事件会合并。其他后台会话可手动刷新。
 
 也可以使用与桌面版本匹配的 CLI 安装。
 
 ```sh
-rpi-work install token-usage-1.6.1.tar \
+rpi-work install token-usage-2.0.0.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete --grant-panel desktop.observeSession \
   --grant-panel desktop.observeContext --grant-panel desktop.readExtensionSnapshot \
-  --grant-panel desktop.readToolDefinitionUsage
+  --grant-panel desktop.readToolDefinitionUsage \
+  --grant-panel desktop.readExtensionHistory --grant-panel desktop.setExtensionCollection
 ```
+
+## 数据来源
+
+- **本机采集** 按时间索引读取本机扩展已采集的记录。每页最多 128 条，滚动刷新按版本补充新记录。TPS 与 TTFT 使用有计时记录的请求中位数，端到端速度包含首输出等待。可在没有活动会话时查询。本机索引启用后优先使用这个来源。
+- **原生历史** 用于查询采集前的记录、未加载扩展的会话或远程节点。此来源可能需要检查多个会话的记录指纹，缺少计时的请求显示 `—`。
+
+两个来源独立显示。扩展索引是采集时的记录，无法回填旧请求的耗时，删除原会话也不会同步清除采集记录。默认在新记录写入时清理 90 天以前的历史。
 
 ## 统计范围
 
@@ -50,7 +60,7 @@ rpi-work install token-usage-1.6.1.tar \
 
 「上下文」顶部跟随当前窗口选中的会话，独立于下方历史筛选。窗口占用、容量和压缩阈值沿用桌面端数据，`≈` 代表估算。仅本机会话支持读取最近一次采集的请求快照。系统提示词、技能、项目指令、记忆、文件读取、其他工具结果、工具调用、工具说明和对话文本按可见字符估算。只有请求明确提供工具结构时才在图中计入定义。单独显示的「当前工具定义」来自当前本机工具目录，目录不完整时不会推算定义占用。实际输入、输出和缓存读取使用供应商上报值。TTFT 从请求发出计至首个非空文本、思考或工具调用增量，端到端 TPS 按输出量除以包含等待的总耗时计算。
 
-扩展只在本机保存最近一次采集的分类计数、模型、时间与用量，不保存正文、请求头或密钥。详见 [rpi-context](../../crates/rpi-context/README.md)。
+扩展只在本机保存分类计数、模型、时间、用量、会话标识和状态。启用分析后每个会话保留最新快照。启用历史后保存逐请求记录。两者都不保存正文、请求头或密钥。
 
 ## 历史上下文
 
@@ -59,9 +69,9 @@ rpi-work install token-usage-1.6.1.tar \
 - 每次输入为普通输入、缓存读取和缓存写入之和。典型输入取中位数，缓存命中率为缓存读取总量占全部输入的比例。
 - 时段起步取各会话在所选时段内首次输入的中位数。每次增量取同一节点、会话和模型下相邻请求输入量之差的中位数。缺少输入分项会中断相邻比较。
 - 参考分由缓存（35 分）、起步（25 分）、增速（20 分）和稳定性（20 分）组成。展开「查看评分规则」可查看阈值。覆盖不全、输入分项缺失、总输入为零或有效相邻请求少于 3 对时，总分显示 `—`。
-- 模型卡片和展开的单个会话都会显示 RPM。TPS 需要输出耗时，TTFT 需要首 Token 时间，历史用量接口没有这些字段，因此显示 `—`，不会用请求间隔伪造速度。
+- 模型卡片和展开的单个会话都会显示 RPM。TPS 需要输出耗时，TTFT 需要首 Token 时间，原生历史接口没有这些字段，因此显示 `—`，不会用请求间隔伪造速度。
 
-每张模型卡片还提供「会话输入组成」。展开会话可查看普通输入、缓存读取和缓存写入的堆叠条，以及每次请求的时间、分项 Token 和相邻请求变化。历史列表只使用用量记录，不会把当前快照套用到旧请求或其他会话。
+每张模型卡片还提供「会话输入组成」。展开会话可查看普通输入、缓存读取和缓存写入的堆叠条，以及每次请求的时间、分项 Token 和相邻请求变化。原生历史列表只使用用量记录，不会把当前快照套用到旧请求或其他会话。
 
 ## 开发
 
