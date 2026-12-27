@@ -34,7 +34,11 @@
   @keyframes shimmer { to { background-position: -250% 0; } }
   @media (prefers-reduced-motion: reduce) { .busy::before, .loading .metric strong { animation: none; } }
   .filters, .range, .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-  .filters { margin-top: 14px; }
+  .filters { margin-top: 10px; }
+  .sources { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  #collection { font-size:12px; }
+  #collection label { display:inline-flex; gap:4px; align-items:center; margin:6px 8px 6px 0; }
+  #collection input { accent-color: var(--accent); }
   .picker { position: relative; min-width: 0; max-width: 100%; }
   .picker > button { display: flex; align-items: center; gap: 7px; max-width: 100%; }
   .picker > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -171,6 +175,21 @@
       <button type="button" aria-controls="usage-view" aria-pressed="true">用量概览</button>
       <button type="button" aria-controls="context-view" aria-pressed="false">上下文</button>
     </div>
+    <div class="sources">
+      <div class="range" role="group" aria-label="数据来源">
+        <button id="index-choice" aria-pressed="false" disabled>本机采集</button>
+        <button id="native-choice" aria-pressed="true">原生历史</button>
+      </div>
+      <span class="hint">两个来源独立统计</span>
+    </div>
+    <details id="collection">
+      <summary>本机采集设置</summary>
+      <p class="hint">适用于本机已启用 rpi-context 的会话。只保存用量、计时和分类摘要，不保存正文。历史默认保留 90 天。</p>
+      <label><input type="checkbox" id="collect-history">保存请求历史</label>
+      <label><input type="checkbox" id="collect-context">分析上下文</label>
+      <button class="control" id="save-collection">保存设置</button>
+      <p class="hint" id="collection-note" role="status"></p>
+    </details>
     <div class="filters" aria-label="用量筛选">
       <div id="node" class="picker">
         <button type="button" class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
@@ -253,7 +272,7 @@
       <p>缓存命中率达到 90% 得 35 分，低于此值按比例计分。起步不超过 16K 得 25 分，达到 128K 得 0 分。每次增量不超过 512 得 20 分，达到 8K 得 0 分。中间按线性比例计分，1K 为 1,000 Token。</p>
       <p>稳定性按输入量变化不超过上次 10% 或 2K 的比例计分，满分 20。各项四舍五入后相加。90 分起为优秀，75 分起为良好，60 分起为一般，低于 60 分为待优化。</p>
       <p>评分仅供参考。覆盖有缺口、输入分项缺失、总输入为零或有效相邻请求不足 3 对时，不计算总分。构成按有效记录汇总。</p>
-      <p>RPM 是模型或会话内按首尾记录时间计算的请求速率。历史记录未提供耗时。当前会话最近一次请求的耗时单独展示。</p>
+      <p>RPM 是模型或会话内按首尾记录时间计算的请求速率。本机采集的 TPS、TTFT、耗时按有记录的请求取中位数。原生历史没有耗时字段。</p>
     </details>
     <section class="card" id="session-context" hidden>
       <h2>当前会话 · 上下文窗口</h2>
@@ -437,11 +456,96 @@ function applyTheme(message) {
   }
 }
 
+// A local extension index is an independent data source. Never add the same
+// requests to the native ledger or manufacture timings for older records.
+const collector = 'rpi-context';
+let useIndex = false, historyRevision = 0, pendingIndexUpdate = false;
+const historyCall = args => wireCall('stats-history', {extension:collector, ...args});
+async function collectionStatus() {
+  try {
+    const status = await historyCall({watch:true});
+    $('collect-history').checked = !!status.collection?.history;
+    $('collect-context').checked = !!status.collection?.context;
+    $('index-choice').disabled = !status.available && !status.collection?.history;
+    $('collection-note').textContent = status.collection ? '设置从下一轮请求生效。' : '当前沿用扩展配置，默认关闭。';
+    historyRevision = status.revision;
+    return status.available || status.collection?.history;
+  } catch {
+    $('collection-note').textContent = '本机扩展索引不可用，可继续查看原生历史。';
+    $('save-collection').disabled = true;
+    return false;
+  }
+}
+function selectSource(index) {
+  useIndex = index;
+  $('index-choice').setAttribute('aria-pressed',String(index));
+  $('native-choice').setAttribute('aria-pressed',String(!index));
+}
+async function changeSource(index) {
+  if (syncing || index === useIndex) return;
+  selectSource(index);
+  nodes = [];
+  await loadUsage();
+}
+$('index-choice').onclick = () => void changeSource(true);
+$('native-choice').onclick = () => void changeSource(false);
+$('save-collection').onclick = async () => {
+  const history = $('collect-history').checked, context = $('collect-context').checked;
+  $('save-collection').disabled = true;
+  try {
+    const result = await wireCall('stats-settings',{extension:collector,history,context});
+    if (!result?.stored) throw new Error();
+    await collectionStatus();
+    if (history && !useIndex) await changeSource(true);
+    $('collection-note').textContent = '已保存。下一轮请求开始使用新设置，已有记录保留。';
+  } catch { $('collection-note').textContent = '未能保存采集设置，请检查本机授权。'; }
+  finally { $('save-collection').disabled = false; }
+};
+
+async function syncIndex(node,duration,mode) {
+  const start = snapshotEnd-duration;
+  const resume = node.scan?.start === start ? node.scan : null;
+  const prior = node.snapshot;
+  const incremental = mode === 'live' && prior && prior.start <= start && prior.end <= snapshotEnd;
+  let after = resume?.after ?? (incremental ? prior.revision : 0);
+  let sinceMs = resume?.sinceMs ?? (after && incremental ? prior.end : undefined);
+  let rows = resume?.rows ?? new Map(after ? prior.rows : []);
+  let cursor = resume?.cursor, page = resume?.page ?? 0;
+  const first = page, started = performance.now();
+  node.scan = undefined;
+  for (;;) {
+    const result = await historyCall({startMs:start,endMs:snapshotEnd,cursor,after,sinceMs,watch:true});
+    if (!Array.isArray(result.rows) || !Number.isSafeInteger(result.revision)) throw new Error('索引响应无效');
+    if (result.revision < after) { after=0; sinceMs=undefined; rows.clear(); cursor=undefined; continue; }
+    for (const {id,timestamp,sessionId,value} of result.rows) {
+      if (!Number.isSafeInteger(id) || !sessionId || !Number.isSafeInteger(timestamp) ||
+          timestamp<start || timestamp>=snapshotEnd || value?.schemaVersion!==1) throw new Error('索引记录无效');
+      const row = unpackRow(packRow({...value,entryId:String(id),timestamp,sessionId}));
+      rows.set(keyOf(row),row);
+    }
+    page++;
+    cursor = result.nextCursor;
+    if (!cursor) {
+      for (const [key,row] of rows) if (row.timestamp < start) rows.delete(key);
+      node.view = node.snapshot = {rows,start,end:snapshotEnd,revision:result.revision};
+      historyRevision = result.revision;
+      return;
+    }
+    if (page-first >= scanPages || performance.now()-started >= scanBudgetMs || range!==node.requestedRange) {
+      node.scan = {rows,start,cursor,after,sinceMs,page};
+      node.view = {rows,start,end:snapshotEnd,partial:true};
+      await checkpoint(node,node.scan);
+      return;
+    }
+  }
+}
+
 function queueLive() {
   clearTimeout(liveTimer);
   if ($('live').getAttribute('aria-pressed') === 'true') {
     liveTimer = setTimeout(() => {
-      if (!restoring && !nodes.some(n => n.scan)) void loadUsage('live');
+      if (useIndex && (syncing || restoring || nodes.some(n => n.scan))) pendingIndexUpdate = true;
+      else if (!restoring && !nodes.some(n => n.scan)) void loadUsage('live');
     }, 350);
   }
 }
@@ -549,14 +653,19 @@ function connect(event) {
   port = event.ports[0];
   port.onmessage = ({ data }) => {
     if (data?.type === 'theme') return applyTheme(data);
+    if (data?.type === 'hostState' && data.field === 'extensionHistory') {
+      if (useIndex) queueLive();
+      else if ($('live').getAttribute('aria-pressed') === 'true') void readSnapshot();
+      return;
+    }
     if (data?.type === 'hostState' && data.field === 'session') {
       renderRuntime(data.value?.runStats);
-      if (!runtimeStats?.running) queueLive();
+      if (!runtimeStats?.running && !useIndex) queueLive();
       return;
     }
     if (data?.type === 'hostState' && data.field === 'context') {
       showContext(data.value);
-      if (!runtimeStats?.running) queueLive();
+      if (!runtimeStats?.running && !useIndex) queueLive();
       return;
     }
     if (data?.type !== 'result') return;
@@ -731,6 +840,8 @@ function contextStats(items) {
     ['稳定性', 20, changes.length ? stable / changes.length : undefined, '稳定', '波动较大'],
   ];
   return { sessions: previous.size, valid: sizes.length, pairs: changes.length, typical: median(sizes),
+    tps:median(items.map(r=>metric(r.outputTps)).filter(n=>n!==undefined)),
+    ttft:median(items.map(r=>metric(r.ttftMs)).filter(n=>n!==undefined)),
     peak, start, growth, hit, latest, rpm, time: ordered.at(-1).timestamp,
     input, read, write, total, grades };
 }
@@ -872,17 +983,23 @@ function contextCard({ row, items }) {
   }
   const performance = label('dl', '', 'context-performance');
   for (const [name, value, title] of [['RPM', stats.rpm, '按记录时间跨度计算的请求速率'],
-    ['TPS', stats.tps, '当前用量接口未提供响应耗时，无法计算输出速度'],
-    ['TTFT', stats.ttft, '当前用量接口未提供首 Token 时间']]) {
+    ['TPS', stats.tps, '本机请求的端到端输出速度中位数（Token/秒）'],
+    ['TTFT', stats.ttft, '本机请求的首输出时间中位数（毫秒）']]) {
     const field = label('div', '');
     const nameLabel = label('dt', name);
     nameLabel.title = title;
-    const amount = label('dd', display(value, contextPerMinute));
+    const amount = label('dd', display(value, contextPerMinute) + (name==='TTFT' && value!==undefined ? ' ms' : ''));
     amount.title = title;
     field.append(nameLabel, amount);
     performance.append(field);
   }
-  card.append(facts, performance, label('p', '输入 Token 构成', 'hint'));
+  card.append(facts, performance);
+  if (useIndex) {
+    const settled = items.filter(r=>typeof r.failed==='boolean');
+    const latency = median(items.map(r=>metric(r.latencyMs)).filter(n=>n!==undefined));
+    card.append(label('p', `耗时中位数 ${display(latency,contextPerMinute)} ms · 失败 ${settled.filter(r=>r.failed).length}/${settled.length}`, 'hint'));
+  }
+  card.append(label('p', '输入 Token 构成', 'hint'));
   if (stats.total) {
     const strip = label('div', '', 'context-strip');
     const legend = label('div', '', 'legend hint');
@@ -956,7 +1073,7 @@ function chooseModel(rows) {
 
 // Persist only normalized usage fields. The host scopes storage to this plugin.
 const fields = ['sessionId', 'entryId', 'timestamp', 'provider', 'model',
-  'input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens', 'cost'];
+  'input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens', 'cost', 'latencyMs', 'ttftMs', 'outputTps', 'failed'];
 const week = ranges['7d'].duration;
 const encoder = new TextEncoder();
 const storageKey = node => `usage-v1:${node.id}`;
@@ -972,7 +1089,7 @@ let restoring = true;
 function remember() {
   if (restoring) return;
   return panelSet('view', {range, end:snapshotEnd, node:nodePicker.value, model:modelPicker.value,
-    context:!$('context-view').hidden, live:$('live').getAttribute('aria-pressed') === 'true'});
+    index:useIndex, revision:historyRevision, context:!$('context-view').hidden, live:$('live').getAttribute('aria-pressed') === 'true'});
 }
 
 // A small view can be restored without any disk reads. Larger completed views
@@ -985,7 +1102,7 @@ async function checkpoint(node, scan) {
   const value = scan ?? node.view;
   if (!value) return panelSet(key, state);
   const {rows, ...meta} = value;
-  const durable = !scan && value === node.snapshot && !node.cacheError;
+  const durable = !useIndex && !scan && value === node.snapshot && !node.cacheError;
   const chunks = [[]];
   let bytes = 0;
   for (const row of rows.values()) {
@@ -1038,7 +1155,9 @@ async function restoreProgress(node) {
 }
 
 async function openPanel() {
-  const saved = await panelGet('view');
+  const [status, enabled] = await Promise.all([panelGet('view'),collectionStatus()]);
+  const saved = status?.index && !enabled ? null : status;
+  selectSource(!!enabled && saved?.index !== false);
   if (!saved || !Object.hasOwn(ranges,saved.range) || !Number.isSafeInteger(saved.end)
       || saved.end > Date.now() || saved.end < Date.now() - week) {
     restoring = false;
@@ -1050,6 +1169,7 @@ async function openPanel() {
   if (saved.context) views[1].click();
   $('live').setAttribute('aria-pressed', String(saved.live));
   await loadUsage('restore', saved);
+  if (useIndex && saved.revision !== historyRevision && saved.live) queueLive();
 }
 
 async function readValue(key) {
@@ -1167,6 +1287,7 @@ function render() {
   $('dates').textContent = `${timestamp.format(start)} – ${timestamp.format(snapshotEnd)}`;
   $('trend-status').textContent = `${label}汇总${partial || stale ? ' · 斜纹表示覆盖不完整' : ''}`;
   const notes = [];
+  if (useIndex) notes.push('仅含已采集的请求');
   if (stale) notes.push('显示缓存');
   if (partial && available.length) notes.push('部分统计');
   if (syncing && progress) notes.push(progress);
@@ -1316,7 +1437,7 @@ async function loadUsage(mode = 'refresh', saved) {
   nodePicker.disabled = true;
   let error;
   try {
-    const available = await wireCall('list-nodes', {});
+    const available = useIndex ? [{id:'local-index-v1', name:'本机采集'}] : await wireCall('list-nodes', {});
     if (!Array.isArray(available)) throw new Error('节点列表格式无效');
     const previous = new Map(nodes.map(node => [node.id, node]));
     nodes = available.map(({ id, name }) => ({ ...previous.get(id), id, name, warning: '', cacheError: false }));
@@ -1328,9 +1449,11 @@ async function loadUsage(mode = 'refresh', saved) {
       node.requestedRange = requestedRange;
       if (mode !== 'continue') node.scan = undefined;
       if (node.snapshot || (saved && await restoreProgress(node))) continue;
+      if (useIndex) continue;
       try { await restore(node); } catch { node.view = undefined; node.cacheError = true; }
     }
     if (saved) {
+      if (useIndex && nodes[0]?.view && !nodes[0].view.partial) nodes[0].snapshot = nodes[0].view;
       render();
       modelPicker.value = saved.model;
       if (nodes.length && !nodes.some(n => n.view)) error = '上次读取已中断，点击刷新重新同步';
@@ -1342,7 +1465,8 @@ async function loadUsage(mode = 'refresh', saved) {
       progress = `${node.name} · 正在同步 ${requestedRange}`;
       render();
       try {
-        await syncNode(node, duration);
+        if (useIndex) await syncIndex(node, duration, mode);
+        else await syncNode(node, duration);
         if (!node.scan) await checkpoint(node);
       } catch (e) { node.warning = e.message; }
     }
@@ -1357,6 +1481,10 @@ async function loadUsage(mode = 'refresh', saved) {
     render();
     if (error) $('status').textContent = error;
     if (reload) void loadUsage();
+    else if (pendingIndexUpdate && !nodes.some(n => n.scan)) {
+      pendingIndexUpdate = false;
+      if (useIndex) queueLive();
+    }
   }
 }
 

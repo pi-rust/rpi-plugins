@@ -21,6 +21,7 @@ async function test(browser) {
     const store = args.scope === 'panel' ? panel : storage;
     try {
       switch (action) {
+        case 'stats-history': return {value:{available:false,revision:0}};
         case 'observe-context': return { value: { field: 'context', value: null } };
         case 'observe-session': return { value: { field: 'session', value: { runStats: null } } };
         case 'list-nodes': return { value: [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };

@@ -32,8 +32,24 @@ async function test(browser) {
     turns: 4, toolResults: 2, skippedBlocks: 1,
     estimatedTokens: {system: 2100, project: 385, skills: 1320, memory: 515, toolDescriptions: 88, user: 500, assistant: 2000, fileReads: 3500, toolResults: 3100, toolCalls: 300} };
   let delay;
-  let reads = 0;
+  let reads = 0, collection = null;
+  const indexCalls = [];
   await page.exposeFunction('invoke', async (action, args) => {
+    if (action === 'stats-settings') {
+      collection = {history:args.history,context:args.context};
+      return {value:{stored:true}};
+    }
+    if (action === 'stats-history') {
+      if (args.extension !== 'rpi-context') errors.push('invalid extension');
+      if (!args.startMs) return {value:{available:!!collection,revision:0,collection}};
+      indexCalls.push(args);
+      const id = args.after ? 3 : args.cursor ? 2 : 1;
+      const nextCursor = id===1 ? {id:1, at:now-2000, revision:2} : null;
+      const value = {schemaVersion:1, model:'Local',provider:'example',input:90,cacheRead:10,
+        cacheWrite:0,output:25,totalTokens:125,latencyMs:500,ttftMs:50*id,outputTps:50,failed:false};
+      return {value:{available:true,revision:Math.max(2,id),rows:[{id,timestamp:now-(3-id)*1000,
+        sessionId:'local',value}],nextCursor}};
+    }
     if (action === 'observe-session') return { value: { field: 'session', value: { runStats: null } } };
     if (action === 'observe-context') return { value: { field: 'context', value: context } };
     if (action === 'tool-definitions') return { value: {sessionId:'session-a', count:5, estimatedTokens:2370} };
@@ -130,6 +146,30 @@ async function test(browser) {
   assert.equal(await el('#prompt-snapshot').textContent(), '');
   await page.evaluate(() => window.notify('context', null));
   await el('#session-context').waitFor({state:'hidden'});
+  await el('#collection summary').click();
+  assert.equal(await el('#collect-history').isChecked(), false);
+  await el('#collect-history').check();
+  await el('#save-collection').click();
+  await el('#index-choice[aria-pressed=true]').waitFor();
+  await el('#refresh:enabled').waitFor();
+  assert.deepEqual(collection, {history:true,context:false});
+  assert.equal(indexCalls.length, 2);
+  assert.equal(indexCalls[0].endMs-indexCalls[0].startMs,3600000);
+  assert.equal(indexCalls[1].cursor.revision,2);
+  assert.equal(usageCalls, stopped);
+  assert.deepEqual(await card.locator('.context-performance dd').allTextContents(), ['120','50','75 ms']);
+  await el('#live').click();
+  await page.evaluate(() => window.notify('extensionHistory',{changed:true}));
+  await page.waitForTimeout(650);
+  await el('#refresh:enabled').waitFor();
+  assert.equal(indexCalls.at(-1).after,2);
+  assert.equal(usageCalls, stopped);
+  assert.match(await card.locator('header').textContent(), /3 个请求/);
+  await el('#live').click();
+  await el('#native-choice').click();
+  await el('#refresh:enabled').waitFor();
+  assert.equal(usageCalls, stopped+1);
+  assert.match(await card.locator('header').textContent(), /6 个请求/);
   assert.deepEqual(errors, []);
   console.log('PASS: event refresh, snapshot isolation, responsive score grid, session composition bars and request list');
 }

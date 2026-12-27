@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "token-usage",
-  "version": "1.6.1",
+  "version": "2.0.0",
   "title": "Token 用量",
   "description": "查看已连接节点的历史 Token 用量和记录费用。",
   "panels": [
@@ -15,6 +15,8 @@
     "cache-delete": { "capability": "desktop.storage.delete" },
     "observe-context": { "capability": "desktop.observeContext" },
     "tool-definitions": { "capability": "desktop.readToolDefinitionUsage", "localOnly": true },
+    "stats-history": { "capability": "desktop.readExtensionHistory", "localOnly": true },
+    "stats-settings": { "capability": "desktop.setExtensionCollection", "localOnly": true },
     "context-snapshot": { "capability": "desktop.readExtensionSnapshot", "localOnly": true },
     "observe-session": { "capability": "desktop.observeSession" }
   }
