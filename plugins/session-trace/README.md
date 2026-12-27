@@ -1,10 +1,10 @@
 # 会话调用链
 
-打开已有 WorkrPi 会话，在输入区点击「调用链」。在「历史」里可以按轮次查看原生消息、模型请求和工具结果，并向前分页。「Langfuse」读取当前会话的 Trace。选中一条 Trace 后，可以展开任意深度的 Observation，查看子 Agent、并行调用、真实耗时、首段等待、状态、输入输出和已记录的用量与费用。调用链和节点均支持分页，节点详情按需读取。长内容以带截断提示的预览显示。
+打开已有 WorkrPi 会话，点击输入框下方的分支图标。悬停时会显示「调用链」。在「历史」里可以按轮次查看原生消息、模型请求和工具结果，并向前分页。「Langfuse」读取当前会话的 Trace。选中一条 Trace 后，可以展开任意深度的 Observation，查看子 Agent、并行调用、真实耗时、首段等待、状态、输入输出和已记录的用量与费用。调用链和节点均支持分页，节点详情按需读取。长内容以带截断提示的预览显示。
 
 ## 接入 Langfuse Cloud 或自托管 v4
 
-使用 WorkrPi 0.1.52 或兼容版本。连接远程 WorkrPi 节点时，节点也需要升级至 0.1.52 或兼容版本。 [WorkrPi 0.1.52](https://github.com/pi-rust/rpi-work/releases/tag/v0.1.52)
+远程 WorkrPi 节点需要 0.1.52 或兼容版本。
 
 在**持有会话的 WorkrPi 节点**的数据目录里创建 `langfuse-read.json`。数据目录可通过 `RPI_WORK_DATA_DIR` 指定。默认路径在 macOS 为 `~/Library/Application Support/rpi-work/node`，Linux 为 `${XDG_DATA_HOME:-$HOME/.local/share}/rpi-work/node`，Windows 通常为 `%LOCALAPPDATA%\rpi-work\node`。
 
@@ -35,10 +35,12 @@
 
 ## 安装
 
-下载 `session-trace-0.2.0.tar`。在「设置 → 集成 → 资源目录 → 插件」导入，确认授予会话历史及 Langfuse 读取权限。也可以在下载目录用 CLI 导入。 [下载发行包](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0)
+插件 0.2.1 需要支持输入框页脚图标的 WorkrPi 0.1.91 或兼容版本。旧版桌面端可继续使用 [插件 0.2.0](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0)，入口位于输入框工具栏。
+
+在「设置 → 集成 → 资源目录 → 插件」导入，确认授予会话历史及 Langfuse 读取权限。也可以在插件包所在目录用 CLI 导入。
 
 ```sh
-rpi-work install ./session-trace-0.2.0.tar \
+rpi-work install ./session-trace-0.2.1.tar \
   --grant-panel desktop.readSessionTrace \
   --grant-panel desktop.readLangfuseTrace
 ```
