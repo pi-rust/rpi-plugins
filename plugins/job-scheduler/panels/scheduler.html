@@ -95,6 +95,9 @@
       background-size: 4px 4px;
       background-repeat: no-repeat;
     }
+    .clock { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 6px; align-items: center; }
+    .clock select { font-variant-numeric: tabular-nums; }
+    #daily-fields legend { padding: 0 0 5px; font-weight: 500; }
     textarea { display: block; resize: vertical; }
     #job-form :is(input, select, textarea, button) { scroll-margin-bottom: 58px; }
     .editor-actions { position: sticky; bottom: 0; padding-block: 10px; border-top: 1px solid var(--line); background: var(--bg); }
@@ -138,6 +141,7 @@
           <div><dt>计划</dt><dd id="detail-schedule"></dd></div>
           <div><dt>下次运行</dt><dd id="detail-next"></dd></div>
           <div><dt>任务类型</dt><dd id="detail-action-type"></dd></div>
+          <div><dt>工作目录</dt><dd id="detail-cwd"></dd></div>
         </dl>
         <pre id="detail-action" tabindex="0" aria-label="任务内容"></pre>
         <div class="actions">
@@ -178,14 +182,22 @@
         <fieldset id="editor-fields" class="stack">
           <label>任务名称<input id="title" required maxlength="120" placeholder="例如，每日项目摘要"></label>
           <div class="section stack">
-            <label>触发方式
+            <label>重复
               <select id="schedule-type">
+                <option value="daily">每天</option>
                 <option value="every">固定间隔</option>
-                <option value="at">指定时间（本机时间）</option>
+                <option value="at">仅一次（本机时间）</option>
                 <option value="cron">Cron 表达式</option>
               </select>
             </label>
-            <fieldset id="every-fields"><label>间隔（秒）<input id="seconds" type="number" min="1" max="4294967295" required></label></fieldset>
+            <fieldset id="daily-fields">
+              <legend>时间</legend>
+              <div class="clock">
+                <select id="hour" aria-label="小时"></select><span aria-hidden="true">:</span>
+                <select id="minute" aria-label="分钟"></select><small title="UTC+08:00">中国时间</small>
+              </div>
+            </fieldset>
+            <fieldset id="every-fields" hidden disabled><label>间隔（秒）<input id="seconds" type="number" min="1" max="4294967295" required></label></fieldset>
             <fieldset id="at-fields" hidden disabled><label>运行时间<input id="at" type="datetime-local" step="1" required></label></fieldset>
             <fieldset id="cron-fields" class="stack" hidden disabled>
               <label>Cron 表达式<input id="expression" required maxlength="128" placeholder="0 9 * * 1-5"></label>
@@ -196,8 +208,16 @@
             <label>任务类型
               <select id="action-type"><option value="prompt">Agent 提示词</option><option value="command">项目命令</option></select>
             </label>
-            <label>工作目录（可选）<input id="cwd" placeholder="绝对路径。留空按任务类型使用默认目录"></label>
-            <small id="workdir-note" class="muted">Agent 任务留空时使用一次性临时目录，任务结束后自动清理。命令任务留空时使用当前项目目录。</small>
+            <label>工作目录
+              <select id="workdir">
+                <option value="default" id="default-dir">临时目录</option>
+                <option value="custom">自定义目录</option>
+                <optgroup label="本机项目" id="projects"></optgroup>
+              </select>
+            </label>
+            <input id="cwd" aria-label="自定义目录" placeholder="输入已有目录的绝对路径" required hidden disabled>
+            <small id="workdir-note" class="muted"></small>
+            <small id="projects-note" role="status" hidden></small>
             <fieldset id="prompt-fields"><label>提示词<textarea id="prompt" rows="5" required placeholder="描述每次运行要完成的工作"></textarea></label></fieldset>
             <fieldset id="command-fields" class="stack" hidden disabled>
               <label>可执行程序<input id="program" required placeholder="git"></label>
@@ -222,6 +242,11 @@
       timed_out: '运行超时', cancelled: '已取消', interrupted: '已中断'
     };
     const time = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+    const chinaTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
+    const dailyOffset = '+08:00';
+    for (const [id, count] of [['hour', 24], ['minute', 60]]) {
+      for (let i = 0; i < count; i++) $(id).add(new Option(String(i).padStart(2, '0')));
+    }
     const requestTimeout = 15000;
     const pending = new Map();
     let sequence = 0;
@@ -229,12 +254,21 @@
     let screen = 'list';
     let pollTimer, polling = false, pollFailed = false;
 
-    function formatTime(value) {
+    function dailyTime(schedule) {
+      if (schedule?.type !== 'cron' || schedule.offset !== dailyOffset) return null;
+      const match = /^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/.exec(schedule.expression);
+      return match && `${match[2].padStart(2, '0')}:${match[1].padStart(2, '0')}`;
+    }
+
+    function formatTime(value, schedule) {
       const date = new Date(value);
-      return value && Number.isFinite(date.getTime()) ? time.format(date) : '—';
+      const formatter = dailyTime(schedule) ? chinaTime : time;
+      return value && Number.isFinite(date.getTime()) ? formatter.format(date) : '—';
     }
 
     function scheduleLabel(schedule) {
+      const daily = dailyTime(schedule);
+      if (daily) return `每天 ${daily} · 中国时间`;
       if (schedule.type === 'at') return '一次 · ' + formatTime(schedule.time);
       if (schedule.type === 'cron') return `${schedule.expression} · UTC${schedule.offset}`;
       const seconds = schedule.seconds;
@@ -373,7 +407,7 @@
         timing.append(schedule);
         if (job.nextAt) {
           const next = document.createElement('span');
-          next.textContent = `下次 ${formatTime(job.nextAt)}`;
+          next.textContent = `下次 ${formatTime(job.nextAt, job.schedule)}`;
           timing.append(next);
         }
         row.append(name, status);
@@ -404,7 +438,8 @@
       $('detail-title').textContent = job.title;
       enabledBadge($('detail-enabled'), job.enabled);
       $('detail-schedule').textContent = scheduleLabel(job.schedule);
-      $('detail-next').textContent = formatTime(nextAt);
+      $('detail-next').textContent = formatTime(nextAt, job.schedule);
+      $('detail-cwd').textContent = job.cwd || defaultDirectory(job.action.type);
       $('detail-action-type').textContent = job.action.type === 'prompt' ? 'Agent 提示词' : '项目命令';
       $('detail-action').textContent = job.action.type === 'prompt' ? job.action.text : JSON.stringify(job.action.argv);
       $('toggle').textContent = job.enabled ? '暂停' : '恢复';
@@ -435,8 +470,57 @@
       if (focus) $('detail-title').focus();
     }
 
+    function defaultDirectory(type) {
+      return type === 'prompt' ? '临时目录' : '当前项目目录';
+    }
+
+    function syncDirectory() {
+      const type = $('action-type').value;
+      const dir = $('workdir').value;
+      $('default-dir').textContent = defaultDirectory(type);
+      $('cwd').hidden = $('cwd').disabled = dir !== 'custom';
+      const note = $('workdir-note');
+      note.hidden = dir === 'custom';
+      note.textContent = dir !== 'default' ? dir : type === 'prompt'
+        ? '每次运行时新建临时目录，结束后自动清理。'
+        : '在任务所属的项目目录中执行命令。';
+    }
+
+    async function loadProjects(editor) {
+      const active = () => draft === editor && screen === 'editor';
+      const note = $('projects-note');
+      note.textContent = '正在读取本机项目…';
+      note.hidden = false;
+      let cursor;
+      try {
+        do {
+          const page = await call('list-projects', cursor == null ? {} : { cursor });
+          if (!active()) return;
+          for (const project of page.projects) {
+            const label = project.name + (project.current ? '（当前）' : '');
+            const option = new Option(label, project.path);
+            option.title = project.path;
+            $('projects').append(option);
+            if (project.path === editor.job?.cwd && !editor.dirChanged) $('workdir').value = project.path;
+          }
+          syncDirectory();
+          if (page.nextCursor != null && (!Number.isSafeInteger(page.nextCursor) || page.nextCursor <= (cursor ?? 0))) {
+            throw new Error('invalid_project_cursor');
+          }
+          cursor = page.nextCursor;
+        } while (cursor != null);
+        note.hidden = true;
+      } catch {
+        if (active()) {
+          note.textContent = '无法读取本机项目，可自定义目录。请检查宿主版本和项目列表授权。';
+          note.hidden = false;
+        }
+      }
+    }
+
     function syncFields() {
-      for (const type of ['every', 'at', 'cron', 'prompt', 'command']) {
+      syncDirectory();
+      for (const type of ['daily', 'every', 'at', 'cron', 'prompt', 'command']) {
         const field = $(`${type}-fields`);
         const selector = type === 'prompt' || type === 'command' ? 'action-type' : 'schedule-type';
         field.hidden = field.disabled = $(selector).value !== type;
@@ -472,7 +556,11 @@
       $('editor-title').textContent = draft.id ? '编辑任务' : '新建任务';
       $('save-note').hidden = Boolean(draft.id);
       $('title').value = draft.job?.title ?? '';
-      $('schedule-type').value = schedule?.type ?? 'every';
+      const daily = dailyTime(schedule);
+      $('schedule-type').value = !schedule || daily ? 'daily' : schedule.type;
+      const [hour, minute] = (daily || '09:00').split(':');
+      $('hour').value = hour;
+      $('minute').value = minute;
       $('seconds').value = schedule?.seconds ?? 300;
       $('at').value = '';
       if (schedule?.type === 'at') {
@@ -486,21 +574,25 @@
       $('action-type').value = action?.type ?? 'prompt';
       $('prompt').value = action?.text ?? '';
       $('cwd').value = draft.job?.cwd ?? '';
-      $('workdir-note').textContent = action?.type === 'prompt'
-        ? 'Agent 任务留空时使用一次性临时目录，任务结束后自动清理。'
-        : '命令任务留空时使用当前项目目录。填写后使用指定的绝对目录。';
+      $('projects').replaceChildren();
+      $('workdir').value = draft.job?.cwd ? 'custom' : 'default';
       $('program').value = action?.argv?.[0] ?? '';
-      for (const id of ['title', 'prompt', 'program', 'expression']) $(id).setCustomValidity('');
+      for (const id of ['title', 'prompt', 'program', 'expression', 'cwd']) $(id).setCustomValidity('');
       $('arguments').replaceChildren();
       action?.argv?.slice(1).forEach(value => addArgument(value));
       syncFields();
       feedback();
       show('editor');
+      loadProjects(draft);
       $('title').focus();
     }
 
     function draftSchedule() {
       const type = $('schedule-type').value;
+      if (type === 'daily') {
+        const expression = `${Number($('minute').value)} ${Number($('hour').value)} * * *`;
+        return { type: 'cron', expression, offset: dailyOffset };
+      }
       if (type === 'every') return { type, seconds: Number($('seconds').value) };
       if (type === 'cron') return { type, expression: $('expression').value.trim(), offset: $('offset').value };
       const local = $('at').value;
@@ -509,6 +601,11 @@
     }
 
     $('schedule-type').onchange = $('action-type').onchange = syncFields;
+    $('workdir').onchange = () => {
+      draft.dirChanged = true;
+      syncDirectory();
+    };
+    $('cwd').oninput = () => { draft.dirChanged = true; };
     $('add-argument').onclick = () => addArgument('', true);
     $('new-job').onclick = () => editJob();
     $('edit').onclick = () => editJob(detail);
@@ -545,14 +642,16 @@
       $('prompt').setCustomValidity($('prompt').value.trim() ? '' : '请输入提示词');
       $('program').setCustomValidity($('program').value.trim() ? '' : '请输入可执行程序');
       $('expression').setCustomValidity($('expression').value.trim() ? '' : '请输入 Cron 表达式');
+      const dir = $('workdir').value;
+      const cwd = dir === 'default' ? null : dir === 'custom' ? $('cwd').value.trim() : dir;
+      $('cwd').setCustomValidity(dir === 'custom' && !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(cwd) ? '请输入已有目录的绝对路径' : '');
       if (!$('job-form').reportValidity()) return;
       perform(async () => {
         const action = isPrompt ? { type: 'prompt', text: $('prompt').value } : {
           type: 'command',
           argv: [$('program').value, ...Array.from($('arguments').querySelectorAll('textarea'), field => field.value)]
         };
-        const cwd = $('cwd').value.trim();
-        const changes = { title, schedule: draftSchedule(), action, cwd: cwd || null };
+        const changes = { title, schedule: draftSchedule(), action, cwd };
         const saved = await mutation('save-job', { id: draft.id, revision: draft.revision, ...changes });
         show('list');
         await loadList();
