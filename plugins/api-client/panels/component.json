@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "api-client",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "API 调试",
   "description": "从项目加载 GET 检查，验证多个 JSON 字段，支持离线样本与统计报告。",
   "panels": [

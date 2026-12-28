@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "file-compare",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "文件与目录对比",
   "description": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
   "panels": [

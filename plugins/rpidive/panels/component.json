@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "rpidive",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "rpidive",
   "description": "项目作用域的通用节点控制面板。",
   "rpidiveProviders": [

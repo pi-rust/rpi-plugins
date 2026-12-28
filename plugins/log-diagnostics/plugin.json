@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "log-diagnostics",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "日志诊断",
   "nameEn": "Log Diagnostics",
   "descriptionZh": "筛选文本和结构化日志，限时跟踪，识别追加或替换并比较基线。",
   "descriptionEn": "Filter text and structured logs, monitor for a limited time and compare against a baseline.",
   "engines": {
-    "work": ">=0.1.59, <0.2.0"
+    "work": ">=0.1.60, <0.2.0"
   },
   "contributions": [
     {

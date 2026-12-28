@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [面板回归](../../tests/official/README.md)
 
-0.2.0 候选包仅覆盖公开、无需认证的 HTTPS GET 请求。导入时核对 `desktop.files.read`、`desktop.network.get` 和 `desktop.insertDraft`，从本机项目树打开「API 调试」。
+0.2.1 候选包仅覆盖公开、无需认证的 HTTPS GET 请求。导入时核对 `desktop.files.read`、`desktop.network.get` 和 `desktop.insertDraft`，从本机项目树打开「API 调试」。
 
 1. 输入目标地址。路径或查询参数值可用双花括号，例如 `https://api.example.org/items/{{id}}`（仅示例）。最多 16 个变量，值单独编码，只在当前面板保留。编辑网址时清空变量值。确认实际展开地址，禁止在路径或参数里放入密钥。
 2. 填写期望状态码。最多按 12 条不同的 JSON Pointer 验证字段，例如 `/items/0/id`。预期值须写成 JSON，数字 42 与字符串 "42" 不相同。空路径表示根节点。对象忽略字段顺序，数组保留顺序。

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "ssh-manager",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "SSH 诊断",
   "nameEn": "SSH Diagnostics",
   "descriptionZh": "在已核实的主机查看系统、负载、根分区或指定 systemd 服务状态。",
   "descriptionEn": "Check system, load, disk or a named systemd service on a verified SSH host.",
   "engines": {
-    "work": ">=0.1.59, <0.2.0"
+    "work": ">=0.1.60, <0.2.0"
   },
   "contributions": [
     {

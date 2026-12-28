@@ -279,7 +279,9 @@ def main():
     if args.extension and not teamwork:
         parser.error('--extension requires --full')
     manifest.pop('screenshotCapture')
-    assert manifest['version'] == '0.2.49', 'allocate fresh panel-only versions'
+    assert manifest['version'] == '0.2.52', 'allocate fresh panel-only versions'
+    if args.compat:
+        manifest['engines']['work'] = '>=0.1.59, <0.2.0'
     if full or args.project:
         manifest['version'] = '0.52.0' if native else '0.3.10'
         if args.full:

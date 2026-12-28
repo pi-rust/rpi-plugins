@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Import version 0.2.0 and open Markdown 预览 in a local project after granting name search, text reads, draft insertion and local file saving. Enter a saved Markdown file path or search by partial file name. Navigate headings, inspect source and prepare a question about a section. Review the draft before sending.
+Import version 0.2.1 and open Markdown 预览 in a local project after granting name search, text reads, draft insertion and local file saving. Enter a saved Markdown file path or search by partial file name. Navigate headings, inspect source and prepare a question about a section. Review the draft before sending.
 
 Preview up to 128 KiB, or edit with live preview. Copy the selected static HTML into a separate file to export. The panel preserves consistent LF or CRLF endings. Mixed or CR-only endings and results over 8192 bytes are preview and copy only.
 

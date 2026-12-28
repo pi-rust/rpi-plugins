@@ -86,6 +86,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             args+=(--release-tag "$GITHUB_REF_NAME")
           fi
+          python3 tests/test_plugin_dependencies.py
           python3 scripts/pack.py "${args[@]}"
           cd dist
           sha256sum -c -- *.sha256

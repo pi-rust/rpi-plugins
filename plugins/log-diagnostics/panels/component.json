@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "log-diagnostics",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "日志诊断",
   "description": "筛选文本和结构化日志，限时跟踪，识别追加或替换并比较基线。",
   "panels": [

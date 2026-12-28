@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "file-compare",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "文件与目录对比",
   "nameEn": "File Compare",
   "descriptionZh": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
   "descriptionEn": "Compare files and directories, resolve three-way conflicts and confirm replacement of the left file.",
   "engines": {
-    "work": ">=0.1.59, <0.2.0"
+    "work": ">=0.1.60, <0.2.0"
   },
   "contributions": [
     {

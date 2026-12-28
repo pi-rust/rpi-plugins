@@ -1,6 +1,6 @@
 # WorkrPi 插件仓库与打包规范
 
-一个插件对应一份未压缩的 POSIX ustar TAR。归档根目录必须有 UTF-8 的 `plugin.json`。同一归档可包含桌面贡献、原生 Package、独立 Skills、预构建 rpi 扩展，也可引用已经安装的全局资源。
+一个插件对应一份未压缩的 POSIX ustar TAR。归档根目录必须有 UTF-8 的 `plugin.json`。同一归档可包含桌面贡献、原生 Package、独立 Skills、预构建 rpi 扩展，也可声明自动安装或复用的全局依赖。
 
 ## 源码布局
 
@@ -29,7 +29,8 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 | `schemaVersion` | 整数 `1` 或 `2`。v2 支持桌面挂载点和原生资源依赖。 |
 | `id` | 稳定的插件 ID，例如 `review-workbench`。可使用单段或以点分隔的多段，总长最多 64 字节。每段以小写字母开头，可含小写字母、数字和连字符，段末为字母或数字。 |
 | `version`、`name` | SemVer 发行版本和用于展示的非空单行名称。已发行的同 ID、同版本保持 TAR 字节一致。 |
-| `engines.work` | 桌面版本范围，使用 Cargo SemVer 语法。范围应涵盖实际验证的 Work 版本。 |
+| `engines.work` | 必填。用 Cargo SemVer 声明支持的 WorkrPi 桌面版本。下限须覆盖插件所用的挂载点和面板能力。 |
+| `dependencies` | v2 可选，最多 16 项。按 `kind`、`name` 和 `version` 声明全局依赖，可固定 `sha256`。无依赖时省略或使用空数组。 |
 | `resources` | 可选，最多 16 项。每项声明 `kind`、`name`、精确 SemVer `version` 和 `source`。同种资源名唯一。 |
 | `contributions` | 可选，v1 最多 8 项，v2 最多 32 项。每项有插件内唯一的稳定 `id` 和明确的 `type`。 |
 | `screenshotCapture` | 源码清单中的采集配方。稳定发行必填。打包器将其从 TAR 内的安装清单移除。 |
@@ -51,6 +52,28 @@ v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口�
 可在插件目录加入 `panels/component.json`。它的 ID 和版本与插件清单一致，`panels[].entry` 指向 `panels/` 下的 HTML，单个入口上限 64 KiB。打包器收录组件清单和声明的 HTML。会调用宿主能力的面板需要支持交互桥和对应能力的 WorkrPi。[定时任务宿主接入](../plugins/job-scheduler/HOST_INTEGRATION.md)
 
 TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包器从声明的资源和面板收集归档内容。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 WorkrPi 的解析器为准。
+
+## 依赖与宿主兼容性
+
+在 `plugin.json` 中集中维护版本和依赖。以下示例取自 [Token 用量](../plugins/token-usage/plugin.json)。
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "token-usage",
+  "version": "2.0.0",
+  "engines": { "work": ">=0.1.89, <0.2.0" },
+  "dependencies": [
+    { "kind": "extension", "name": "rpi-context", "version": "^0.2.0" }
+  ]
+}
+```
+
+`scripts/pack.py` 会生成 `plugin-dependencies.json`，包含清单格式版本 `schemaVersion`、各插件的 ID、版本、`engines`、`dependencies`、原生资源版本和面板所需的 `panelCapabilities`。宿主还会在解析归档时核验实际支持的面板能力。标签构建还包含 `releaseTag`。发布时逐包校验该文件和 TAR 内容一致。旧版 `plugin-index.json` 格式保持不变，安装时以经过校验的 TAR 内清单为准。
+
+支持自动安装的 WorkrPi 在用户确认后复用兼容的全局资源，按需从官方目录下载缺失的 `extension` 和 `package`。单个 `skill` 可随包提供，或用 `bundle` 指定官方集合，例如 `{"kind":"skill","name":"rpi-release","bundle":"rpi-skills-rpi","version":"^0.1"}`。未指定集合的外部技能须已全局安装。旧版 WorkrPi 需手动安装外部依赖。
+
+宿主版本或能力不匹配时禁止安装。依赖版本冲突、摘要不符、官方目录无兼容版本或下载失败时，不覆盖已有资源，不注册插件。安装不会自动启用会话资源。添加 `bundle` 等新字段时，须将 `engines.work` 下限设为支持该字段的宿主发行版本。
 
 ## 截图配方与采集
 

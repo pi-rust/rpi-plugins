@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Tests](../../tests/official/README.md)
 
-0.2.0 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-sqlite-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
+0.2.1 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-sqlite-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
 
 Enter an existing project-relative `.sqlite`, `.sqlite3` or `.db` file. Inspect table and view definitions. Select an ordinary table by exact name to inspect fields, indexes and foreign keys. Run one SELECT or WITH statement or request its query plan. Supply up to 32 positional ? parameters as a JSON array of simple values. The plan describes index selection without returning records.
 

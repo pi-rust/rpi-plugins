@@ -12,6 +12,8 @@
 
 ## 安装和使用
 
+支持自动安装依赖的 WorkrPi 会复用 `rpi-mess >=0.1.1, <0.2.0`，缺失时安装官方兼容版本。可直接从第 2 步开始。旧版宿主请先完成第 1 步。
+
 1. 从 rpi-mess 0.1.1 的发行页下载本机平台的归档并解压。在桌面连接的本机节点上，用全局资源管理命令注册 `rpi-mess`。示例使用 macOS 的动态库文件名，Linux 使用 `librpi_mess.so`，Windows 使用 `rpi_mess.dll`。 [rpi-mess 0.1.1](https://github.com/pi-rust/rpi-extension/releases/tag/rpi-mess-v0.1.1)
 
    ```sh

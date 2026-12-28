@@ -12,7 +12,7 @@ Screenshots use demo data.
 
 ## Installation
 
-Token Usage 2.0 depends on the separately installed global `rpi-context ^0.2.0` native extension. Install the trusted extension before importing `token-usage-2.0.0.tar`. Use a matching WorkrPi build with `desktop.readExtensionHistory`, `desktop.setExtensionCollection`, extension snapshots and panel storage. The original 0.1.88 build lacks the full contract.
+Token Usage 2.0 requires WorkrPi 0.1.89 or a compatible newer version and the global extension `rpi-context ^0.2.0`. WorkrPi builds with automatic dependency installation reuse a verified compatible extension or install the missing official release when you approve the plugin. On older builds, install the extension globally before importing `token-usage-2.0.0.tar`.
 
 Enable `rpi-context` in each target session. In **本机采集设置** select request history and context analysis independently, then save. Both default to off. The choices take effect next turn for local sessions sharing this agent directory. Disabling capture leaves existing records intact. The TUI and Langfuse clients are optional.
 

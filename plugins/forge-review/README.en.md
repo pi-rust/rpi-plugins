@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Tests](../../tests/official/README.md)
 
-0.2.0 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-forge-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
+0.2.1 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-forge-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
 
 Requires authenticated `gh` for github.com or `glab` for gitlab.com on POSIX. Enter an explicit repo and issue, PR or MR number. Issues show title and state. PRs show combined commit status and up to 30 check runs. MRs show a matching head pipeline. Missing results are unknown. Each CLI GET has a 20-second deadline and 1 MiB limit. No review submission or remote changes.
 

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "forge-review",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "托管平台审查",
   "nameEn": "GitHub and GitLab Review",
   "descriptionZh": "核对 GitHub 或 GitLab 的 Issue、分支、提交与 CI，阻止混用过期提交。",
   "descriptionEn": "Review issues, branches and CI with revision checks for GitHub and GitLab.",
   "engines": {
-    "work": ">=0.1.59, <0.2.0"
+    "work": ">=0.1.60, <0.2.0"
   },
   "contributions": [
     {

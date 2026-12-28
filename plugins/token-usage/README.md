@@ -12,7 +12,7 @@
 
 ## 安装
 
-Token Usage 2.0 依赖独立的原生扩展 `rpi-context ^0.2.0`。先通过本机全局资源目录安装可信的扩展，再导入 `token-usage-2.0.0.tar`。开发版需使用支持 `desktop.readExtensionHistory`、`desktop.setExtensionCollection`、扩展快照和面板临时存储的配套 WorkrPi 构建。原版 0.1.88 尚不具备完整能力。
+Token Usage 2.0 需要 WorkrPi 0.1.89 或更新的兼容版本，以及全局扩展 `rpi-context ^0.2.0`。在支持自动安装依赖的桌面端确认导入后，宿主会复用已校验的兼容扩展，缺失时从官方目录自动安装。旧版宿主请先全局安装扩展，再导入 `token-usage-2.0.0.tar`。
 
 在需要采集的会话资源中启用 `rpi-context`，打开「本机采集设置」，分别选择「保存请求历史」和「分析上下文」，点击「保存设置」。两项默认关闭，下一轮请求生效。设置对本机同一原生资源目录下加载该扩展的会话共享，关闭开关不会删除已有数据。TUI 和 Langfuse 均为可选客户端。
 

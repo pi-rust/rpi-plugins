@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Import the 0.2.0 candidate on a local WorkrPi build supporting file listing, text reads, draft insertion and local file saving. Open 文件与目录对比 from the project tree. Enter two project-relative paths with no leading or trailing slash. Compare saved UTF-8 files up to 256 KiB per side, or scan two folders with up to 300 entries each. Large edits are shown as separate blocks.
+Import the 0.2.1 candidate on a local WorkrPi build supporting file listing, text reads, draft insertion and local file saving. Open 文件与目录对比 from the project tree. Enter two project-relative paths with no leading or trailing slash. Compare saved UTF-8 files up to 256 KiB per side, or scan two folders with up to 300 entries each. Large edits are shown as separate blocks.
 
 Matching text files are compared by full host digest. Unsupported or unreadable items remain unchecked. Results cover host-visible files only. Repeat after external changes. Review drafts contain paths and digests by default. File and directory comparisons are read-only. Remove the plugin through the resource catalog.
 

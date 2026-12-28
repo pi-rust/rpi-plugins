@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Tests](../../tests/official/README.md)
 
-0.2.0 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-ssh-check-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
+0.2.1 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-ssh-check-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
 
 Provide an approved hostname or IPv4, account and port with a verified known_hosts entry. POSIX OpenSSH, default public keys or local agent required. System, load and disk checks use `uname -sr`, `uptime` and `df -Pk /`. SSH config, forwarding, passwords and interactive prompts are disabled. Connection timeout 8 seconds, overall deadline 20 seconds, output up to 4 KiB and 10 lines. Stop and verify identity independently on failure. No saved hosts.
 

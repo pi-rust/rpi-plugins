@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [交付清单](../../docs/OFFICIAL_PLUGINS.md)
 
-0.2.0 候选包适用于 WorkrPi 本机开发版。需要 `desktop.tasks.run`、`desktop.tasks.status`、`desktop.insertDraft`、`desktop.observeWorkspace`、`desktop.storage.get` 和 `desktop.storage.set`。0.1.59 是源码版本号，相同版本号的公开安装包可能缺少接口。请在插件导入页重新核对六项授权。升级会更换插件包摘要，旧包的运行状态无法续查。请等在途任务结束再升级。
+0.2.1 候选包适用于 WorkrPi 本机开发版。需要 `desktop.tasks.run`、`desktop.tasks.status`、`desktop.insertDraft`、`desktop.observeWorkspace`、`desktop.storage.get` 和 `desktop.storage.set`。最低桌面版本为 0.1.60。请在插件导入页重新核对六项授权。升级会更换插件包摘要，旧包的运行状态无法续查。请等在途任务结束再升级。
 
 选择本机项目，从项目树打开「项目测试」，选择检查，在系统窗口核对实际命令和目录。每次运行都需确认。只在可信项目使用，脚本可以读写本机文件和访问网络。
 

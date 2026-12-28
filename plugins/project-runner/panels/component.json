@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "project-runner",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "项目测试",
   "description": "在项目根目录执行固定检查，核对历史、同项复测结果和日志诊断草稿。",
   "panels": [

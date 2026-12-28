@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Install the 0.2.0 candidate on a local WorkrPi development build supporting `desktop.tasks.run`, `desktop.tasks.status` `desktop.insertDraft`, `desktop.observeWorkspace`, `desktop.storage.get` and `desktop.storage.set`. A matching desktop version number alone does not guarantee support.
+Install the 0.2.1 candidate on a local WorkrPi development build supporting `desktop.tasks.run`, `desktop.tasks.status` `desktop.insertDraft`, `desktop.observeWorkspace`, `desktop.storage.get` and `desktop.storage.set`. A matching desktop version number alone does not guarantee support.
 
 Open 项目测试 in the project tree. Choose the staged Git whitespace check, offline Cargo or npm tests, or Python unittest discovery. Review the directory and command in the native confirmation. Only run trusted projects. Scripts have local user privileges and may access the network.
 

@@ -12,6 +12,8 @@ Ask several Agents to discuss the same question in a WorkrPi session, or connect
 
 ## Install and use
 
+WorkrPi builds with automatic dependency installation reuse `rpi-mess >=0.1.1, <0.2.0` or install a compatible official release when missing. Start at step 2 on those builds. Step 1 is for older hosts.
+
 1. Download and extract the rpi-mess 0.1.1 archive for your platform. Register `rpi-mess` as a global extension on the local node connected to WorkrPi. The macOS example uses `librpi_mess.dylib`. On Linux use `librpi_mess.so`, and on Windows use `rpi_mess.dll`. [rpi-mess 0.1.1 release](https://github.com/pi-rust/rpi-extension/releases/tag/rpi-mess-v0.1.1)
 
    ```sh

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "api-client",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "API 调试",
   "nameEn": "API Checks",
   "descriptionZh": "从项目加载 GET 检查，验证多个 JSON 字段，支持离线样本与统计报告。",
   "descriptionEn": "Load GET checks from project files, verify multiple JSON fields and test sample responses offline.",
   "engines": {
-    "work": ">=0.1.59, <0.2.0"
+    "work": ">=0.1.60, <0.2.0"
   },
   "contributions": [
     {

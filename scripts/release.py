@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+from plugin_dependencies import INDEX as DEPENDENCY_INDEX, dependency_index, from_archive
 from release_tags import PLUGIN_ID, is_catalog_tag, plugin_release_tag
 from screenshots import (
     INDEX as SCREENSHOTS_INDEX,
@@ -101,6 +102,18 @@ def verify_index(assets, tag, *, legacy=False):
             raise ValueError(f"Plugin archive checksum mismatch: {name}")
         expected[name] = checksum
         expected[sidecar] = digest(assets / sidecar)
+    # Older immutable releases predate this file and can still be mirrored.
+    dependencies = assets / DEPENDENCY_INDEX
+    if dependencies.exists():
+        requirements = []
+        for entry in entries:
+            item = from_archive(assets / f"{entry['id']}-{entry['version']}.tar")
+            if (item['id'], item['version']) != (entry['id'], entry['version']):
+                raise ValueError('Plugin identity differs from the archive')
+            requirements.append(item)
+        if dependencies.read_bytes() != dependency_index(requirements, tag):
+            raise ValueError('Plugin dependency index differs from the archives')
+        expected[DEPENDENCY_INDEX] = digest(dependencies)
     if not legacy or (assets / SCREENSHOTS_INDEX).exists():
         expected.update(verify_screenshots(assets, tag, entries, allow_empty=preview))
     return expected
@@ -143,6 +156,8 @@ def find_release(repo, tag):
 def publish(repo, tag, directory):
     identity, version, preview = plugin_release_tag(tag)
     assets = verify_index(directory, tag)
+    if DEPENDENCY_INDEX not in assets:
+        raise ValueError("Missing plugin dependency index")
     existing = find_release(repo, tag)
     if existing is not None and existing["prerelease"] != preview:
         raise ValueError(f"Release type does not match the tag: {tag}")

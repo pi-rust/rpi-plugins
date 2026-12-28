@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Tests](../../tests/official/README.md)
 
-0.2.0 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-compose-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
+0.2.1 candidate. Install the TAR in local WorkrPi, review `desktop.insertDraft` and bundled skill `work-compose-read-v2`. Open the project tree action, review the target, prepare the draft and send it manually. The panel cannot run commands. Results appear in the conversation. Closing clears the form but leaves drafts and history intact.
 
 Use a local POSIX Docker socket and Compose project name. Match both project and working-directory labels. Status lists up to 50 containers. Select Colima explicitly to use its default profile socket. The local option uses Docker Desktop or the system socket. One-off containers are excluded. Copy the 12-character container ID from status for a specific replica. It is required when the service has several matches. Inspect health, restart count, OOM status and exit code or request 1–100 log lines. Missing health and nonfinal exit codes are null. The script rechecks labels and the full ID.
 

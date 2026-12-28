@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "database-manager",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "SQLite 查询",
   "description": "检查项目 SQLite 结构、索引和外键，执行参数化只读查询与查询计划。",
   "panels": [

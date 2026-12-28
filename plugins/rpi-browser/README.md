@@ -4,7 +4,7 @@
 
 ## 安装与启动
 
-1. 使用包含 `browser.toolbar`、原生 `desktop.chromium` 面板及 `chromium.*` 工具的 WorkrPi Desktop 构建。旧版即使显示 0.1.59，也可能缺少这些接口。TAR 只声明入口和权限，不包含宿主实现和浏览器二进制文件。
+1. 使用包含 `browser.toolbar`、原生 `desktop.chromium` 面板及 `chromium.*` 工具的 WorkrPi Desktop 构建。标准版 WorkrPi 0.1.91 缺少 `desktop.chromium`，会在安装检查时拒绝此预览包。TAR 只声明入口和权限，不包含宿主实现和浏览器二进制文件。
 2. 在 macOS 上，浏览器应安装在 `/Applications/Chromium.app` 或 `/Applications/Google Chrome.app`。Linux 实现查找 `/usr/bin/chromium`、`/usr/bin/chromium-browser` 和 `/usr/bin/google-chrome`，尚未实机验证。暂不支持 Windows。
 3. 在桌面插件管理页选择「导入插件 TAR」，选择 `rpi-browser-0.4.0.tar`，核对插件 ID 与 `desktop.chromium` 本机授权。进入本机项目会话，点击右栏浏览器工具栏的工作流图标或输入区的「Chromium」。
 4. 输入账号名称和起始网址，点击「打开 Chromium」。不填名称会使用「默认账号」。可选小红书、公众号或抖音快捷入口。网址栏支持 HTTP(S)。

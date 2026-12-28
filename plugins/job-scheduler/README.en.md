@@ -6,7 +6,7 @@ Open the project scheduler from the clock icon in WorkrPi's left rail. It appear
 
 ## Install and use
 
-Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Version 0.1.88 or later is recommended for agent isolation. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
+Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.6 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
 
 1. Select a local project, open the clock panel and create a job.
 2. Daily schedules default to 09:00 China time (UTC+08:00). Choose an hour and minute.

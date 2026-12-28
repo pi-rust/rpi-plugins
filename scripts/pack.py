@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import tarfile
 
+from plugin_dependencies import INDEX as DEPENDENCY_INDEX, compatibility, dependency_index
 from release_tags import PLUGIN_ID, plugin_release_tag
 from screenshots import INDEX as SCREENSHOTS_INDEX, MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES, pack_screenshots
 
@@ -73,6 +74,7 @@ def collect_panels(plugin, manifest, files):
         add_file(files, name, file)
         if not 0 < file.stat().st_size <= 64 * 1024:
             raise ValueError(f"panel entry must contain 1–65536 bytes: {name}")
+    return component
 
 
 def collect_payload(plugin, manifest, libraries, local_target):
@@ -110,11 +112,10 @@ def collect_payload(plugin, manifest, libraries, local_target):
                 continue
             case other:
                 raise ValueError(f"unsupported resource source: {other}")
-    collect_panels(plugin, manifest, files)
-    return files
+    return files, collect_panels(plugin, manifest, files)
 
 
-def pack(plugin, manifest, libraries, output, local_target):
+def pack(plugin, manifest, libraries, output, local_target, *, requirements=None):
     identity = manifest["id"]
     version = manifest["version"]
     if (len(identity) > 64
@@ -123,7 +124,8 @@ def pack(plugin, manifest, libraries, output, local_target):
         raise ValueError("invalid plugin ID or version")
     if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
         raise ValueError("expected plugin schemaVersion 1 or 2")
-    files = collect_payload(plugin, manifest, libraries, local_target)
+    files, panel = collect_payload(plugin, manifest, libraries, local_target)
+    declaration = compatibility(manifest, panel)
     install_manifest = {key: value for key, value in manifest.items() if key not in CATALOG_FIELDS}
     metadata = (json.dumps(install_manifest, ensure_ascii=False, indent=2) + "\n").encode()
     if len(metadata) > 64 * 1024 or len(files) + 1 > 512:
@@ -149,6 +151,8 @@ def pack(plugin, manifest, libraries, output, local_target):
     (output / f"{archive_name}.sha256").write_text(
         f"{hashlib.sha256(data).hexdigest()}  {archive_name}\n", encoding="ascii"
     )
+    if requirements is not None:
+        requirements.append(declaration)
     print(output / archive_name)
     return {"id": identity, "version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
 
@@ -189,10 +193,11 @@ def main():
             parser.error("release output directory must be empty")
     entries = []
     galleries = []
+    requirements = []
     for path, manifest in manifests:
         try:
             capture = manifest.pop("screenshotCapture", None)
-            entry = pack(path.parent, manifest, args.libraries, args.out, args.target)
+            entry = pack(path.parent, manifest, args.libraries, args.out, args.target, requirements=requirements)
             entries.append(entry)
             if not args.target:
                 gallery = pack_screenshots(path.parent, entry, capture, args.out, required=bool(args.release_tag and not preview))
@@ -200,6 +205,7 @@ def main():
                     galleries.append(gallery)
         except (OSError, KeyError, ValueError) as error:
             parser.error(f"{path.parent.name}: {error}")
+    (args.out / DEPENDENCY_INDEX).write_bytes(dependency_index(requirements, args.release_tag))
     if not args.target:
         unique = {entry["id"] for entry in entries}
         if len(unique) != len(entries) or len(entries) > 512:

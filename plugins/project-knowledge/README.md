@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [回归测试](../../tests/official/README.md)
 
-0.2.0 候选版。核对 `desktop.files.search`、`desktop.files.read` 和 `desktop.insertDraft`，安装并从本机项目树打开。直接按需检索工作区，不建立向量索引。
+0.2.1 候选版。核对 `desktop.files.search`、`desktop.files.read` 和 `desktop.insertDraft`，安装并从本机项目树打开。直接按需检索工作区，不建立向量索引。
 
 1. 输入项目相对目录或留空。按正文或文件名检索单行关键词（最多 256 字节）。宿主先搜索目录下可见文件，面板筛选 Markdown、MDX、TXT、RST 或 AsciiDoc。宿主结果上限 100 条，遇到截断请缩小目录。宿主也会跳过体积过大或不可读的文件。
 2. 点击命中行，查看前后各一行。按文件名搜索时预览文件开头。面板读取上限 512 KiB，单个片段最多 3000 字节。选择最多五条引用，草稿总量限 4096 字节。

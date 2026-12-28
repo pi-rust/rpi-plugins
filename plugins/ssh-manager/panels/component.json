@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "ssh-manager",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "SSH 诊断",
   "description": "在已核实的主机查看系统、负载、根分区或指定 systemd 服务状态。",
   "panels": [
