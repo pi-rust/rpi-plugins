@@ -12,16 +12,16 @@ Screenshots use demo data.
 
 ## Installation
 
-Token Usage 2.0 requires WorkrPi 0.1.89 or a compatible newer version and the global extension `rpi-context ^0.2.0`. WorkrPi builds with automatic dependency installation reuse a verified compatible extension or install the missing official release when you approve the plugin. On older builds, install the extension globally before importing `token-usage-2.0.0.tar`.
+Token Usage 2.1 requires WorkrPi 0.1.89 or a compatible newer version and the global extension `rpi-context ^0.2.0`. WorkrPi builds with automatic dependency installation reuse a verified compatible extension or install the missing official release when you approve the plugin. On older builds, install the extension globally before importing `token-usage-2.1.2.tar`.
 
-Enable `rpi-context` in each target session. In **本机采集设置** select request history and context analysis independently, then save. Both default to off. The choices take effect next turn for local sessions sharing this agent directory. Disabling capture leaves existing records intact. The TUI and Langfuse clients are optional.
+Enable `rpi-context` in each target session. Open **设置** (Settings) in the top right of the panel. On the separate settings page, select request history and context analysis independently, then save. Both default to off. The choices take effect next turn for local sessions sharing this agent directory. Disabling capture leaves existing records intact. Use **返回统计** or press Escape to return to your previous view and discard unsaved changes. The TUI and Langfuse clients are optional.
 
-Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** to sync on current session completion or context changes. Bursts coalesce. Refresh manually for other background sessions.
+Click `×` on the Token Usage tab or choose **Close Current Tab** from the right pane’s **⋯** menu. Click the column chart icon to reopen the tab. Turn on **实时** for live updates. Bursts coalesce. Refresh manually to query all connected nodes.
 
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-2.0.0.tar \
+rpi-work install token-usage-2.1.2.tar \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete --grant-panel desktop.observeSession \
@@ -30,12 +30,13 @@ rpi-work install token-usage-2.0.0.tar \
   --grant-panel desktop.readExtensionHistory --grant-panel desktop.setExtensionCollection
 ```
 
-## Sources
+## Usage totals
 
-- **本机采集** reads captured requests through a local time index in pages of up to 128 records. The panel prefers this source when available. Changes are read by revision. TPS and TTFT use medians of recorded samples. This view works without an active session.
-- **原生历史** uses the native ledger for earlier requests, uncaptured sessions and remote nodes. It can require checks across multiple sessions. Missing timings display as `—`.
+The panel presents a single view across nodes. When history capture is on, it prefers the local `rpi-context` time index and reads updates by revision. The label “本机仅含已采集请求” indicates that local totals include captured requests only. Earlier requests and sessions without the extension can be missing. Deleting a session leaves its captured records intact. New inserts prune records older than 90 days by default.
 
-Sources are separate. The index records requests at capture time and does not mirror later transcript deletions or backfill earlier timings. Inserts prune history older than 90 days by default.
+If history capture is off, the initial index query fails or the window has no captured rows, the panel reads the local node’s session history where available. Remote nodes use their own history. Node queries may check multiple sessions. Missing timings display as `—`. The two feeds lack shared request identifiers, so each local window uses a single feed to prevent double counting.
+
+Live updates keep the previous results visible, skip unchanged lists and retain open session details. The current session’s treemap updates independently when a new snapshot arrives.
 
 ## Time ranges
 
@@ -54,9 +55,13 @@ If the seven-day sync hits a node read limit, the panel retries the last hour wi
 
 The device cache stores node, session and entry IDs, timestamps, model information, usage, costs and sync metadata. It excludes conversation content. A successful sync prunes expired records. After a node restart or cursor expiry, the previous complete cache stays available until the replacement is complete. Stripes signal gaps and missing fields appear as `—`.
 
-Returning to the same tab restores the previous end time, filters, range, view and live mode without restarting the history scan. Closing the tab releases this temporary state. Each node yields after 32 pages or once a completed page crosses the four-second budget. Use **继续加载** to continue the same window. An oversized temporary result may only restore a preview. Use **刷新** to start a new window.
+Returning to the same tab restores the previous end time, filters, range, view and live mode without restarting the history scan. Closing the tab releases this temporary state. On open and live updates, native history yields after four pages per node or one second. A page may check older sessions without returning any matching requests. Manual scans and local index queries yield after 32 pages or four seconds. Time limits are checked after each page. Use **继续加载** to continue the same window. An oversized temporary result may only restore a preview. Use **刷新** to start a new window.
 
 ## Current session
+
+Both views use local session titles observed in this tab. Names remain in temporary tab storage and are never shared between nodes. Historical records only provide IDs. For unknown UUIDs the panel shows a timestamp and short identifier. Hover over the label for the full ID.
+
+The context window shows current usage alongside the latest captured request’s prompt cache hit rate. A treemap sizes categories by estimated tokens, with exact estimates in the legend. Enable context analysis and complete a request to see the chart. The extension supplies category totals without individual tool names or conversation turns.
 
 The top card follows the selected session independently of historical filters. WorkrPi supplies window usage, capacity and the compaction threshold. `≈` marks estimates. Local sessions can also show the latest request captured by `rpi-context`. The extension separates system instructions, skills, memory, project instructions, tool descriptions, calls, file reads, other results and conversation text. Tool definitions enter the request chart only when supplied. The separate current catalog estimate requires complete local schemas. Tool schemas, images and other hidden content may cause differences from provider usage. TTFT measures dispatch to the first nonempty text, thinking or tool call delta. End-to-end TPS divides output tokens by the full duration including waiting. Latest snapshots and optional history exclude raw content, headers and credentials.
 

@@ -16,6 +16,7 @@ async function test(browser) {
   await page.goto('https://panel.invalid/');
   const storage = new Map(), panel = new Map();
   let indexQuery = () => ({available:false,revision:0});
+  let selected = null, connected;
   let query, failWrite = false, requests = 0;
   await page.exposeFunction('invoke', async (action, args) => {
     const { key, value } = args;
@@ -23,9 +24,10 @@ async function test(browser) {
     try {
       switch (action) {
         case 'stats-history': return {value:indexQuery(args)};
-        case 'observe-context': return { value: { field: 'context', value: null } };
-        case 'observe-session': return { value: { field: 'session', value: { runStats: null } } };
-        case 'list-nodes': return { value: [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };
+        case 'observe-context': return { value: { field: 'context', value: selected && {sessionId:selected.id, local:true} } };
+        case 'context-snapshot': return { value: {sessionId:selected?.id, value:null} };
+        case 'observe-session': return { value: { field: 'session', value: selected } };
+        case 'list-nodes': return { value: connected ?? [{ id: selected ? 'rpi-work://local' : 'a', name: 'Mac' }, { id: 'b', name: 'Other' }] };
         case 'cache-get': return { value: { found: store.has(key), value: store.get(key) } };
         case 'cache-set':
           if (failWrite) return { error: 'disk full' };
@@ -101,6 +103,15 @@ async function test(browser) {
   assert.ok(storage.size >= 6);
   assert.equal(await el('.bar').count(), 7);
   const previousRequests = requests;
+  await el('#settings').click();
+  assert.ok(await el('#usage-view').isHidden());
+  assert.equal(await el('#collection').isVisible(),true);
+  await remount(); await el('#collection').waitFor();
+  assert.ok(await el('main').isHidden());
+  await el('#back').click(); await done();
+  assert.equal(await el('[data-range="7d"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await count(), '252');
+  assert.equal(requests, previousRequests);
   await el('[aria-controls="context-view"]').click();
   await remount(); await done();
   assert.equal(await el('[data-range="7d"]').getAttribute('aria-pressed'), 'true');
@@ -279,6 +290,8 @@ async function test(browser) {
   assert.equal(await count(), '2');
   assert.ok(await el('#continue').isVisible());
   assert.equal(storage.size, 0);
+  assert.deepEqual([...pages.values()], [4, 4]);
+  assert.match(await el('#status').textContent(), /已读 4 页，可继续加载/);
   const atPause = requests;
   await remount(); await done();
   assert.equal(requests, atPause);
@@ -304,7 +317,8 @@ async function test(browser) {
   assert.equal(storage.get('usage-v1:a').cursor, '33');
   assert.equal(await count(), '256');
   await remount(); await done();
-  assert.equal(requests, calls + 2);
+  // Four automatic pages per node, then the remaining 29 on explicit continuation.
+  assert.equal(requests, calls + 2 * (33 - 4));
   assert.equal(await count(), '256');
   // An oversized unfinished result is a preview only. A stale or incomplete
   // cursor must never be committed or resumed as if all prior rows were present.
@@ -324,8 +338,23 @@ async function test(browser) {
   assert.match(await el('#status').textContent(), /预览/);
   assert.equal(await el('.bar.missing').count(), 6);
   assert.equal(storage.size, 0);
+  // Only a matching node may use the selected title. Remember it in this tab only.
+  selected = {id:'same',title:'整理文档'};
+  query = args => reply(args, 'named', {entries:[entry('n',args.endMs-100)]});
+  await open(); await done();
+  assert.deepEqual(await el('#sessions strong').allTextContents(), ['整理文档','same']);
+  assert.ok(!JSON.stringify([...storage]).includes('整理文档'));
+  selected = {id:'another',title:'新的会话'};
+  const previousCalls = requests;
+  await remount(); await done();
+  assert.equal(requests,previousCalls);
+  assert.deepEqual(await el('#sessions strong').allTextContents(), ['整理文档','same']);
+  await open(); await done();
+  assert.deepEqual(await el('#sessions strong').allTextContents(), ['same','same']);
+  selected = null;
   // A second blur before the debounced live refresh must not acknowledge a
   // newer revision until its rows have actually been applied.
+  connected = [{id:'rpi-work://local',name:'Mac'}];
   let revision = 1;
   const afters = [];
   indexQuery = args => {
@@ -348,6 +377,50 @@ async function test(browser) {
   await el('#requests:text-is("2")').waitFor();
   assert.equal(afters.at(-1),1);
   assert.equal(panel.get('view').revision, 2);
+  // Local capture replaces only this computer. Remote peers keep their own rows.
+  storage.clear();
+  connected.push({id:'other', name:'Remote'});
+  const nativeQueries = [];
+  query = args => {
+    nativeQueries.push(args.nodeId);
+    return reply(args, 'mixed-'+nativeQueries.length, {entries:[entry('same',args.endMs-20)]});
+  };
+  await open(); await done();
+  assert.deepEqual(nativeQueries,['other']);
+  assert.equal(await count(), '3');
+  assert.equal(await el('#node-options button').count(),3);
+  await remount(); await done();
+  assert.equal(await count(), '3');
+  assert.deepEqual(nativeQueries,['other']);
+  await el('#node > button').click();
+  await el('#node-options button').filter({hasText:'Mac'}).click();
+  assert.equal(await count(), '2');
+  await el('#node > button').click();
+  await el('#node-options button').filter({hasText:'Remote'}).click();
+  assert.equal(await count(), '1');
+  // When history is off, even an existing database must not hide native usage.
+  connected.pop();
+  indexQuery = args => {
+    assert.ok(!args.startMs);
+    return {available:true,revision:2,collection:{history:false,context:true}};
+  };
+  await open(); await done();
+  assert.equal(await count(), '1');
+  assert.deepEqual(nativeQueries,['other','rpi-work://local']);
+  indexQuery = args => {
+    if (args.startMs) return {available:false};
+    return {available:true,revision:2};
+  };
+  await open(); await done();
+  assert.equal(await count(),'1');
+  assert.deepEqual(nativeQueries,['other','rpi-work://local','rpi-work://local']);
+  // With no connected node, a local index still works and an empty window
+  // does not manufacture a native query to a nonexistent client.
+  connected = [];
+  indexQuery = () => ({available:true,revision:3,rows:[],nextCursor:null});
+  await open(); await done();
+  assert.equal(await count(),'0');
+  assert.equal(nativeQueries.length,3);
   assert.deepEqual(errors, []);
   console.log('PASS: pagination, cache, truncation, context scoring, coverage, remount and checkpoint resume');
 }
