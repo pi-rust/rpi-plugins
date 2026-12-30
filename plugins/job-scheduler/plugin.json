@@ -28,7 +28,7 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在支持 node.jobs 的本机节点上挂载当前插件，确认任务和项目列表授权。",
+      "在支持 node.jobs 的本机节点上挂载当前插件，确认任务、停止本轮及项目列表授权。",
       "打开名为 scheduler-demo 的本机 Git 项目，添加可公开的未跟踪文件 demo.txt。",
       "打开时钟面板，确认刷新能加载任务列表、新建任务可用，再执行以下配方。英文版保留实拍界面，使用英文标题与标注。"
     ],
@@ -52,6 +52,12 @@
         "expect": "同一面板显示最近运行成功、退出码 0 和 git status 的真实输出。"
       },
       {
+        "file": "scheduler-stop.png",
+        "alt": "计划已暂停时可停止本轮，或确认停止并删除任务",
+        "steps": ["创建运行 sleep 45 的演示任务并立即运行。", "本轮运行中点击「暂停计划」，再点「删除」。"],
+        "expect": "同屏显示已暂停、本轮运行中、停止并删除和取消。"
+      },
+      {
         "file": "scheduler-tasks-en.png",
         "alt": "The WorkrPi scheduler lists active and paused jobs from the clock rail entry",
         "steps": ["Open the clock panel, create two demo jobs, and pause one.", "Lay out the actual task list with the English title and labels."],
@@ -68,6 +74,12 @@
         "alt": "A successful desktop scheduler run shows exit code zero and Git status output",
         "steps": ["Create a job that runs git status --short. Run it from the job details and keep the details open for the result to update.", "Lay out the captured run details with the English title and labels."],
         "expect": "The desktop panel reports success, exit code 0, and the Git status output for demo.txt."
+      },
+      {
+        "file": "scheduler-stop-en.png",
+        "alt": "The paused schedule still has an active run. Confirm stopping and deleting the job or cancel.",
+        "steps": ["Create a job that runs sleep 45 and run it immediately.", "Pause the schedule during execution, then choose Delete. Add the English caption to the capture."],
+        "expect": "The panel shows both a paused schedule and a running attempt, with the stop and delete confirmation."
       }
     ]
   }
