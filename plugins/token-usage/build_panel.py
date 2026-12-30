@@ -19,8 +19,10 @@ def main():
     for tag, loader in [('style', 'css'), ('script', 'js')]:
         prefix, body = html.split(f'<{tag}>')
         code, suffix = body.split(f'</{tag}>')
+        # Scope the entry script so esbuild can shorten top-level identifiers too.
+        flags = ['--format=iife'] if loader == 'js' else []
         compiled = subprocess.check_output([binary, f'--loader={loader}', '--charset=utf8',
-            '--target=safari16', '--minify'], input=code, text=True)
+            '--target=safari16', '--minify', *flags], input=code, text=True)
         html = f'{prefix}<{tag}>\n{compiled}</{tag}>{suffix}'
     data = html.encode('utf-8')
     if len(data) > 65536:
