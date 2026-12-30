@@ -1,6 +1,6 @@
 # 官方插件回归
 
-在仓库根目录运行。使用 Python 3.11+、Node、同级 rpi-work 源码和对应构建的 CLI。桌面回归还需要宿主的测试依赖、可执行的 rpi 和本机桌面会话。通过 RPI_WORK 指定其他宿主源码目录。仅测试可信的本地构建。
+在仓库根目录运行。使用 Python 3.11+、Node、同级 rpi-work 源码和对应构建的 CLI。当前全量安装需使用 WorkrPi `>=0.1.94, <0.2.0`。桌面回归还需要宿主的测试依赖、可执行的 rpi 和本机桌面会话。通过 RPI_WORK 指定其他宿主源码目录。仅测试可信的本地构建。
 
 ## 全量检查
 
@@ -32,8 +32,8 @@ node tests/official/project-runner.cjs
 WEBKIT=1 node tests/official/project-runner.cjs
 python3 tests/official/test_skills.py -v
 out=$(mktemp -d)
-python3 scripts/pack.py --release-tag project-runner-v0.2.0-preview --out "$out"
-python3 tests/official/install.py "$RPI_WORK/target/debug/rpi-work" "$out/project-runner-0.2.0.tar"
+python3 scripts/pack.py --release-tag project-runner-v0.2.2-preview --out "$out"
+python3 tests/official/install.py "$RPI_WORK/target/debug/rpi-work" "$out/project-runner-0.2.2.tar"
 ```
 
 如有可信的上一版候选包，可在单项安装命令后追加 `--previous /path/to/project-runner-0.1.0.tar`。保留各自同名的 `.tar.sha256`。额外授权缺失时检查旧版登记仍在，随后按新版清单授权、升级、核对版本并卸载。若随包技能改名，还会逐字节核对新旧 SKILL.md 和脚本。
@@ -43,6 +43,12 @@ python3 tests/official/install.py "$RPI_WORK/target/debug/rpi-work" "$out/projec
 [交付清单](../../docs/OFFICIAL_PLUGINS.md)列出剩余验收。稳定发行还须在目标桌面完成真实操作、切换项目、关闭重开、拒绝授权、失效授权和卸载，按各自截图配方核对可公开的真实画面。
 
 在同一宿主目录执行 `cargo test --offline --locked --bin work-desktop data::plugin_project::network::tests` 检查公网地址规则。实际公网请求另用获准的无敏感数据接口和前台原生确认验收。API 配置复现步骤见[插件说明](../../plugins/api-client/README.md)。
+
+## 工作区入口验收
+
+运行 `python3 tests/test_plugin_dependencies.py` 校验清单。运行 `node tests/official/file-compare.cjs` 和 `WEBKIT=1 node tests/official/file-compare.cjs` 检查每次挂载只取一次上下文。确认授权被拒或路径非法时仍可手动比较，迟到的回包不会覆盖用户输入。
+
+在匹配版本的本机测试项目，从项目树分别打开 SQLite 查询、文件与目录对比、项目测试，核对中央工作区、编辑器页签与底部面板。右键选择文件、目录各一次，核对左侧路径与模式、右侧为空、无自动读取或写入。普通打开时应能手动填写。升级文件对比时用 `--previous` 检查仅沿用旧授权会被拒绝并保留旧版登记。
 
 ## 文件保存验收
 
@@ -95,7 +101,7 @@ python3 tests/official/live.py "$cli" "$desktop" project-runner
 
 第一条测试创建有部分暂存变更的 Git 仓库和示例文件。真实桌面返回 14 份 Git 与文件查询结果，再用宿主原生 WebKit 组件加载 13 个面板的临时副本，按参数匹配并回放这些结果。工作区、存储、空闲任务使用测试数据。包含基准文件上的三方冲突选择、Markdown 实时编辑和 JSON Pointer 提取。不会触发文件替换。四个带技能的面板仅检查请求预览。API 从真实文件响应加载配置，检查 URL 拼装和离线样本断言。未操作正式会话，也不向外部系统发送请求。
 
-第二条测试需使临时 WorkrPi 窗口处于前台，并保持右栏展开。末尾可指定一个或多个插件 ID。仅给临时副本增加本地存储回执，未收到回执或场景失败时以非零退出。请结合前台界面诊断，无法仅凭缺少回执判断失败原因。此测试不能替代手动确认、重启、撤权和完整业务验收。
+第二条测试需使临时 WorkrPi 窗口处于前台，并保持目标页签或面板可见。末尾可指定一个或多个插件 ID。仅给临时副本增加本地存储回执，未收到回执或场景失败时以非零退出。请结合前台界面诊断，无法仅凭缺少回执判断失败原因。此测试不能替代手动确认、重启、撤权和完整业务验收。
 
 ## 汇总候选包
 

@@ -36,7 +36,9 @@ class Contract(Probe):
                 for (operation, args), result in zip(self.requests, self.results, strict=True):
                     if rule["capability"] == "desktop." + operation:
                         actions.setdefault(action, []).append({"arguments": args, "value": result})
-        # RPC only exposes project files and Git. Use deterministic state for the other two.
+        # A project-tree open has no pending file menu action.
+        by_plugin["file-compare"]["takeSelection"] = [{"arguments": {}, "value": None}]
+        # RPC only exposes project files and Git. Use deterministic state for the other panels.
         by_plugin["project-runner"]["status"] = [{"arguments": {}, "value": {"status": "idle"}}]
         workspace = {"local": True, "connected": True, "nodeId": "local", "project": {"id": "1", "name": "sample"}}
         for name in ["project-runner", "prompt-manager"]:

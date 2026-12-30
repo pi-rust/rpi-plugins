@@ -54,7 +54,7 @@ fieldset pre{max-height:12em}
 /* include client.js */
 /* include files.js */
 /* include save.js */
-let merge, saving=false;
+let merge, saving=false, pristine=true;
 let busy=false, cancelled=false, rows=[], changes=[], pair, visible=0;
 const check=()=>{if(cancelled) throw Error('读取已停止，未完成的结果已丢弃。')};
 function controls() {
@@ -64,6 +64,7 @@ function controls() {
   $('save').disabled=busy||!merge||merge.content==null||bytes(merge.content)>8192||merge.content===merge.left.text;
 }
 function reset() {
+  pristine=false;
   $('result').hidden=$('editor').hidden=$('folders').hidden=true;
   $('text').value='';
   $('tree').replaceChildren();
@@ -223,7 +224,7 @@ function render() {
   }));
   if(!view.length)$('tree').textContent='没有符合筛选条件的条目。';
 }
-function start() {
+async function start() {
   $('left').oninput=$('right').oninput=$('base').oninput=reset;
   $('mode').onchange=()=>{
     reset();
@@ -268,5 +269,13 @@ function start() {
     $('cancel').onclick();
   });
   controls();
+  // Manual input stays available while the optional menu context is in flight.
+  const event=await call('takeSelection',{}).catch(()=>null);
+  const context=event?.context;
+  if(!pristine||event?.action!=='compare-left'||event.slot!=='file.tree.menu'||
+      context?.kind!=='file'||typeof context.directory!=='boolean'||!validPath(context.path))return;
+  $('mode').value=context.directory?'dir':'file';
+  $('mode').onchange();
+  $('left').value=context.path;
 }
 </script>

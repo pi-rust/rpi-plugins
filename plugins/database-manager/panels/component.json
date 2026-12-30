@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "database-manager",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "SQLite 查询",
   "description": "检查项目 SQLite 结构、索引和外键，执行参数化只读查询与查询计划。",
   "panels": [
     {
       "id": "main",
       "title": "SQLite 查询",
-      "slot": "inspector.tabs",
+      "slot": "workspace.center.tabs",
       "entry": "main.html",
       "protocol": 1
     }

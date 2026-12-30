@@ -49,6 +49,10 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 
 v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口。支持 `sidebar.rail.actions` 的宿主还可在窗口最左侧图标栏显示 `icon: "clock"`。图标入口使用 `openPanel` 打开同一插件的 `inspector.tabs` 右侧页签，或在支持 `sidebar.tabs` 的 WorkrPi 0.1.72 开发构建中打开独立左栏。组件清单和插件贡献必须使用相同的面板 ID 和挂载点。[定时任务清单](../plugins/job-scheduler/plugin.json)
 
+从 WorkrPi 0.1.94 起，项目级 `project.tree.actions` 的 `openPanel` 可指向同一插件的 `workspace.center.tabs`、`workspace.editor.tabs` 或 `workspace.bottom.panels`。使用这些位置的清单需声明 `engines.work` 为 `>=0.1.94, <0.2.0`。
+
+[文件与目录对比](../plugins/file-compare/plugin.json) 还提供 `scope` 为 `project` 的 `file.tree.menu`。`runAction` 指向面板 `main`，每次选择都会重新挂载面板。[面板动作](../plugins/file-compare/panels/component.json) `takeSelection` 映射到本机 `desktop.takeUiAction`。面板通过现有端口以 `{}` 请求一次，普通打开返回 `null`。收到点击后先核对 `action` 为菜单项 ID、`slot` 为菜单位置，再校验 `context.kind`、项目相对路径 `context.path` 和布尔值 `context.directory`。路径仅供预填，文件读取和保存仍分别受原有权限约束。
+
 可在插件目录加入 `panels/component.json`。它的 ID 和版本与插件清单一致，`panels[].entry` 指向 `panels/` 下的 HTML，单个入口上限 64 KiB。打包器收录组件清单和声明的 HTML。会调用宿主能力的面板需要支持交互桥和对应能力的 WorkrPi。[定时任务宿主接入](../plugins/job-scheduler/HOST_INTEGRATION.md)
 
 TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包器从声明的资源和面板收集归档内容。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 WorkrPi 的解析器为准。

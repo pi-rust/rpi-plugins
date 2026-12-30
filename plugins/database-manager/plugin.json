@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "database-manager",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "name": "SQLite 查询",
   "nameEn": "SQLite Explorer",
   "descriptionZh": "检查项目 SQLite 结构、索引和外键，执行参数化只读查询与查询计划。",
   "descriptionEn": "Inspect SQLite columns, indexes and foreign keys, run parameterized reads and inspect query plans.",
   "engines": {
-    "work": ">=0.1.60, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "contributions": [
     {
@@ -24,10 +24,10 @@
     {
       "type": "ui",
       "id": "main",
-      "slot": "inspector.tabs",
+      "slot": "workspace.center.tabs",
       "scope": "project",
       "title": "SQLite 查询",
-      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开中央工作区页签。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
     }
   ],
   "screenshotCapture": {

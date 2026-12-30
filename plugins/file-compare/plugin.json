@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "file-compare",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "name": "文件与目录对比",
   "nameEn": "File Compare",
   "descriptionZh": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
   "descriptionEn": "Compare files and directories, resolve three-way conflicts and confirm replacement of the left file.",
   "engines": {
-    "work": ">=0.1.60, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "contributions": [
     {
@@ -24,10 +24,21 @@
     {
       "type": "ui",
       "id": "main",
-      "slot": "inspector.tabs",
+      "slot": "workspace.editor.tabs",
       "scope": "project",
       "title": "文件与目录对比",
-      "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+      "text": "请激活 WorkrPi 窗口并在本机项目中打开编辑器页签。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    },
+    {
+      "type": "ui",
+      "id": "compare-left",
+      "slot": "file.tree.menu",
+      "scope": "project",
+      "title": "设为左侧对比路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
     }
   ],
   "screenshotCapture": {

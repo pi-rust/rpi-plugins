@@ -29,6 +29,26 @@ class PluginDependencies(unittest.TestCase):
                     self.assertEqual(set(item['panelCapabilities']),
                                      {action['capability'] for action in panel.get('actions', {}).values()})
 
+    def test_workspace_panels(self):
+        for name, slot in [('database-manager', 'workspace.center.tabs'),
+                           ('file-compare', 'workspace.editor.tabs'),
+                           ('project-runner', 'workspace.bottom.panels')]:
+            with self.subTest(plugin=name):
+                root = ROOT / 'plugins' / name
+                manifest = json.loads((root / 'plugin.json').read_bytes())
+                panel = json.loads((root / 'panels/component.json').read_bytes())
+                self.assertEqual(manifest['engines']['work'], '>=0.1.94, <0.2.0')
+                ui = {item['slot']: item for item in manifest['contributions'] if item['type'] == 'ui'}
+                self.assertTrue(all(item['scope'] == 'project' for item in ui.values()))
+                self.assertEqual(ui['project.tree.actions']['action'], {'type': 'openPanel', 'target': 'main'})
+                self.assertEqual(ui[slot]['id'], 'main')
+                self.assertEqual([(p['id'], p['slot']) for p in panel['panels']], [('main', slot)])
+                if name == 'file-compare':
+                    self.assertEqual(ui['file.tree.menu']['id'], 'compare-left')
+                    self.assertEqual(ui['file.tree.menu']['action'], {'type': 'runAction', 'target': 'main'})
+                    self.assertEqual(panel['actions']['takeSelection'],
+                                     {'capability': 'desktop.takeUiAction', 'localOnly': True})
+
     def test_missing_or_malformed_requirements_fail(self):
         dep = self.manifest['dependencies'][0]
         for change in [{'engines': {}}, {'engines': {'work': 'latest'}}, {'schemaVersion': 1},

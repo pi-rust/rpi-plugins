@@ -8,7 +8,13 @@ const contents={
 };
 let draft, race=false, denied=false, over=false;
 const sha=text=>createHash('sha256').update(text).digest('hex');
+let selection=null;
 panel('file-compare',(action,args)=>{
+  if(action==='takeSelection'){
+    assert.deepEqual(args,{});
+    if(selection instanceof Error)throw selection;
+    return selection;
+  }
   const {path,offset}=args;
   if(action==='draft') {draft=args.text; return {inserted:true}}
   assert(!path.includes('.env'));
@@ -33,11 +39,39 @@ panel('file-compare',(action,args)=>{
   return {content:cut?text.slice(0,5):Buffer.from(text).subarray(offset).toString(),
     nextOffset:cut?Buffer.byteLength(text.slice(0,5)):null,
     sha256:createHash('sha256').update(text+(race&&offset?'x':'')).digest('hex')};
-},async ({$,wait,click,snap,calls})=>{
+},async ({page,$,wait,click,snap,calls,mount})=>{
+  let mounts=0;
+  async function ready(left='', mode='file'){
+    await $('#compare:enabled').waitFor();
+    const frame=page.frames().find(f=>f.parentFrame());
+    await frame.waitForFunction(()=>pending.size===0);
+    assert.equal(await $('#left').inputValue(),left);
+    assert.equal(await $('#right').inputValue(),'');
+    assert.equal(await $('#mode').inputValue(),mode);
+    assert.equal(calls.length,++mounts);
+    assert.equal(calls.at(-1).action,'takeSelection');
+  }
+  await ready();
+  const file={action:'compare-left',slot:'file.tree.menu',context:{kind:'file',path:'old/config',directory:false}};
+  selection=file;
+  await mount();await ready('old/config');
+  selection={...file,context:{...file.context,path:'old',directory:true}};
+  await mount();await ready('old','dir');
+  for(selection of [{...file,action:'other'},{...file,slot:'other'},
+      ...[{kind:'other'},{directory:'false'},{path:'../bad'},{path:'/absolute'},{path:'.env'}]
+        .map(change=>({...file,context:{...file.context,...change}}))]){
+    await mount();await ready();
+  }
+  let reply;
+  selection=new Promise(resolve=>{reply=resolve});
+  await mount();await $('#compare:enabled').waitFor();
+  await $('#left').fill('manual');reply(file);await ready('manual');
+  selection=Error('permission revoked');
+  await mount();await ready();
   await $('#left').fill('../bad');await $('#right').fill('new/config');
   await click('compare');
   await wait('#message','相对路径');
-  assert.equal(calls.length,0);
+  assert.equal(calls.length,mounts);
   await $('#left').fill('old/config');
   race=true;await click('compare');
   await wait('#message','已变化');

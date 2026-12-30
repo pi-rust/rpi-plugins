@@ -89,7 +89,8 @@ static bool check(NSView *parent, NSData *bridge, NSString *path, NSDictionary *
     bool ok = panel.superview == parent && panel.bridgeReady && !fixture.failed && !panel.hidden &&
         panel.page.bounds.size.width == 360 && panel.page.bounds.size.height == 720;
     if (contracts) ok &= fixture.verified;
-    else if ([path containsString:@"/project-runner/"]) ok &= fixture.requests == 1;
+    else if ([path containsString:@"/project-runner/"] || [path containsString:@"/file-compare/"])
+        ok &= fixture.requests == 1;
     work_panel_destroy(fixture.raw);
     ok &= !panel.superview && !panel.page && !panel.callback && !panel.bridgeReady;
     printf("%s native mount %s (%d initial requests)\n", path.UTF8String, ok ? "OK" : "FAILED", fixture.requests);

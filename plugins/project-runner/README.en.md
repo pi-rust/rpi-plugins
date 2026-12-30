@@ -2,9 +2,11 @@
 
 [中文](README.md)
 
-Install the 0.2.1 candidate on a local WorkrPi development build supporting `desktop.tasks.run`, `desktop.tasks.status` `desktop.insertDraft`, `desktop.observeWorkspace`, `desktop.storage.get` and `desktop.storage.set`. A matching desktop version number alone does not guarantee support.
+The 0.2.2 candidate requires local WorkrPi `>=0.1.94, <0.2.0`. For WorkrPi 0.1.60–0.1.93, keep the 0.2.1 preview.
 
-Open 项目测试 in the project tree. Choose the staged Git whitespace check, offline Cargo or npm tests, or Python unittest discovery. Review the directory and command in the native confirmation. Only run trusted projects. Scripts have local user privileges and may access the network.
+Before installing, review the permissions for `desktop.tasks.run`, `desktop.tasks.status`, `desktop.insertDraft`, `desktop.observeWorkspace`, `desktop.storage.get` and `desktop.storage.set`. A matching desktop version number alone does not guarantee support.
+
+Open 项目测试 from the project tree. In the bottom panel, choose the staged Git whitespace check, offline Cargo or npm tests, or Python unittest discovery. Review the directory and command in the native confirmation. Only run trusted projects. Scripts have local user privileges and may access the network.
 
 Keep the desktop running. A job has a 180-second deadline. Reopen the panel within 15 minutes of starting to inspect the latest result and the last 4 KiB of each stream. Refresh after an uncertain response before running again. Reopening uses the host job ID to recover its suite if known. Upgrades change the archive digest. Let active runs finish first and check all six permissions again.
 

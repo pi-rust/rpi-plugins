@@ -42,7 +42,7 @@ def bundle(folder, destination):
                 raise ValueError(f"Archive or checksum out of date for {name}")
             checks.append(f"{digest}  {archive.name}")
             entries.extend([archive, checksum])
-            rows.append(f'| {manifest["name"]} | {version} | {archive.name} | {"、".join(grants)} |')
+            rows.append(f'| {manifest["name"]} | {version} | {manifest["engines"]["work"]} | {archive.name} | {"、".join(grants)} |')
 
     if not rows or set(folder.glob("*.tar*")) != set(entries):
         raise ValueError("The directory must contain exactly one candidate and checksum for each official plugin")
@@ -50,7 +50,7 @@ def bundle(folder, destination):
         "# WorkrPi 本地候选包", "",
         "仅供隔离环境验收。尚未通过稳定发行验收，不会自动安装。面板依赖本机 WorkrPi 的交互桥和项目权限。", "",
         "解压后运行 `shasum -a 256 -c SHA256SUMS`，按需在资源目录导入单个 TAR。"
-        "逐项核对权限，在本机项目的右栏打开面板。若只显示静态说明，请检查前台窗口、版本及权限。", "",
+        "逐项核对权限和宿主版本，从本机项目树打开面板。若只显示静态说明，请检查前台窗口、版本及权限。", "",
         "SQLite、Docker、SSH 和托管平台审查另需启用随包全局技能及会话工具。"
         "技能处理的数据可能进入模型，卸载面板后全局资源仍可能保留。"
         "项目测试会执行项目脚本，升级前先等待已发起的任务结束。", "",
@@ -62,7 +62,7 @@ def bundle(folder, destination):
         "仅对已核验的 SSH 主机和获准的测试仓库发送请求。", "",
         "日志跟踪每 3 秒核对一次，最多 20 次。统计草稿不含日志原文。"
         "知识库草稿含原文、路径、行号和文件摘要，发送前请确认允许共享。", "",
-        "| 插件 | 版本 | 文件 | 面板权限 |", "| --- | --- | --- | --- |",
+        "| 插件 | 版本 | WorkrPi | 文件 | 面板权限 |", "| --- | --- | --- | --- | --- |",
     ]
     notes, sums = "\n".join(intro + rows) + "\n", "\n".join(checks) + "\n"
     with ZipFile(destination, "x", compression=ZIP_DEFLATED) as archive:
