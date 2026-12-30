@@ -52,6 +52,7 @@
     header, .row, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     header { justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
     .view { margin-top: 14px; }
+    #owner { display: block; margin-top: 10px; }
     h1, h2, h3, p { margin: 0; }
     h1, h2, h3, strong { font-weight: 600; }
     h1 { font-size: 18px; }
@@ -122,12 +123,13 @@
         <button id="new-job" class="primary" type="button" disabled>＋ 新建任务</button>
       </div>
     </header>
+    <small id="owner">任务归属：当前项目</small>
     <p id="feedback" class="feedback" role="status">正在连接桌面调度服务…</p>
 
     <section id="list" class="view stack" aria-label="任务列表">
       <div id="empty" class="empty" hidden>
         <h2>还没有定时任务</h2>
-        <p class="muted">新建任务，选择运行时间和任务内容。</p>
+        <p class="muted">这里只显示在当前项目创建的任务。选择其他工作目录不会转移任务。</p>
       </div>
       <ul id="jobs" class="jobs"></ul>
       <div><button id="more" type="button" hidden>加载更多</button></div>
@@ -143,6 +145,7 @@
           <div><dt>任务类型</dt><dd id="detail-action-type"></dd></div>
           <div><dt>工作目录</dt><dd id="detail-cwd"></dd></div>
         </dl>
+        <small id="session-note" hidden>Agent 使用临时会话，结束后自动清理。运行结果在下方查看。</small>
         <pre id="detail-action" tabindex="0" aria-label="任务内容"></pre>
         <div class="actions">
           <button id="run" type="button" class="primary">立即运行</button>
@@ -151,7 +154,7 @@
           <button id="delete" type="button" class="danger">删除</button>
         </div>
         <div id="confirm" class="confirm stack" hidden>
-          <p>删除后将停止安排这项任务。确定删除？</p>
+          <p>删除任务也会清除所有运行记录。确定删除？</p>
           <div class="actions">
             <button id="confirm-delete" type="button" class="danger">确定删除</button>
             <button id="cancel-delete" type="button">取消</button>
@@ -159,7 +162,9 @@
         </div>
       </div>
       <section class="section stack" aria-labelledby="run-title">
-        <h3 id="run-title">最近一次运行</h3>
+        <h3 id="run-title">运行记录</h3>
+        <select id="run-history" aria-label="选择运行记录" hidden></select>
+        <small id="history-note" class="muted" hidden>当前节点只保留最近一次运行，新一轮会覆盖上次结果。</small>
         <p id="run-status" class="muted" role="status"></p>
         <div id="run-error-section" class="stack" hidden>
           <h3 id="run-error-title">错误</h3>
@@ -218,6 +223,7 @@
             <input id="cwd" aria-label="自定义目录" placeholder="输入已有目录的绝对路径" required hidden disabled>
             <small id="workdir-note" class="muted"></small>
             <small id="projects-note" role="status" hidden></small>
+            <small id="dir-scope" hidden>只更改执行目录。任务和运行记录仍在创建它的项目中。</small>
             <fieldset id="prompt-fields"><label>提示词<textarea id="prompt" rows="5" required placeholder="描述每次运行要完成的工作"></textarea></label></fieldset>
             <fieldset id="command-fields" class="stack" hidden disabled>
               <label>可执行程序<input id="program" required placeholder="git"></label>
@@ -242,6 +248,7 @@
       timed_out: '运行超时', cancelled: '已取消', interrupted: '已中断'
     };
     const time = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+    const runTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
     const chinaTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
     const dailyOffset = '+08:00';
     for (const [id, count] of [['hour', 24], ['minute', 60]]) {
@@ -252,6 +259,7 @@
     let sequence = 0;
     let port, snapshot, detail, draft, busy = false;
     let screen = 'list';
+    let selectedRun;
     let pollTimer, polling = false, pollFailed = false;
 
     function dailyTime(schedule) {
@@ -264,6 +272,12 @@
       const date = new Date(value);
       const formatter = dailyTime(schedule) ? chinaTime : time;
       return value && Number.isFinite(date.getTime()) ? formatter.format(date) : '—';
+    }
+
+    function runLabel(run) {
+      const date = new Date(run.finishedAt || run.startedAt || NaN);
+      const status = statusLabels[run.status] || run.status;
+      return Number.isFinite(date.getTime()) ? `${status} · ${runTime.format(date)}` : status;
     }
 
     function scheduleLabel(schedule) {
@@ -293,6 +307,7 @@
       for (const id of ['detail-back', 'edit', 'toggle', 'delete', 'confirm-delete', 'cancel-delete', 'cancel']) {
         $(id).disabled = busy;
       }
+      $('run-history').disabled = busy;
       $('run').disabled = busy || runActive();
       $('job-form').setAttribute('aria-busy', String(busy && screen === 'editor'));
     }
@@ -311,8 +326,11 @@
 
     function schedulePoll() {
       clearTimeout(pollTimer);
-      if (screen === 'detail' && !document.hidden && !busy && !polling && !pollFailed && runActive()) {
-        pollTimer = setTimeout(pollRun, 2000);
+      if (screen === 'detail' && !document.hidden && !busy && !polling && !pollFailed &&
+          (runActive() || detail?.nextAt)) {
+        const untilDue = Date.parse(detail.nextAt) - Date.now();
+        const delay = runActive() ? 2000 : Math.min(60000, Math.max(3000, untilDue + 500));
+        pollTimer = setTimeout(pollRun, delay);
       }
     }
 
@@ -433,8 +451,23 @@
     }
 
     function renderDetail(next) {
+      const { job, nextAt, previousRuns = [] } = next;
+      const changed = detail?.job.id !== job.id;
+      if (changed || !previousRuns.some(run => run.id === selectedRun?.id)) selectedRun = undefined;
+      const history = $('run-history');
+      if (changed || previousRuns[0]?.id !== detail?.previousRuns?.[0]?.id) {
+        history.replaceChildren(new Option('最近一次运行', ''));
+        for (const run of previousRuns) {
+          history.add(new Option(runLabel(run), run.id));
+        }
+      }
       detail = next;
-      const { job, nextAt, lastRun } = detail;
+      history.options[0].textContent = next.lastRun ? `最新 · ${runLabel(next.lastRun)}` : '最近一次运行';
+      history.hidden = !previousRuns.length;
+      history.value = selectedRun?.id ?? '';
+      $('history-note').hidden = Array.isArray(next.previousRuns);
+      $('session-note').hidden = job.action.type !== 'prompt';
+      const lastRun = selectedRun ?? next.lastRun;
       $('detail-title').textContent = job.title;
       enabledBadge($('detail-enabled'), job.enabled);
       $('detail-schedule').textContent = scheduleLabel(job.schedule);
@@ -446,14 +479,14 @@
       const status = $('run-status');
       status.dataset.status = lastRun?.status ?? '';
       const label = lastRun ? [
-        statusLabels[lastRun.status] || lastRun.status,
-        lastRun.finishedAt || lastRun.startedAt ? formatTime(lastRun.finishedAt || lastRun.startedAt) : '',
+        runLabel(lastRun),
         lastRun.exitCode == null ? '' : `退出码 ${lastRun.exitCode}`,
         lastRun.outputTruncated ? '输出已截断' : ''
       ].filter(Boolean).join(' · ') : '尚未运行';
       if (status.textContent !== label) status.textContent = label;
       for (const [id, value] of Object.entries({
-        'run-error': lastRun?.error, 'run-output': lastRun?.stdout, 'run-stderr': lastRun?.stderr
+        'run-error': lastRun?.error || (lastRun?.status === 'timed_out' ? '本轮超过执行时限，未取得完整结果。' : ''),
+        'run-output': lastRun?.stdout, 'run-stderr': lastRun?.stderr
       })) {
         const text = value ?? '';
         if ($(id).textContent !== text) $(id).textContent = text;
@@ -470,6 +503,23 @@
       if (focus) $('detail-title').focus();
     }
 
+    $('run-history').onchange = () => perform(async () => {
+      const runId = $('run-history').value;
+      if (!runId) {
+        selectedRun = undefined;
+      } else {
+        try {
+          const { run } = await call('get-job', { id: detail.job.id, runId });
+          if (run?.id !== runId) throw new Error();
+          selectedRun = run;
+        } catch {
+          $('run-history').value = selectedRun?.id ?? '';
+          throw new Error('无法读取这次运行，请刷新任务后重试。');
+        }
+      }
+      renderDetail(detail);
+    }, { loading: '正在读取运行记录…' });
+
     function defaultDirectory(type) {
       return type === 'prompt' ? '临时目录' : '当前项目目录';
     }
@@ -481,6 +531,7 @@
       $('cwd').hidden = $('cwd').disabled = dir !== 'custom';
       const note = $('workdir-note');
       note.hidden = dir === 'custom';
+      $('dir-scope').hidden = dir === 'default';
       note.textContent = dir !== 'default' ? dir : type === 'prompt'
         ? '每次运行时新建临时目录，结束后自动清理。'
         : '在任务所属的项目目录中执行命令。';
@@ -489,29 +540,36 @@
     async function loadProjects(editor) {
       const active = () => draft === editor && screen === 'editor';
       const note = $('projects-note');
-      note.textContent = '正在读取本机项目…';
-      note.hidden = false;
+      if (editor) {
+        note.textContent = '正在读取本机项目…';
+        note.hidden = false;
+      }
       let cursor;
       try {
         do {
           const page = await call('list-projects', cursor == null ? {} : { cursor });
-          if (!active()) return;
+          if (editor ? !active() : draft) return;
           for (const project of page.projects) {
+            if (project.current) {
+              $('owner').textContent = `任务归属：${project.name}`;
+              if (!editor) return;
+            }
+            if (!editor) continue;
             const label = project.name + (project.current ? '（当前）' : '');
             const option = new Option(label, project.path);
             option.title = project.path;
             $('projects').append(option);
             if (project.path === editor.job?.cwd && !editor.dirChanged) $('workdir').value = project.path;
           }
-          syncDirectory();
+          if (editor) syncDirectory();
           if (page.nextCursor != null && (!Number.isSafeInteger(page.nextCursor) || page.nextCursor <= (cursor ?? 0))) {
             throw new Error('invalid_project_cursor');
           }
           cursor = page.nextCursor;
         } while (cursor != null);
-        note.hidden = true;
+        if (editor) note.hidden = true;
       } catch {
-        if (active()) {
+        if (editor && active()) {
           note.textContent = '无法读取本机项目，可自定义目录。请检查宿主版本和项目列表授权。';
           note.hidden = false;
         }
@@ -671,6 +729,7 @@
       const { runId } = await mutation('run-job', { id: job.id, revision });
       pollFailed = false;
       $('confirm').hidden = true;
+      selectedRun = undefined;
       renderDetail({ ...detail, lastRun: { id: runId, status: 'queued' } });
     }, { write: true, loading: '正在提交运行…' });
     $('delete').onclick = () => {
@@ -721,6 +780,7 @@
       };
       port.start();
       perform(() => loadList());
+      loadProjects();
     }
     document.addEventListener('visibilitychange', schedulePoll);
     window.addEventListener('message', connect);

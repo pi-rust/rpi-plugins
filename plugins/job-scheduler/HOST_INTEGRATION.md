@@ -1,6 +1,6 @@
 # 定时任务插件的 WorkrPi 宿主接入
 
-`job-scheduler` 0.2.6 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
+`job-scheduler` 0.2.7 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
 
 打开编辑器后，面板通过独立授权的 `node.projects.list` 分页读取本机已注册项目。节点校验宿主绑定的项目，拒绝远程请求和额外参数。旧节点无法列出项目时，仍可保留已有 `cwd` 或手填绝对路径。切换任务的工作目录只写入 `cwd`，不切换当前项目或会话。保存和执行时节点都会校验该路径。Agent 的临时会话与普通会话分开，清理时保留用户目录。
 
@@ -31,7 +31,8 @@
 | --- | --- | --- |
 | `node.projects.list` | `{ cursor?: number }` | `{ projects: {name, path, current}[], nextCursor: number \| null }` |
 | `node.jobs.list` | `{ cursor? }` | `{ revision, jobs: JobSummary[], nextCursor: string \| null }` |
-| `node.jobs.get` | `{ id }` | `{ revision, job: Job, nextAt: string \| null, lastRun: Run \| null }` |
+| `node.jobs.get` | `{ id }` | `{ revision, job: Job, nextAt: string \| null, lastRun: Run \| null, previousRuns?: RunSummary[] }` |
+| `node.jobs.get` | `{ id, runId }` | `{ run: Run }`，限已绑定项目中的该任务 |
 | `node.jobs.create` | `{ id?, revision, requestId, title, schedule, action, cwd?: string \| null }` | `{ id, revision }` |
 | `node.jobs.enable` | `{ id, revision, requestId, enabled }` | `{ id, revision }` |
 | `node.jobs.run` | `{ id, revision, requestId }` | `{ id, runId }` |
@@ -42,6 +43,7 @@
 - `JobSummary` 提供 `{ id, title, enabled, schedule, nextAt }`。`Job` 还提供 `action` 和 `cwd`。创建时由宿主分配 ID 并默认启用，更新针对原 ID，保留暂停状态。
 - `schedule` 是 `{ type: "every", seconds }`、`{ type: "at", time }` 或 `{ type: "cron", expression, offset }`。`seconds` 为正的 `u32`，`time` 为 RFC 3339 绝对时间，Cron 使用五段表达式及 `±HH:MM` 固定 UTC 偏移。`nextAt` 为 RFC 3339，已暂停或单次任务已完成时为 `null`。当触发规则更新时，按新规则重算并注意已消耗的单次触发记录。
 - `action` 是 `{ type: "prompt", text }` 或 `{ type: "command", argv }`。可选 `cwd` 是已存在的绝对工作目录。命令任务留空时使用当前项目目录，填写后使用指定目录。Agent 任务留空时每次创建一次性临时工作目录，运行结束后只清理临时数据。填写 `cwd` 时使用该目录，保留目录及其中的文件。参数数组保留空参数、空格及参数边界。
+- `previousRuns` 按从新到旧返回最多 9 条摘要，字段为 `id`、`status`、`startedAt`、`finishedAt`。新一轮入队时归档上轮，归档中标准输出、标准错误、错误说明分别保留最多 16 KiB。面板只在节点返回摘要后按 `runId` 获取对应输出，校验返回的 ID。旧节点缺少该字段时显示单轮保留提示。
 - `Run` 提供 `{ id, status, startedAt?, finishedAt?, exitCode?, stdout?, stderr?, error?, outputTruncated? }`。支持 `queued`、`running`、`succeeded`、`failed`、`timed_out`、`cancelled`、`interrupted`。`run` 接受后立即返回，并在 `get` 中可见排队或运行状态。暂停只影响定时触发，已暂停任务仍可手动试跑。单次试跑不消耗自动触发时间。同一任务已有排队或运行时禁止重复执行，运行中删除返回可读冲突。
 
 ## 验收步骤
