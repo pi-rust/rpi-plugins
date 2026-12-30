@@ -6,12 +6,22 @@ Open the project scheduler from the clock icon in WorkrPi's left rail. It appear
 
 ## Install and use
 
-Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.7 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
+Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.8 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
 
 1. Select a local project, open the clock panel and create a job.
 2. Daily schedules default to 09:00 China time (UTC+08:00). Choose an hour and minute.
 3. Select the action and working directory. Agent jobs default to a fresh disposable directory. Commands default to the current project directory. For either type, choose a registered project or enter an existing absolute directory. Selecting a project saves its path and keeps the job in its original project.
 4. Enter the prompt or command and save. Open the details to check the next run and directory, run immediately, or pause. Run status and output refresh automatically.
+
+## Pause, stop, and delete
+
+Review the new local `node.jobs.cancel` permission when upgrading to 0.2.8.
+
+- **Pause schedule** prevents future triggers. A separate indicator shows any queued or active run.
+- **Stop this run** cancels only the current attempt and keeps the schedule and records. Enabled schedules can trigger again.
+- **Stop and delete** pauses an enabled schedule, requests cancellation, then checks that the attempt has ended before deleting the job and its records. If cancellation fails, the job remains and a paused schedule stays paused. Review and confirm again if another run has started.
+
+Stopping or deleting a job cannot undo actions already performed. Pause the schedule to keep the results without future triggers.
 
 ## Finding jobs and results
 

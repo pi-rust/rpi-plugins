@@ -9,6 +9,7 @@ let job, lastRun, releaseSave;
 let failRunRead = false;
 let runningReads = 0;
 let previousRuns;
+let denyStop = false, loseDeleteReply = false, stoppingReads = 0;
 const oldRun = { id: 'prior', status: 'succeeded', finishedAt: '2026-12-30T15:10:20Z', stdout: '上一轮的输出' };
 const timedOut = { id: 'slow', status: 'timed_out', finishedAt: '2026-12-30T15:15:58Z' };
 const nextAt = '2027-02-01T09:00:00Z';
@@ -37,7 +38,8 @@ panel('job-scheduler', async (action, args) => {
       failRunRead = false;
       throw Error('临时读取失败');
     }
-    if (lastRun?.status === 'running' && ++runningReads === 2) {
+    if (stoppingReads && --stoppingReads === 0) lastRun.status = 'cancelled';
+    if (lastRun?.id === 'run-1' && lastRun.status === 'running' && ++runningReads === 2) {
       lastRun = {
         id: lastRun.id, status: 'succeeded', exitCode: 0,
         stdout: '?? demo.txt\n', stderr: 'fixture diagnostic\n', outputTruncated: true
@@ -60,7 +62,20 @@ panel('job-scheduler', async (action, args) => {
       return { id: job.id, runId: lastRun.id };
     }
     if (action === 'set-job-enabled') job.enabled = args.enabled;
-    if (action === 'delete-job') job = undefined;
+    if (action === 'cancel-job') {
+      assert.equal(args.runId, lastRun.id);
+      if (denyStop) throw Error('API returned HTTP 400 Bad Request: permission denied');
+      stoppingReads = 2;
+      return {requested: true};
+    }
+    if (action === 'delete-job') {
+      assert(!['queued', 'running'].includes(lastRun?.status));
+      assert.equal(args.runId, lastRun?.id ?? null);
+      job = undefined;
+      lastRun = undefined;
+      previousRuns = undefined;
+      if (loseDeleteReply) throw Error('response lost');
+    }
   }
   return { id: 'demo', revision: String(++revision) };
 }, async ({ page, $, click, wait, calls, theme, snap }) => {
@@ -133,6 +148,8 @@ panel('job-scheduler', async (action, args) => {
   assert.equal(await $('#run').isEnabled(), true);
   await click('run');
   await wait('#run-status', '已排队');
+  await wait('#live-note', '计划已暂停，本轮仍会继续');
+  await wait('#live-status', '本轮已排队');
   assert(await $('#run').isDisabled());
   await wait('#feedback', '自动刷新失败');
   await click('refresh');
@@ -257,4 +274,63 @@ panel('job-scheduler', async (action, args) => {
   await wait('#detail-schedule', '每 10 分钟');
   await wait('#detail-cwd', '当前项目目录');
   assert.equal(writes().at(-1).arguments.cwd, null);
+
+  const mutations = start => calls.slice(start).filter(c => c.arguments.requestId).map(c => c.action);
+  // A different run can start even when the configuration revision stays unchanged.
+  let start = calls.length;
+  await click('delete');
+  await wait('#confirm-delete', '确定删除');
+  lastRun = {id:'changed', status:'running'};
+  await click('confirm-delete');
+  await wait('#feedback', '轮次已变化');
+  assert.deepEqual(mutations(start), []);
+  await click('stop');
+  await wait('#confirm-note', '后续仍会按计划运行');
+  await click('cancel-delete');
+  assert.deepEqual(mutations(start), []);
+  await click('stop');
+  await click('confirm-delete');
+  await wait('#run-status', '已取消');
+  assert(job.enabled);
+  assert.deepEqual(mutations(start), ['cancel-job']);
+
+  // Delete a running job. If cancellation fails, preserve the job and the paused plan.
+  lastRun = {id:'active', status:'running'};
+  await click('refresh');
+  await wait('#live-status', '本轮运行中');
+  start = calls.length;
+  await click('delete');
+  await wait('#confirm-delete', '停止并删除');
+  await click('cancel-delete');
+  assert.deepEqual(mutations(start), []);
+  denyStop = true;
+  await click('delete');
+  await click('confirm-delete');
+  await wait('#feedback', '计划已暂停。本轮仍在运行');
+  assert(!(await $('#feedback').textContent()).includes('HTTP'));
+  assert.deepEqual(mutations(start), ['set-job-enabled','cancel-job']);
+  assert.equal(job.enabled, false);
+  denyStop = false;
+  start = calls.length;
+  await click('delete');
+  await snap('paused-delete');
+  await click('confirm-delete');
+  await wait('#empty', '还没有定时任务');
+  assert.deepEqual(mutations(start), ['cancel-job','delete-job']);
+
+  // Queued + enabled. Confirm a single delete even when the reply is lost.
+  await click('new-job');
+  await $('#title').fill('排队中的任务');
+  await $('#prompt').fill('检查目录');
+  await click('save');
+  await wait('#detail-title', '排队中的任务');
+  lastRun = {id:'queued', status:'queued'};
+  await click('refresh');
+  await wait('#live-status', '本轮已排队');
+  start = calls.length;
+  loseDeleteReply = true;
+  await click('delete');
+  await click('confirm-delete');
+  await wait('#empty', '还没有定时任务');
+  assert.deepEqual(mutations(start), ['set-job-enabled','cancel-job','delete-job']);
 }).catch(error => { console.error(error); process.exitCode = 1; });

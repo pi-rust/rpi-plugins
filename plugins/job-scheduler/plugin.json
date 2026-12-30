@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "job-scheduler",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "name": "定时任务",
   "nameEn": "Job Scheduler",
   "descriptionZh": "在独立左栏设置每天运行的时间，选择本机项目或自定义工作目录，按计划执行 Agent 提示词或命令并查看结果。",
