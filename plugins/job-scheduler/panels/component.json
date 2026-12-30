@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "job-scheduler",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "title": "定时任务",
   "description": "管理当前本机项目的定时任务并查看最近运行结果。",
   "panels": [
@@ -14,6 +14,7 @@
     "save-job": { "capability": "node.jobs.create", "localOnly": true },
     "set-job-enabled": { "capability": "node.jobs.enable", "localOnly": true },
     "run-job": { "capability": "node.jobs.run", "localOnly": true },
+    "cancel-job": { "capability": "node.jobs.cancel", "localOnly": true },
     "delete-job": { "capability": "node.jobs.delete", "localOnly": true }
   }
 }

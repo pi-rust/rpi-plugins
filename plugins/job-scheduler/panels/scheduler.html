@@ -110,7 +110,14 @@
     dl div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 8px; }
     dd { margin: 0; }
     pre { max-height: 38vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 10px; background: var(--card); border-radius: 8px; font: 12px/1.55 ui-monospace, monospace; }
-    .confirm { background: var(--card); border-radius: 8px; padding: 10px; }
+    .confirm, #live { background: var(--card); border-radius: 10px; padding: 10px; gap: 8px; }
+    .confirm .actions { justify-content: flex-end; }
+    #confirm-delete { background: var(--red); color: var(--bg); border-color: transparent; font-weight: 600; }
+    #live .row { justify-content: space-between; }
+    #live-status { color: var(--gold); }
+    #job-actions { gap: 6px; }
+    #job-actions button { flex: auto; padding-inline: 7px; }
+    #detail-action { max-height: 8em; }
     @media (max-width: 330px) { main { padding: 12px; } }
   </style>
 </head>
@@ -139,6 +146,27 @@
       <div><button id="detail-back" type="button" class="quiet">‹ 返回任务列表</button></div>
       <div class="stack">
         <div class="row"><h2 id="detail-title" tabindex="-1"></h2><span id="detail-enabled" class="badge"></span></div>
+        <div id="job-actions" class="actions">
+          <button id="run" type="button" class="primary">立即运行</button>
+          <button id="toggle" type="button"></button>
+          <button id="edit" type="button">编辑</button>
+          <button id="delete" type="button" class="danger">删除</button>
+        </div>
+        <div id="live" class="stack" hidden>
+          <div class="row">
+            <strong id="live-status" class="badge"></strong>
+            <button id="stop" type="button">停止本轮</button>
+          </div>
+          <small id="live-note"></small>
+        </div>
+        <div id="confirm" class="confirm stack" role="group" aria-labelledby="confirm-title" hidden>
+          <strong id="confirm-title"></strong>
+          <p id="confirm-note" class="muted"></p>
+          <div class="actions">
+            <button id="cancel-delete" type="button">取消</button>
+            <button id="confirm-delete" type="button"></button>
+          </div>
+        </div>
         <dl>
           <div><dt>计划</dt><dd id="detail-schedule"></dd></div>
           <div><dt>下次运行</dt><dd id="detail-next"></dd></div>
@@ -147,19 +175,6 @@
         </dl>
         <small id="session-note" hidden>Agent 使用临时会话，结束后自动清理。运行结果在下方查看。</small>
         <pre id="detail-action" tabindex="0" aria-label="任务内容"></pre>
-        <div class="actions">
-          <button id="run" type="button" class="primary">立即运行</button>
-          <button id="toggle" type="button"></button>
-          <button id="edit" type="button">编辑</button>
-          <button id="delete" type="button" class="danger">删除</button>
-        </div>
-        <div id="confirm" class="confirm stack" hidden>
-          <p>删除任务也会清除所有运行记录。确定删除？</p>
-          <div class="actions">
-            <button id="confirm-delete" type="button" class="danger">确定删除</button>
-            <button id="cancel-delete" type="button">取消</button>
-          </div>
-        </div>
       </div>
       <section class="section stack" aria-labelledby="run-title">
         <h3 id="run-title">运行记录</h3>
@@ -259,7 +274,7 @@
     let sequence = 0;
     let port, snapshot, detail, draft, busy = false;
     let screen = 'list';
-    let selectedRun;
+    let selectedRun, confirmation;
     let pollTimer, polling = false, pollFailed = false;
 
     function dailyTime(schedule) {
@@ -304,11 +319,15 @@
       $('more').disabled = busy;
       $('editor-fields').disabled = busy;
       $('save').disabled = busy;
-      for (const id of ['detail-back', 'edit', 'toggle', 'delete', 'confirm-delete', 'cancel-delete', 'cancel']) {
+      for (const id of ['detail-back', 'confirm-delete', 'cancel-delete', 'cancel']) {
         $(id).disabled = busy;
       }
       $('run-history').disabled = busy;
-      $('run').disabled = busy || runActive();
+      $('run').hidden = runActive();
+      $('run').disabled = busy || runActive() || !!confirmation;
+      $('stop').disabled = busy || !runActive() || !!confirmation;
+      for (const id of ['toggle', 'delete', 'edit']) $(id).disabled = busy || !!confirmation;
+      $('confirm').hidden = !confirmation;
       $('job-form').setAttribute('aria-busy', String(busy && screen === 'editor'));
     }
 
@@ -320,8 +339,8 @@
       schedulePoll();
     }
 
-    function runActive() {
-      return ['queued', 'running'].includes(detail?.lastRun?.status);
+    function runActive(current = detail) {
+      return ['queued', 'running'].includes(current?.lastRun?.status);
     }
 
     function schedulePoll() {
@@ -461,6 +480,11 @@
           history.add(new Option(runLabel(run), run.id));
         }
       }
+      if (confirmation && (changed || next.revision !== confirmation.revision ||
+          (next.lastRun?.id ?? null) !== confirmation.runId || runActive(next) !== confirmation.active)) {
+        confirmation = undefined;
+        feedback('任务状态已变化，请核对后重新操作。');
+      }
       detail = next;
       history.options[0].textContent = next.lastRun ? `最新 · ${runLabel(next.lastRun)}` : '最近一次运行';
       history.hidden = !previousRuns.length;
@@ -475,7 +499,10 @@
       $('detail-cwd').textContent = job.cwd || defaultDirectory(job.action.type);
       $('detail-action-type').textContent = job.action.type === 'prompt' ? 'Agent 提示词' : '项目命令';
       $('detail-action').textContent = job.action.type === 'prompt' ? job.action.text : JSON.stringify(job.action.argv);
-      $('toggle').textContent = job.enabled ? '暂停' : '恢复';
+      $('toggle').textContent = job.enabled ? '暂停计划' : '恢复计划';
+      $('live').hidden = !runActive();
+      $('live-status').textContent = next.lastRun?.status === 'queued' ? '本轮已排队' : '本轮运行中';
+      $('live-note').textContent = job.enabled ? '暂停计划只会阻止后续触发。' : '计划已暂停，本轮仍会继续。';
       const status = $('run-status');
       status.dataset.status = lastRun?.status ?? '';
       const label = lastRun ? [
@@ -498,7 +525,7 @@
     async function openDetail(id, focus = false) {
       renderDetail(await call('get-job', { id }));
       pollFailed = false;
-      $('confirm').hidden = true;
+      confirmation = undefined;
       show('detail');
       if (focus) $('detail-title').focus();
     }
@@ -673,6 +700,7 @@
       $(draft.id ? 'edit' : 'new-job').focus();
     };
     $('detail-back').onclick = () => {
+      confirmation = undefined;
       show('list');
       feedback();
       const button = Array.from($('jobs').querySelectorAll('button')).find(button => button.dataset.job === detail.job.id);
@@ -722,30 +750,119 @@
       await mutation('set-job-enabled', { id: job.id, revision, enabled: !job.enabled });
       await loadList();
       await openDetail(job.id);
-      return job.enabled ? '已暂停。' : '已恢复。';
+      return job.enabled ? '已暂停后续调度。' : '已恢复计划。';
     }, { write: true, loading: '正在更新任务…' });
     $('run').onclick = () => perform(async () => {
       const { job, revision } = detail;
       const { runId } = await mutation('run-job', { id: job.id, revision });
       pollFailed = false;
-      $('confirm').hidden = true;
       selectedRun = undefined;
       renderDetail({ ...detail, lastRun: { id: runId, status: 'queued' } });
     }, { write: true, loading: '正在提交运行…' });
-    $('delete').onclick = () => {
-      $('confirm').hidden = false;
+    function askToStopOrDelete(remove) {
+      const active = runActive();
+      const { job, revision, lastRun } = detail;
+      confirmation = { remove, active, id: job.id, revision, runId: lastRun?.id ?? null };
+      $('confirm-title').textContent = remove ? `删除「${job.title}」？` : '停止本轮？';
+      $('confirm-note').textContent = remove
+        ? (active ? '将停止本轮，并删除计划和全部运行记录。' : '将删除计划和全部运行记录。') + '已执行的操作不会撤销。'
+        : (job.enabled ? '后续仍会按计划运行。' : '计划将保持暂停。') + '本轮记录会保留，已执行的操作不会撤销。';
+      $('confirm-delete').textContent = remove ? (active ? '停止并删除' : '确定删除') : '停止本轮';
+      feedback();
+      updateControls();
       $('cancel-delete').focus();
-    };
+    }
+
+    $('stop').onclick = () => askToStopOrDelete(false);
+    $('delete').onclick = () => askToStopOrDelete(true);
     $('cancel-delete').onclick = () => {
-      $('confirm').hidden = true;
-      $('delete').focus();
+      const target = confirmation?.remove ? 'delete' : 'stop';
+      confirmation = undefined;
+      updateControls();
+      $(target).focus();
     };
-    $('confirm-delete').onclick = () => perform(async () => {
-      await mutation('delete-job', { id: detail.job.id, revision: detail.revision });
+    $('confirm').onkeydown = event => {
+      if (event.key === 'Escape') $('cancel-delete').click();
+    };
+
+    async function stopOrDelete({ id, runId, revision, active, remove }) {
+      confirmation = undefined;
+      selectedRun = undefined;
+      updateControls();
+      let stage = 'check';
+      const read = async () => {
+        const current = await call('get-job', { id });
+        if (current.revision !== revision || (current.lastRun?.id ?? null) !== runId) {
+          stage = 'changed';
+          throw new Error();
+        }
+        return current;
+      };
+      try {
+        let current = await read();
+        if (runActive(current) && !active) return '任务已开始运行，请重新确认。';
+        // Pause first so the scheduler cannot dispatch another run between cancel and delete.
+        if (remove && runActive(current) && current.job.enabled) {
+          stage = 'pause';
+          feedback('正在暂停后续调度…');
+          const paused = await mutation('set-job-enabled', { id, revision, enabled: false });
+          revision = paused.revision;
+          current = await read();
+          if (current.job.enabled) throw new Error();
+        }
+        if (runActive(current)) {
+          stage = 'stop';
+          feedback('正在停止本轮…');
+          await mutation('cancel-job', { id, runId, revision });
+          current = await read();
+          for (let i = 0; runActive(current) && i < 8; i++) {
+            await new Promise(resolve => setTimeout(resolve, 250));
+            current = await read();
+          }
+          if (runActive(current)) throw new Error();
+        }
+        if (!remove) {
+          renderDetail(current);
+          pollFailed = false;
+          return current.lastRun?.status === 'cancelled' ? '本轮已停止，计划设置未变。' : '本轮已结束。';
+        }
+        stage = 'delete';
+        feedback('正在删除任务…');
+        await mutation('delete-job', { id, runId, revision });
+      } catch {
+        // A lost reply may follow a committed write. Reconcile without repeating a mutation.
+        try {
+          await loadList();
+          if (!snapshot.nextCursor && !snapshot.jobs.some(job => job.id === id)) {
+            show('list');
+            return '任务已不在当前项目中。';
+          }
+          await openDetail(id);
+        } catch {
+          throw new Error('暂时无法确认任务状态，请刷新后核对。');
+        }
+        if (stage === 'changed' || (detail.lastRun?.id ?? null) !== runId) {
+          throw new Error('任务或运行轮次已变化，请核对后重新操作。');
+        }
+        if (stage === 'stop' && !remove && detail.lastRun?.status === 'cancelled') return '本轮已停止。';
+        const paused = detail.job.enabled ? '' : '计划已暂停。';
+        if (runActive()) throw new Error(`${paused}本轮仍在运行。请检查停止权限，或等本轮结束后再操作。`);
+        throw new Error(`${paused}任务仍保留，请核对最新状态后重试。`);
+      }
       show('list');
-      await loadList();
+      try {
+        await loadList();
+      } catch {
+        snapshot.jobs = snapshot.jobs.filter(job => job.id !== id);
+        renderList();
+        return '任务已删除，列表刷新失败。请重新刷新。';
+      }
       return '任务已删除。';
-    }, { write: true, loading: '正在删除任务…' });
+    }
+    $('confirm-delete').onclick = () => {
+      const choice = confirmation;
+      if (choice) perform(() => stopOrDelete(choice), { loading: '正在核对任务状态…' });
+    };
 
     function applyTheme({ mode, values }) {
       if (mode !== 'light' && mode !== 'dark') return;

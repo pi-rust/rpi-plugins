@@ -1,6 +1,6 @@
 # 定时任务插件的 WorkrPi 宿主接入
 
-`job-scheduler` 0.2.7 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
+`job-scheduler` 0.2.8 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
 
 打开编辑器后，面板通过独立授权的 `node.projects.list` 分页读取本机已注册项目。节点校验宿主绑定的项目，拒绝远程请求和额外参数。旧节点无法列出项目时，仍可保留已有 `cwd` 或手填绝对路径。切换任务的工作目录只写入 `cwd`，不切换当前项目或会话。保存和执行时节点都会校验该路径。Agent 的临时会话与普通会话分开，清理时保留用户目录。
 
@@ -36,8 +36,11 @@
 | `node.jobs.create` | `{ id?, revision, requestId, title, schedule, action, cwd?: string \| null }` | `{ id, revision }` |
 | `node.jobs.enable` | `{ id, revision, requestId, enabled }` | `{ id, revision }` |
 | `node.jobs.run` | `{ id, revision, requestId }` | `{ id, runId }` |
-| `node.jobs.delete` | `{ id, revision, requestId }` | `{ id, revision }` |
+| `node.jobs.cancel` | `{ id, revision, requestId, runId }` | `{ requested: true }` |
+| `node.jobs.delete` | `{ id, revision, requestId, runId }` | `{ revision }` |
 
+- `node.jobs.cancel` 单独授权。确认停用并删除运行中的任务时，先暂停仍启用的计划，再核对版本和运行 ID，取消后回读详情。只有同一轮已经结束才发送删除请求。若回执丢失，先读取列表和详情，不重放写操作。
+- `runId` 指向用户确认时的最新轮次，即使当前正在查看历史结果。尚未运行时传 `null`。新节点在写锁内核对轮次，不一致时拒绝操作。旧插件可以省略，旧节点由面板提交前核对。仍在运行的任务不能直接删除。
 - `revision` 由节点返回，面板原样传回。写入前节点校验版本，发生冲突后刷新再编辑。
 - `requestId` 是面板为每次写操作生成的 32 位十六进制字符串。面板超时后应刷新核对任务状态，避免重复试跑。
 - `JobSummary` 提供 `{ id, title, enabled, schedule, nextAt }`。`Job` 还提供 `action` 和 `cwd`。创建时由宿主分配 ID 并默认启用，更新针对原 ID，保留暂停状态。
