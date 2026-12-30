@@ -2,16 +2,22 @@
 
 [中文](README.md) · English
 
-Open the project scheduler from the clock icon in WorkrPi's left rail. It appears in a dedicated left column while keeping the current conversation and right inspector available. The panel supports daily schedules, fixed intervals, exact times, and cron expressions, with the latest run result for each job.
+Open the project scheduler from the clock icon in WorkrPi's left rail. It appears in a dedicated left column while keeping the current conversation and right inspector available. The panel supports daily schedules, fixed intervals, exact times, and cron expressions, with run records for each job.
 
 ## Install and use
 
-Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.6 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
+Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.7 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
 
 1. Select a local project, open the clock panel and create a job.
 2. Daily schedules default to 09:00 China time (UTC+08:00). Choose an hour and minute.
 3. Select the action and working directory. Agent jobs default to a fresh disposable directory. Commands default to the current project directory. For either type, choose a registered project or enter an existing absolute directory. Selecting a project saves its path and keeps the job in its original project.
 4. Enter the prompt or command and save. Open the details to check the next run and directory, run immediately, or pause. Run status and output refresh automatically.
+
+## Finding jobs and results
+
+The panel shows the project that owns the jobs. A job created in project A with project B as its working directory stays in A. Agent jobs use disposable sessions. Open the job details to review results after the session closes.
+
+Nodes with run history keep the latest ten attempts including the current one. Select a timestamp to review status and output. Deleting the job clears its records. Older nodes keep only the latest attempt. An upgrade cannot recover overwritten results. If a fixed interval elapses during a run, updated nodes wait a full interval after the run finishes before starting again.
 
 Click the clock again or press Esc in the workbench to collapse the left column. Narrow windows may temporarily fold project navigation. The left column hides at 700 pixels or less.
 

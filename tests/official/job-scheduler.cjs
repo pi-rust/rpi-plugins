@@ -8,6 +8,9 @@ let revision = 0;
 let job, lastRun, releaseSave;
 let failRunRead = false;
 let runningReads = 0;
+let previousRuns;
+const oldRun = { id: 'prior', status: 'succeeded', finishedAt: '2026-12-30T15:10:20Z', stdout: '上一轮的输出' };
+const timedOut = { id: 'slow', status: 'timed_out', finishedAt: '2026-12-30T15:15:58Z' };
 const nextAt = '2027-02-01T09:00:00Z';
 const saveHeld = new Promise(resolve => { releaseSave = resolve; });
 
@@ -25,6 +28,10 @@ panel('job-scheduler', async (action, args) => {
     return { projects: [{ name: '工作台', path: '/Users/demo/work', current: true }], nextCursor: 1 };
   }
   if (action === 'get-job') {
+    if (args.runId) {
+      assert.equal(args.id, job.id);
+      return {run: [oldRun, timedOut].find(r => r.id === args.runId)};
+    }
     assert.deepEqual(args, { id: job.id });
     if (failRunRead) {
       failRunRead = false;
@@ -36,7 +43,7 @@ panel('job-scheduler', async (action, args) => {
         stdout: '?? demo.txt\n', stderr: 'fixture diagnostic\n', outputTruncated: true
       };
     }
-    return { revision: String(revision), job, nextAt: job.enabled ? nextAt : null, lastRun };
+    return { revision: String(revision), job, previousRuns, nextAt: job.enabled ? nextAt : null, lastRun };
   }
 
   assert.equal(args.revision, String(revision));
@@ -60,6 +67,7 @@ panel('job-scheduler', async (action, args) => {
   const writes = () => calls.filter(call => call.action === 'save-job');
   await wait('#feedback', '当前 WorkrPi 节点尚未提供定时任务服务');
   assert(await $('#new-job').isDisabled());
+  await wait('#owner', '任务归属：工作台');
   listAvailable = true;
   await click('refresh');
   await wait('#empty', '还没有定时任务');
@@ -137,6 +145,29 @@ panel('job-scheduler', async (action, args) => {
   await theme('dark');
   await $('html[data-theme="dark"]').waitFor();
   await snap('run');
+  await wait('#history-note', '只保留最近一次运行');
+  assert(await $('#run-history').isHidden());
+  previousRuns = [timedOut, { ...oldRun, stdout: undefined }];
+  lastRun = { id: 'live', status: 'running' };
+  await click('refresh');
+  await wait('#run-status', '运行中');
+  assert(await $('#history-note').isHidden());
+  await $('#run-history').selectOption('slow');
+  await wait('#run-status', '运行超时');
+  await wait('#run-error', '超过执行时限');
+  await snap('history');
+  assert(await $('#run-output-section').isHidden());
+  await $('#run-history').selectOption('prior');
+  await wait('#run-output', '上一轮的输出');
+  assert(await $('#run').isDisabled());
+  await click('refresh');
+  await wait('#run-output', '上一轮的输出');
+  await $('#run-history').selectOption('');
+  await wait('#run-status', '运行中');
+  assert(await $('#run-output-section').isHidden());
+  lastRun = { id: 'live', status: 'succeeded', stdout: '本轮已完成' };
+  await click('refresh');
+  await wait('#run-output', '本轮已完成');
 
   await click('edit');
   assert.equal(await $('#schedule-type').inputValue(), 'cron');
@@ -166,12 +197,15 @@ panel('job-scheduler', async (action, args) => {
   await wait('#workdir-note', projectDir);
   assert(await $('#cwd').isDisabled());
   assert(await $('html').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await wait('#dir-scope', '只更改执行目录');
   await snap('daily');
   await $('#hour').selectOption('00');
   await $('#minute').selectOption('05');
   await click('save');
   await wait('#detail-schedule', '每天 00:05 · 中国时间');
   await wait('#detail-cwd', projectDir);
+  await wait('#session-note', '临时会话');
+  await wait('#owner', '工作台');
   assert.deepEqual(writes().at(-1).arguments.schedule, { type: 'cron', expression: '5 0 * * *', offset: '+08:00' });
   assert.equal(writes().at(-1).arguments.cwd, projectDir);
   await click('detail-back');
