@@ -6,12 +6,20 @@ Open the project scheduler from the clock icon in WorkrPi's left rail. It appear
 
 ## Install and use
 
-Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.8 requires WorkrPi Desktop 0.1.91 or a compatible newer version. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
+Import the TAR in **Settings → Integrations → Resource Catalog → Plugins**. Review the grants, including the new `node.projects.list` grant in 0.2.5 for registered local project names and paths. Use a local WorkrPi node with `sidebar.tabs` and `node.jobs.*`. Plugin 0.2.9 requires WorkrPi Desktop `>=0.1.94, <0.2.0`. The project dropdown also needs `node.projects.list`. Default and custom directories still work on older job nodes.
 
 1. Select a local project, open the clock panel and create a job.
 2. Daily schedules default to 09:00 China time (UTC+08:00). Choose an hour and minute.
 3. Select the action and working directory. Agent jobs default to a fresh disposable directory. Commands default to the current project directory. For either type, choose a registered project or enter an existing absolute directory. Selecting a project saves its path and keeps the job in its original project.
 4. Enter the prompt or command and save. Open the details to check the next run and directory, run immediately, or pause. Run status and output refresh automatically.
+
+## Task center and reminders
+
+Review the additional `desktop.setUiItems`, `desktop.notify`, `desktop.state.get` and `desktop.state.set` panel grants. The task center shows loaded and enabled schedule counts or the latest observed attempt for the job you inspected. When the panel sees the same queued or running attempt finish, it requests one workbench notice. Reviewing earlier runs does not repeat it. The host may throttle notices. They contain no job titles, instructions or output. You can still manage schedules if publication or reminders fail.
+
+Confirm `background.run`, `background.host.state.get`, `background.host.setUiItems` and `background.host.schedules.summary` separately. Start the project worker from Installed Plugins. Every 15 seconds it checks local counts, the next scheduled time and the latest completed run status, even after the panel closes. Times use UTC. No titles, paths, commands or output are included.
+
+Due reminders check the time last recorded by the panel. Only a confirmed node outcome is shown as a result. Open the clock to run, cancel or edit tasks. Stopping the worker, revoking grants or changing context ends monitoring and leaves scheduling intact.
 
 ## Pause, stop, and delete
 

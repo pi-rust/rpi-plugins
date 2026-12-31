@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "file-compare",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "name": "文件与目录对比",
   "nameEn": "File Compare",
-  "descriptionZh": "对比文件和目录，按共同基准处理三方冲突，经确认后保存到左侧。",
-  "descriptionEn": "Compare files and directories, resolve three-way conflicts and confirm replacement of the left file.",
+  "descriptionZh": "从编辑器、搜索或工具记录选择路径，只读对比历史快照与当前文件，支持目录对比和三方合并。",
+  "descriptionEn": "Pick paths from editor tabs, search results or tool records. Compare a read-only tool snapshot with the saved file, compare folders or merge three files.",
   "engines": {
     "work": ">=0.1.94, <0.2.0"
   },
@@ -35,6 +35,50 @@
       "slot": "file.tree.menu",
       "scope": "project",
       "title": "设为左侧对比路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "compare-tab",
+      "slot": "editor.tab.menu",
+      "scope": "project",
+      "title": "设为左侧对比路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "compare-search",
+      "slot": "file.search.result.actions",
+      "scope": "project",
+      "title": "设为左侧对比路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "compare-tool-file",
+      "slot": "conversation.tool.file.actions",
+      "scope": "project",
+      "title": "设为左侧对比路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "compare-snapshot",
+      "slot": "conversation.tool.snapshot.actions",
+      "scope": "project",
+      "title": "对比工具快照与当前文件",
       "action": {
         "type": "runAction",
         "target": "main"

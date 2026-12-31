@@ -131,6 +131,7 @@
       </div>
     </header>
     <small id="owner">任务归属：当前项目</small>
+    <small id="reminder" hidden role="status"></small>
     <p id="feedback" class="feedback" role="status">正在连接桌面调度服务…</p>
 
     <section id="list" class="view stack" aria-label="任务列表">
@@ -277,6 +278,80 @@
     let selectedRun, confirmation;
     let pollTimer, polling = false, pollFailed = false;
 
+    const reminderKey = 'schedule-reminder-v1';
+    let reminderVersion = 0, requestVersion = 0;
+    const validTime = value => value == null || (typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)));
+
+    function publish(label) {
+      if (!port) return;
+      const items = label ? [{id:'schedule-state', component:{kind:'badge', label}}] : [];
+      call('publish', {items}).catch(() => {});
+    }
+
+    // Only the earliest scheduled time crosses into project background state.
+    async function syncReminder(nextAt) {
+      const version = ++reminderVersion;
+      const value = {checkedAt:Date.now(), nextAt};
+      const current = () => port && version === reminderVersion;
+      try {
+        const state = await call('read-reminder', {key:reminderKey});
+        if (!current()) return;
+        if (!Number.isSafeInteger(state?.revision) || state.revision < 0 ||
+            (state.found !== false && (state.found !== true || !Number.isSafeInteger(state.value?.checkedAt) ||
+              state.value.checkedAt > value.checkedAt || (state.value.nextAt !== null && !Number.isSafeInteger(state.value.nextAt))))) {
+          throw Error();
+        }
+        if (nextAt !== null || state.value?.nextAt != null) {
+          const result = await call('save-reminder', {key:reminderKey, revision:state.revision, value});
+          if (!current()) return;
+          if (result?.revision !== state.revision + 1) throw Error();
+          const saved = await call('read-reminder', {key:reminderKey});
+          if (!current()) return;
+          if (saved?.found !== true || saved.revision !== result.revision || saved.value?.checkedAt !== value.checkedAt ||
+              saved.value.nextAt !== nextAt) throw Error();
+        }
+        if (current()) $('reminder').hidden = true;
+      } catch {
+        if (!current()) return;
+        $('reminder').textContent = '后台提醒未同步，请刷新核对计划时间。';
+        $('reminder').hidden = false;
+      }
+    }
+
+    function publishList(sync = true) {
+      const enabled = snapshot.jobs.filter(job => job.enabled);
+      publish(`${snapshot.nextCursor ? '已加载' : '共'} ${snapshot.jobs.length} 项 · 启用 ${enabled.length} 项`);
+      if (!sync) return;
+      const times = enabled.filter(job => job.nextAt != null).map(job => Date.parse(job.nextAt));
+      // Do not present a partial list as the entire project's next scheduled time.
+      syncReminder(!snapshot.nextCursor && times.length ? Math.min(...times) : null);
+    }
+
+    async function readDetail(id) {
+      const next = await call('get-job', {id});
+      const run = next?.lastRun;
+      if (next?.job?.id !== id || typeof next.job.enabled !== 'boolean' || !validTime(next.nextAt) ||
+          (run != null && (typeof run.id !== 'string' || !run.id || typeof run.status !== 'string' ||
+           !Object.hasOwn(statusLabels, run.status)))) throw Error('任务或运行记录异常，请刷新核对。');
+      return next;
+    }
+
+    function observeDetail(next) {
+      const run = next.lastRun;
+      const finished = run && detail?.job.id === next.job.id && runActive() &&
+        detail.lastRun.id === run.id && !runActive(next);
+      renderDetail(next);
+      const item = snapshot?.jobs.find(job => job.id === next.job.id);
+      if (item && snapshot.revision === next.revision && item.enabled === next.job.enabled && item.nextAt !== next.nextAt) {
+        item.nextAt = next.nextAt;
+        renderList();
+        publishList();
+      }
+      publish(`最近查看 · ${next.job.enabled ? '计划启用' : '计划暂停'} · ${run ? statusLabels[run.status] : '尚未运行'}`);
+      if (finished) call('notify', {text:`定时任务 · ${statusLabels[run.status]}，请在时钟面板查看记录。`}).catch(() => {});
+    }
+
     function dailyTime(schedule) {
       if (schedule?.type !== 'cron' || schedule.offset !== dailyOffset) return null;
       const match = /^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/.exec(schedule.expression);
@@ -345,7 +420,7 @@
 
     function schedulePoll() {
       clearTimeout(pollTimer);
-      if (screen === 'detail' && !document.hidden && !busy && !polling && !pollFailed &&
+      if (port && screen === 'detail' && !document.hidden && !busy && !polling && !pollFailed &&
           (runActive() || detail?.nextAt)) {
         const untilDue = Date.parse(detail.nextAt) - Date.now();
         const delay = runActive() ? 2000 : Math.min(60000, Math.max(3000, untilDue + 500));
@@ -354,14 +429,15 @@
     }
 
     async function pollRun() {
-      const current = detail;
-      const isCurrent = () => screen === 'detail' && !busy && detail === current;
+      const current = detail, version = requestVersion;
+      const isCurrent = () => port && version === requestVersion && screen === 'detail' && !busy && detail === current;
       polling = true;
       try {
-        const next = await call('get-job', { id: current.job.id });
-        if (isCurrent()) renderDetail(next);
+        const next = await readDetail(current.job.id);
+        if (isCurrent()) observeDetail(next);
       } catch (error) {
         if (isCurrent()) {
+          publish(null);
           pollFailed = true;
           feedback(`自动刷新失败。点击「刷新」可重试。${error.message}`, true);
         }
@@ -373,6 +449,7 @@
 
     async function perform(task, { write = false, loading = '正在读取任务…' } = {}) {
       if (!port || busy) return;
+      ++requestVersion;
       busy = true;
       updateControls();
       schedulePoll();
@@ -380,6 +457,8 @@
       try {
         feedback(await task());
       } catch (error) {
+        publish(null);
+        ++reminderVersion;
         const message = error instanceof Error ? error.message : String(error);
         const unsupported = !snapshot && message.includes('unsupported by node components');
         feedback(unsupported ? '当前 WorkrPi 节点尚未提供定时任务服务。' :
@@ -393,6 +472,7 @@
 
     function call(action, args) {
       return new Promise((resolve, reject) => {
+        if (!port) return reject(Error('面板已关闭。'));
         if (new TextEncoder().encode(JSON.stringify(args)).length > 16384) {
           reject(new Error('任务内容超过面板可提交的 16 KiB，请缩短提示词或参数。'));
           return;
@@ -461,12 +541,19 @@
     async function loadList(append = false) {
       const args = append ? { cursor: snapshot.nextCursor } : {};
       const page = await call('list-jobs', args);
+      if (!Array.isArray(page?.jobs) || page.jobs.some(job => typeof job?.id !== 'string' || !job.id ||
+          typeof job.enabled !== 'boolean' || !validTime(job.nextAt))) {
+        throw Error('计划列表异常，请刷新核对。');
+      }
       if (append && page.revision !== snapshot.revision) {
         await loadList();
         return '任务列表已更新，请重新加载更多。';
       }
-      snapshot = append ? { ...page, jobs: [...snapshot.jobs, ...page.jobs] } : page;
+      const jobs = append ? [...snapshot.jobs, ...page.jobs] : page.jobs;
+      if (new Set(jobs.map(job => job.id)).size !== jobs.length) throw Error('计划列表重复，请刷新核对。');
+      snapshot = {...page, jobs};
       renderList();
+      publishList();
     }
 
     function renderDetail(next) {
@@ -523,7 +610,7 @@
     }
 
     async function openDetail(id, focus = false) {
-      renderDetail(await call('get-job', { id }));
+      observeDetail(await readDetail(id));
       pollFailed = false;
       confirmation = undefined;
       show('detail');
@@ -702,6 +789,7 @@
     $('detail-back').onclick = () => {
       confirmation = undefined;
       show('list');
+      publishList(false);
       feedback();
       const button = Array.from($('jobs').querySelectorAll('button')).find(button => button.dataset.job === detail.job.id);
       (button ?? $('new-job')).focus();
@@ -755,6 +843,8 @@
     $('run').onclick = () => perform(async () => {
       const { job, revision } = detail;
       const { runId } = await mutation('run-job', { id: job.id, revision });
+      if (typeof runId !== 'string' || !runId) throw Error('未确认运行编号');
+      publish('已收到运行编号 · 等待核对状态');
       pollFailed = false;
       selectedRun = undefined;
       renderDetail({ ...detail, lastRun: { id: runId, status: 'queued' } });
@@ -791,7 +881,7 @@
       updateControls();
       let stage = 'check';
       const read = async () => {
-        const current = await call('get-job', { id });
+        const current = await readDetail(id);
         if (current.revision !== revision || (current.lastRun?.id ?? null) !== runId) {
           stage = 'changed';
           throw new Error();
@@ -822,7 +912,7 @@
           if (runActive(current)) throw new Error();
         }
         if (!remove) {
-          renderDetail(current);
+          observeDetail(current);
           pollFailed = false;
           return current.lastRun?.status === 'cancelled' ? '本轮已停止，计划设置未变。' : '本轮已结束。';
         }
@@ -899,6 +989,17 @@
       perform(() => loadList());
       loadProjects();
     }
+    window.addEventListener('pagehide', () => {
+      clearTimeout(connectTimeout);
+      clearTimeout(pollTimer);
+      window.removeEventListener('message', connect);
+      port?.close();
+      port = null;
+      for (const request of pending.values()) {
+        clearTimeout(request.timeout);
+      }
+      pending.clear();
+    }, {once:true});
     document.addEventListener('visibilitychange', schedulePoll);
     window.addEventListener('message', connect);
     parent.postMessage({ type: 'rpi-component-ready', protocol: 1 }, '*');

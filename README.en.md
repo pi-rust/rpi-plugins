@@ -10,6 +10,8 @@ Source repository for WorkrPi desktop plugins. Each directory under `plugins/<na
 
 [File Compare](plugins/file-compare/README.en.md) · [Markdown Preview](plugins/markdown-preview/README.en.md) · [JSON / YAML Toolkit](plugins/data-toolbox/README.en.md) · [Requirement Polisher](plugins/requirement-polisher/README.en.md)
 
+[Twelve integration candidates and permissions (Chinese)](docs/OFFICIAL_PLUGINS.md) · [rpi-browser 0.5.0](plugins/rpi-browser/README.en.md)
+
 ## Plugin showcase
 
 ### Agent Flow
@@ -30,7 +32,7 @@ Source repository for WorkrPi desktop plugins. Each directory under `plugins/<na
 
 ## Scheduled tasks
 
-`job-scheduler` 0.2.2 is a desktop preview. The clock opens the panel. Creating and running jobs requires local scheduling support in the WorkrPi node. [Scheduled Tasks guide](plugins/job-scheduler/README.en.md)
+`job-scheduler` 0.2.9 · WorkrPi `>=0.1.94, <0.2.0` The node confirms outcomes. A separately authorized project worker can continue monitoring after the panel closes. [Scheduled Tasks guide](plugins/job-scheduler/README.en.md)
 
 The foreground rpi scheduler can run local commands and prompts on a cron schedule, at fixed intervals, or at a specified time. [Scheduler guide](crates/rpi-cron/README.en.md)
 

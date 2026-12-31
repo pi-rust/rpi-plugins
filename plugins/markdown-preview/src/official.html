@@ -193,6 +193,23 @@ async function search() {
   }));
   message('找到 '+paths.length+' 个文档'+(truncated?'，结果已截断，请缩小范围。':''));
 }
+async function prefill(){
+  let touched=false;
+  const mark=()=>{touched=true};
+  for(const type of ['input','click','keydown'])addEventListener(type,mark,true);
+  const event=await call('take').catch(()=>undefined);
+  for(const type of ['input','click','keydown'])removeEventListener(type,mark,true);
+  if(touched||busy||file||event===null)return;
+  const ctx=event?.context;
+  const source=(event?.action==='preview'&&event.slot==='markdown.preview.actions'&&ctx?.kind==='markdown')||
+    (event?.action==='editor'&&event.slot==='editor.preview.providers'&&ctx?.kind==='editor');
+  if(!source||!validPath(ctx.path)||!/\.(md|mdown|markdown)$/i.test(ctx.path)){
+    if(event!==undefined)$('path').value='';
+    message('未取得允许的 Markdown 路径，请检查授权或手动输入。',true);return;
+  }
+  $('path').value=ctx.path;
+  message('已预填路径。请核对后读取磁盘文件，不包含未保存的编辑。');
+}
 function start() {
   $('path').oninput=clear;
   $('path').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)run(openDoc)};
@@ -248,5 +265,6 @@ function start() {
   addEventListener('scroll',()=>{$('top').hidden=scrollY<250});
   $('top').onclick=()=>scrollTo(0,0);
   message('输入相对路径读取，或输入部分文件名查找。');
+  prefill();
 }
 </script>

@@ -15,6 +15,7 @@ label{display:grid;gap:5px}
 </style>
 <header><h1>提示词管理</h1><button id="reload">重新加载</button></header>
 <div id="project"></div>
+<small id="candidates" role="status"></small>
 <p id="message" role="status">正在连接…</p>
 <main id="library" hidden>
   <section class="stack">
@@ -81,7 +82,68 @@ async function read(k){
   if (r?.found!==true) throw Error('读取失败，请重新加载。');
   return validate(r.value);
 }
+// Only the favorite name leaves the panel. Reconstruct the ID from the freshly loaded library.
+function favorites(){
+  const results=[];
+  for(const [index,item] of store.items.entries()){
+    if(!item.favorite) continue;
+    const v=item.versions[0];
+    let title=v.title.replace(/[\u0000-\u001f\u007f-\u009f]/gu,' ').trim();
+    if(!title) continue;
+    if(bytes(title)>120){
+      const chars=Array.from(title);
+      while(bytes(chars.join(''))>117) chars.pop();
+      title=chars.join('')+'…';
+    }
+    const id=`prompt-${store.revision}-${index}-${v.time}`;
+    results.push({index,result:{id,title,category:'收藏提示词'}});
+    if(results.length===64) break;
+  }
+  return results;
+}
+let publication=0, touched=false, hasCandidates=false;
+async function publish(){
+  const token=++publication;
+  const results=store?favorites().map(entry=>entry.result):[];
+  const items=results.length?[{id:'prompts',results}]:[];
+  $('candidates').textContent='';
+  if(!results.length&&!hasCandidates)return;
+  hasCandidates=true;
+  try {
+    const reply=await call('publish',{items});
+    if(token!==publication)return;
+    if(reply?.count!==items.length)throw Error();
+    hasCandidates=!!results.length;
+    if(results.length)$('candidates').textContent=`全局搜索可查找 ${results.length} 个收藏名称。`;
+  } catch {
+    if(token===publication)$('candidates').textContent='搜索候选未确认更新，请检查授权或重新打开面板。';
+  }
+}
+async function take(n){
+  const event=await call('take').catch(()=>undefined);
+  if(n!==epoch||working||touched||!store||event===null)return;
+  const ctx=event?.context;
+  if(event?.action==='quick'&&event.slot==='workspace.quickpick.providers'&&
+      ctx?.kind==='outlet'&&ctx.instance===null){
+    $('filter').value='star';library();$('search').focus();return;
+  }
+  if(event?.action==='prompts'&&event.slot==='workspace.search.providers'&&ctx?.kind==='search'){
+    if(ctx.id==='prompts'){$('search').focus();return}
+    const hit=favorites().find(entry=>entry.result.id===ctx.id);
+    if(hit){use(hit.index);return}
+    message('收藏候选已失效，请重新选择。',true);return;
+  }
+  if(event?.action==='selection'&&event.slot==='composer.selection.actions'&&ctx?.kind==='draftSelection'&&
+      [ctx.start,ctx.end,ctx.revision].every(x=>Number.isSafeInteger(x)&&x>=0)&&
+      typeof ctx.text==='string'&&ctx.text.trim()&&bytes(ctx.text)<=4096&&ctx.end-ctx.start===bytes(ctx.text)){
+    edit(-1);$('body').value=ctx.text;
+    message('已预填选区，请核对敏感内容并手动保存。');return;
+  }
+  message('未取得有效操作，请检查授权、选区大小或手动选择模板。',true);
+}
 function clear() {
+  ++publication;
+  $('candidates').textContent='';
   for (const id of ['body','title','search']) $(id).value='';
   for (const id of ['list','fields','name','preview','revisions']) $(id).replaceChildren();
   $('filter').value='all';
@@ -103,10 +165,12 @@ async function run(fn) {
   catch(e) { if (n===epoch) message(e.message,true); }
   finally { if(n===epoch) {working=false;controls()} }
 }
-async function load(w) {
+async function load(w,initial=false) {
   const n=++epoch;
+  const previous=!!store;
   key=project(w);
   clear();
+  if(previous)publish();
   view='library';
   $('project').textContent=w?.project?.name||'';
   working=false;
@@ -117,8 +181,9 @@ async function load(w) {
   }
   await run(async()=>{
     const data=await read(key);
-    if(n===epoch) {store=data; library()}
+    if(n===epoch) {store=data; library(); publish()}
   });
+  if(initial&&n===epoch&&store)take(n);
 }
 async function current(n) {
   const result=await call('workspace',{subscribe:true});
@@ -143,6 +208,7 @@ async function recover(n){
   if(n!==epoch) return;
   const body=$('body').value, title=$('title').value.trim();
   store=fresh;
+  publish();
   edit(-1);
   $('body').value=body;
   const name=title+' 副本';
@@ -164,6 +230,7 @@ async function commit(items,n) {
     throw Error('回读与保存内容不一致，可能发生并发修改。请先保留编辑内容。');
   }
   store=value;
+  publish();
   library();
   message('已保存到本机。');
 }
@@ -255,15 +322,16 @@ function use(i) {
   }));
   controls();
 }
-function refresh() {
+function refresh(initial=false) {
   const n=epoch;
   run(async()=>{
     const result=await call('workspace',{subscribe:true});
-    if(n===epoch) await load(result.value);
+    if(n===epoch) await load(result.value,initial);
   });
 }
 function start(){
-  $('reload').onclick=refresh;
+  for(const type of ['input','click','change'])addEventListener(type,()=>{touched=true},true);
+  $('reload').onclick=()=>refresh();
   $('search').oninput=$('filter').onchange=library;
   $('create').onclick=()=>edit(-1);
   $('save').onclick=()=>run(save);
@@ -276,12 +344,16 @@ function start(){
   $('insert').onclick=()=>run(async n=>{
     await check(n);
     if(n!==epoch) return;
-    await draft($('preview').textContent);
-    if(n===epoch) {library();message('已写入当前草稿，请核对后发送。')}
+    const text=$('preview').textContent;
+    if(!text.trim()||bytes(text)>4096)throw Error('草稿须为 1–4096 字节。');
+    const result=await call('draft',{text});
+    if(n!==epoch)return;
+    if(result?.inserted!==true)throw Error('未确认写入，请检查当前草稿。');
+    library();message('已写入当前草稿，请核对后发送。');
   });
   addEventListener('panelstate',({detail})=>{
     if(detail.field==='workspace' && project(detail.value)!==key) load(detail.value);
   });
-  refresh();
+  refresh(true);
 }
 </script>

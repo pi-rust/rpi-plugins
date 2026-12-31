@@ -8,7 +8,7 @@ const contents={
 };
 let draft, race=false, denied=false, over=false;
 const sha=text=>createHash('sha256').update(text).digest('hex');
-let selection=null;
+let selection=null, pendingRead, readDenied=false;
 panel('file-compare',(action,args)=>{
   if(action==='takeSelection'){
     assert.deepEqual(args,{});
@@ -33,6 +33,8 @@ panel('file-compare',(action,args)=>{
     return {saved:true,sha256:sha(args.content)};
   }
   assert.equal(action,'read');
+  if(readDenied)throw Error('permission revoked');
+  if(pendingRead)return pendingRead;
   const text=contents[path];
   if(text==null)throw Error('unavailable');
   const cut=path.endsWith('config')&&!offset;
@@ -41,8 +43,8 @@ panel('file-compare',(action,args)=>{
     sha256:createHash('sha256').update(text+(race&&offset?'x':'')).digest('hex')};
 },async ({page,$,wait,click,snap,calls,mount})=>{
   let mounts=0;
-  async function ready(left='', mode='file'){
-    await $('#compare:enabled').waitFor();
+  async function ready(left='', mode='file',snapshotMode=false){
+    await $(snapshotMode?'#compareCurrent:enabled':'#compare:enabled').waitFor();
     const frame=page.frames().find(f=>f.parentFrame());
     await frame.waitForFunction(()=>pending.size===0);
     assert.equal(await $('#left').inputValue(),left);
@@ -136,4 +138,54 @@ panel('file-compare',(action,args)=>{
   await click('compare');
   await wait('#target','超过保存上限');
   assert(await $('#save').isDisabled());
+
+  const snapshot={slot:'conversation.tool.snapshot.actions',action:'compare-snapshot',
+    context:{kind:'toolSnapshot',path:'old/config',text:'<img>历史\n',truncated:false}};
+  const tab={slot:'editor.tab.menu',action:'compare-tab',context:{kind:'editor',path:'old/config'}};
+  const search={slot:'file.search.result.actions',action:'compare-search',context:{kind:'outlet',instance:'old/config'}};
+  const tool={...search,slot:'conversation.tool.file.actions',action:'compare-tool-file'};
+  mounts=calls.length;
+  for(selection of [tab,search,tool]){
+    await mount();await ready('old/config');assert(await $('#snapshot').isHidden());
+  }
+  for(selection of [{...tab,context:file.context},{...tool,action:search.action},
+      {...search,context:{kind:'outlet',instance:'~/file'}},{...tool,context:{kind:'outlet',instance:'foo/../file'}},
+      {...snapshot,context:tool.context},{...snapshot,slot:tool.slot},{...snapshot,action:tool.action},
+      ...[{kind:'outlet'},{text:null},{text:'汉'.repeat(5462)},{truncated:1},{path:'.git/config'},
+        {path:'../config'},{path:'/etc/file'},{path:'src\\file'},{path:'C:/file'},{path:'a\u0085b'}]
+        .map(change=>({...snapshot,context:{...snapshot.context,...change}}))]){
+    await mount();await ready();assert(await $('#snapshot').isHidden());
+  }
+  selection=new Promise(resolve=>{reply=resolve});
+  await mount();await $('#compare:enabled').waitFor();
+  await $('#right').fill('manual');reply(snapshot);
+  await page.frames().find(f=>f.parentFrame()).waitForFunction(()=>pending.size===0);
+  assert(await $('#snapshot').isHidden());assert.equal(await $('#right').inputValue(),'manual');
+  assert.equal(calls.length,++mounts);
+  selection=snapshot;
+  await mount();await ready('','file',true);
+  await wait('#snapshotText','<img>历史');
+  assert.equal(await $('#snapshot img').count(),0);
+  assert(await $('#mode').isHidden());assert(await $('#save').isDisabled());
+  readDenied=true;
+  await click('compareCurrent');await wait('#message','permission revoked');
+  assert(await $('#result').isHidden());await wait('#snapshotText','历史');
+  readDenied=false;
+  pendingRead=new Promise(resolve=>{reply=resolve});
+  await click('compareCurrent');await click('stop');
+  reply({content:'late',sha256:sha('late'),nextOffset:null});pendingRead=null;
+  await wait('#message','读取已停止');assert(await $('#result').isHidden());
+  await click('compareCurrent');await wait('.line.minus','历史');await wait('#lines','line=1');
+  assert(await $('#prepare').isHidden());assert(await $('#save').isHidden());
+  assert(calls.slice(mounts).every(c=>c.action==='read'&&c.arguments.path==='old/config'));
+  await click('discard');assert(await $('#snapshot').isHidden());assert(await $('#result').isHidden());
+  assert.equal(await $('#snapshotText').textContent(),'');assert(await $('#mode').isVisible());
+  mounts=calls.length;
+  selection={...snapshot,context:{...snapshot.context,text:'a'.repeat(16384),truncated:true}};
+  await mount();await ready('','file',true);await wait('#snapshotInfo','已截断');
+  await click('compareCurrent');await wait('#counts','仅比较可见片段');
+  mounts=calls.length;
+  selection={...snapshot,context:{...snapshot.context,text:''}};
+  await mount();await ready('','file',true);await wait('#snapshotInfo','0 字节');
+  await click('compareCurrent');await wait('#counts','新增 3 · 删除 0');
 }).catch(err=>{console.error(err);process.exitCode=1});

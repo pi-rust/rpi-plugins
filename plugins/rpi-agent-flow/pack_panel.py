@@ -1,4 +1,4 @@
-"""Build Agent Flow with its native extension (--full) or reproduce older panels."""
+"""Build Agent Flow with its native extension (--full) or a panel-only profile."""
 import argparse
 import json
 import os
@@ -257,10 +257,10 @@ def build_desk(panel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     profile = parser.add_mutually_exclusive_group()
-    profile.add_argument('--compat', action='store_true', help='keep Bots in memory on stock WorkrPi 0.1.59')
+    profile.add_argument('--compat', action='store_true', help='keep Bots in memory without storage permissions')
     profile.add_argument('--project', action='store_true', help='use generic project actions and local session APIs')
     profile.add_argument('--full', action='store_true', help='full team workflow with native session controls')
-    profile.add_argument('--full-054', action='store_true', help='reproduce the 0.54.0 archive')
+    profile.add_argument('--full-054', action='store_true', help='build the 0.54 profile with session controls')
     profile.add_argument('--enhanced', action='store_true', help='include the native worktree controls')
     profile.add_argument('--portable', action='store_true', help='use only generic desktop capabilities')
     parser.add_argument('--sidebar', action='store_true', help='portable build for hosts with sidebar.tabs')
@@ -279,24 +279,20 @@ def main():
     if args.extension and not teamwork:
         parser.error('--extension requires --full')
     manifest.pop('screenshotCapture')
-    assert manifest['version'] == '0.2.52', 'allocate fresh panel-only versions'
-    if args.compat:
-        manifest['engines']['work'] = '>=0.1.59, <0.2.0'
+    assert manifest['version'] == '0.2.53', 'allocate fresh panel-only versions'
     if full or args.project:
-        manifest['version'] = '0.52.0' if native else '0.3.10'
+        manifest['version'] = '0.52.1' if native else '0.3.11'
         if args.full:
-            manifest['version'] = '0.55.0' if teamwork else '0.54.0'
-            manifest['engines']['work'] = '>=0.1.72, <0.2.0' if teamwork else '>=0.1.71, <0.2.0'
+            manifest['version'] = '0.55.1' if teamwork else '0.54.1'
         if args.portable:
-            manifest['version'] = '0.53.1' if args.sidebar else '0.53.0'
-            manifest['engines']['work'] = '>=0.1.72, <0.2.0' if teamwork else '>=0.1.71, <0.2.0'
+            manifest['version'] = '0.53.3' if args.sidebar else '0.53.2'
         for location, slot in [('create', 'project.create.actions'), ('menu', 'project.row.menu')]:
             manifest['contributions'].append({
                 'type': 'ui', 'id': f'bots-{location}', 'slot': slot,
                 'title': '新建 Bot', 'scope': 'project', 'action': {'type': 'openPanel', 'target': 'bots'},
             })
     else:
-        manifest['version'] = '0.2.51' if args.compat else '0.2.50'
+        manifest['version'] = '0.2.55' if args.compat else '0.2.54'
     with tempfile.TemporaryDirectory(prefix='rpi-agent-flow-') as tmp:
         root = Path(tmp)
         shutil.copytree(PLUGIN / 'panels', root / 'panels')

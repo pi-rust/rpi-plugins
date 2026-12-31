@@ -2,7 +2,12 @@
 
 [中文](README.md)
 
-[Download 0.2.1 preview](https://github.com/pi-rust/rpi-plugins/releases/download/prompt-manager-v0.2.1-preview/prompt-manager-0.2.1.tar) for local projects on WorkrPi 0.1.x starting at 0.1.61. Import the TAR from the installed plugins tab in the resource catalog.
+Version 0.2.2 requires a local project and WorkrPi `>=0.1.94, <0.2.0`. Import the TAR from the installed plugins tab in the resource catalog. The existing four grants cover workspace observation, local storage reads and writes, and appending to the current draft.
+
+Open the library from the project tree, composer context list or input menu. Review these two additional local grants separately on upgrade. Manual use from the project tree remains available if you decline them.
+
+- `desktop.takeUiAction` delivers a single action. Right-click a draft selection of up to 4096 UTF-8 bytes to prefill a new template. Review and save it manually. The quick picker opens favorites. Selecting a global search result opens a preview by ID. Pick again if the result expired. Search terms stay in the host.
+- `desktop.setUiItems` lets the panel publish up to 64 favorite names for the current project to host search. Titles are shortened to fit 120 UTF-8 bytes. Keep sensitive information out of titles. Bodies, prior versions and variable values are excluded. Closing the panel or switching projects invalidates the previous results.
 
 Open 提示词管理 in the project tree. Create a prompt such as “Review {{module}} and propose {{count}} tests”. Fill the variables and inspect the preview before inserting it into a draft. Only you send the message.
 

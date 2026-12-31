@@ -2,7 +2,7 @@
 
 [路线图](ROADMAP.md) · [分阶段验收](ROADMAP_TASKS.md) · [复测步骤](../tests/official/README.md)
 
-本轮共 **13 个本地候选包**，项目测试、文件与目录对比、SQLite 查询为 0.2.2，其余为 0.2.1。按下表顺序验收。浏览器助手和 Agent 协作沿用各自的在研任务，不在本批交付中。表中列出候选包当前范围与下一项上线前检查。暂不默认安装或发布。
+当前桌面模板回归覆盖下表 14 款插件。第五轮另按跨类型组合验收 12 款独立插件，两组有交集。每个插件的最低版本与授权以候选包的 `plugin.json`、`panels/component.json` 和依赖索引为准。
 
 | 顺序 | 插件 | 已实现的主要流程 | 生产验收重点 |
 | --- | --- | --- | --- |
@@ -19,12 +19,32 @@
 | 11 | [托管平台审查](../plugins/forge-review/README.md) | GitHub / GitLab 链接解析、Issue、PR / MR、头提交校验与 CI 摘要 | 用获准的测试仓库核对 gh、glab、私有库权限、限流、无流水线和提交变化。无远端写操作 |
 | 12 | [日志诊断](../plugins/log-diagnostics/README.md) | 逐行 JSON、过滤与上下文、基线复测、限时跟踪、统计草稿 | 核对真实日志轮转、混合语言、凭据样本和面板隐藏时停止 |
 | 13 | [项目知识库](../plugins/project-knowledge/README.md) | 宿主检索、选行、问题与引用草稿、摘要复核、过期引用重新定位 | 验证检索截断、引用失效、切换项目。未引入后台索引服务 |
+| 14 | [网页摘录](../plugins/rpi-browser/README.md) | 从工作台浏览器入口领取可见选区、按需查看页面信息和截图、追加引用到草稿 | 核对切换站点、过期、拒权及手动接管；标准版不启动专用 Chromium 容器 |
+
+## 第五轮联动候选
+
+需要包含增量展示、搜索引用和关联事件的 WorkrPi `>=0.1.94, <0.2.0`。这些版本是本地候选，未推送或发布。安装时逐项核对新增权限。升级被拒绝后应保留旧版。项目后台需单独启动，停止后台不会撤销已由节点受理的任务。示例包不包含用户数据和授权。
+
+| 插件 | 版本 | 验收路径 |
+|---|---|---|
+| [token-usage](../plugins/token-usage/README.md) | 2.1.3 | 授权本机分组和增量更新，查看会话行费用、分组与图表。依赖全局 rpi-context ^0.2.0 |
+| [session-trace](../plugins/session-trace/README.md) | 0.2.2 | 从消息、工具和回合定位调用链 |
+| [project-runner](../plugins/project-runner/README.md) | 0.2.3 | 从任务中心查看真实检查状态，手动启动检查 |
+| [file-compare](../plugins/file-compare/README.md) | 0.2.3 | 从文件树、编辑器、搜索结果和读取快照发起对比 |
+| [project-knowledge](../plugins/project-knowledge/README.md) | 0.2.2 | 手动保存消息引用并关联项目文档 |
+| [git-workbench](../plugins/git-workbench/README.md) | 0.2.2 | 从提交、分支和冲突文件定位变更 |
+| [requirement-polisher](../plugins/requirement-polisher/README.md) | 0.1.2 | 从右键菜单或选区预填，确认后才分析 |
+| [prompt-manager](../plugins/prompt-manager/README.md) | 0.2.2 | 从输入区和快速选择器打开模板，搜索收藏项 |
+| [rpi-agent-flow](../plugins/rpi-agent-flow/README.md) | 0.2.53 | 查看子任务、目标回执及计划，基础包包含本机扩展 |
+| [job-scheduler](../plugins/job-scheduler/README.md) | 0.2.9 | 核对任务中心、运行结果、后台摘要和提醒 |
+| [markdown-preview](../plugins/markdown-preview/README.md) | 0.2.2 | 从文档、代码块和图表打开预览 |
+| [rpi-browser](../plugins/rpi-browser/README.md) | 0.5.0 | 网页选区、站点信息及手动截图 |
 
 ## 使用与权限
 
 在 WorkrPi 资源目录导入单项 TAR，先核对对应 SHA-256 和授权，在本机项目树打开。项目树入口从 WorkrPi 0.1.60 开始提供。请按 `plugin-dependencies.json` 中每个插件的 `engines.work` 选择桌面版本。请先在隔离项目使用，不要放入生产凭据。
 
-0.2.2 的三个插件要求 WorkrPi `>=0.1.94, <0.2.0`。从项目树打开后，SQLite 查询位于中央工作区，文件与目录对比位于编辑器页签，项目测试位于底部面板。文件与目录对比新增本机 `desktop.takeUiAction` 授权，文件树右键菜单只预填路径。WorkrPi 0.1.60–0.1.93 请继续使用对应的 `<插件 ID>-v0.2.1-preview` 右栏版本。
+SQLite 查询 0.2.2、项目测试及文件与目录对比 0.2.3 要求 WorkrPi `>=0.1.94, <0.2.0`。从项目树打开后，SQLite 查询位于中央工作区，文件与目录对比位于编辑器页签，项目测试位于底部面板。文件与目录对比新增本机 `desktop.takeUiAction` 授权，文件树右键菜单只预填路径。WorkrPi 0.1.60–0.1.93 请继续使用对应的 `<插件 ID>-v0.2.1-preview` 右栏版本。
 
 第 8–11 项为面板加随包 Skill。面板仅写入可审阅的草稿。用户手动发送后，会话需要已启用的技能、read 与 bash 授权及所列依赖，操作结果在会话中返回。参数与结果可能交给模型。面板权限不约束会话工具，项目作用域仅限面板入口。全局安装的技能可能被其他项目发现，移除插件后请独立核对保留的资源。没有合适的会话或授权时停止。
 

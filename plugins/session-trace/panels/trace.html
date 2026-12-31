@@ -102,6 +102,7 @@ pre { padding: 9px; margin: 0; background: var(--card); border: 1px solid var(--
   <button id="refresh" class="action" type="button" disabled>刷新</button>
 </header>
 <div class="source-view" id="history-view">
+  <p id="origin" class="status" hidden></p>
   <p id="status" class="status" role="status">正在连接 WorkrPi…</p>
   <div class="layout" id="layout" hidden>
     <nav class="trace" aria-label="调用树">
@@ -153,6 +154,7 @@ let pending;
 let bridgeQueue = Promise.resolve();
 let source = 'history';
 let historyLoading = false;
+let originTarget;
 let historyScrollPending = false;
 let historyTurnCount = 0;
 let messages = [];
@@ -180,7 +182,7 @@ function setStatus(text, error = false) {
 
 function callBridge(action, args, isCurrent = () => true) {
   const call = bridgeQueue.then(() => {
-    if (!isCurrent()) return;
+    if (!port || !isCurrent()) return;
     return new Promise((resolve, reject) => {
       const id = String(++sequence);
       const timer = setTimeout(() => {
@@ -207,6 +209,12 @@ function connect(event) {
   clearTimeout(connectTimer);
   window.removeEventListener('message', connect);
   port = event.ports[0];
+  window.addEventListener('pagehide', () => {
+    clearTimeout(pending?.timer);
+    pending = undefined;
+    port.close();
+    port = undefined;
+  }, {once:true});
   port.onmessage = ({ data }) => {
     if (data?.type === 'theme') {
       const root = document.documentElement;
@@ -228,20 +236,70 @@ function connect(event) {
     else request.resolve(data.value);
   };
   $('langfuse-source').disabled = false;
-  void load(false);
+  void load(false, true);
 }
 
-async function load(older) {
+// Static decorations carry no context. Trace access stays separately gated.
+function readTarget(invocation) {
+  const { action, slot, context: c } = invocation || {};
+  const valid = value => typeof value === 'string' && value.length && value.length <= 1024 && !/[\x00-\x1f]/.test(value);
+  if (action === 'trace-tool' && slot === 'conversation.tool.actions' && c?.kind === 'tool' &&
+      valid(c.callId) && valid(c.name) && valid(c.status)) return c;
+  if (action === 'trace-message' && slot === 'conversation.message.footer' && c?.kind === 'message' &&
+      valid(c.row) && ['user', 'assistant'].includes(c.role)) return c;
+  if (action === 'trace-turn' && slot === 'conversation.turn.summary' && c?.kind === 'turn' && valid(c.row) &&
+      [c.calls, c.failed, c.files].every(n => Number.isSafeInteger(n) && n >= 0) && c.failed <= c.calls) return c;
+}
+
+function matchTarget(c) {
+  const matches = [];
+  for (const { node, turn } of rows.values()) {
+    const id = node.entry?.id;
+    const callId = node.call?.id ?? node.entry?.callId;
+    if (c.kind === 'tool') {
+      if (node.kind === 'tool' && c.callId === callId && c.name === node.title) matches.push(node);
+      continue;
+    }
+    // Only durable transcript keys can identify a trace entry. Numeric page
+    // indices and streaming row numbers are not stable identities.
+    const durable = typeof id === 'string' && id;
+    const hit = (durable && node.kind === 'turn' && c.row === `user/${id}`) ||
+      (durable && node.kind === 'model' && (/^text\/(.*)-text-\d+$/.exec(c.row)?.[1] === id ||
+        (node.failed && c.row === `failure/${id}`))) ||
+      (node.kind === 'tool' && callId && [ `tool/${callId}`, `activity/tool/${callId}` ].includes(c.row));
+    if (hit && c.kind === 'turn') matches.push(turn);
+    else if (hit && node.entry?.role === c.role) matches.push(node);
+  }
+  return matches.length === 1 ? matches[0].key : null;
+}
+
+function locate() {
+  const c = originTarget;
+  const key = matchTarget(c);
+  const label = c.kind === 'turn' ? `回合快照 · 调用 ${c.calls} · 失败 ${c.failed} · 文件 ${c.files}` :
+    c.kind === 'tool' ? `${c.name} · ${c.status}` : (c.role === 'user' ? '用户消息' : '助手消息');
+  const origin = $('origin');
+  origin.hidden = false;
+  origin.textContent = label + (key ? ' · 已定位' : ' · 未能唯一匹配' + (nextCursor ? '，可加载更早的记录。' : '，请手动选择。'));
+  return key;
+}
+
+async function load(older, initial = false) {
   historyLoading = earlier.disabled = true;
   updateToolbar();
   setStatus(older ? '正在读取更早的记录…' : '正在读取调用链…');
   try {
+    if (initial) originTarget = readTarget(await callBridge('take', {}).catch(() => null));
     const page = await callBridge('read-trace', older ? { cursor: nextCursor } : {});
-    if (!Array.isArray(page?.messages)) throw new Error('节点返回了无效的记录页。');
+    if (!Array.isArray(page?.messages) || page.messages.some(m => !m ||
+        (typeof m.id !== 'string' && !Number.isSafeInteger(m.id)) ||
+        (m.calls != null && (!Array.isArray(m.calls) || m.calls.some(c => !c || typeof c.id !== 'string' || typeof c.name !== 'string')))) ||
+        new Set(page.messages.map(m => String(m.id))).size !== page.messages.length)
+      throw new Error('节点返回了无效的记录页。');
     if (older) {
-      const loadedIds = new Set(messages.map(({ id }) => id));
-      if (page.nextCursor?.beforeId === nextCursor?.beforeId ||
-          page.messages.some(({ id }) => loadedIds.has(id))) {
+      const loadedIds = new Set(messages.map(({ id }) => String(id)));
+      if ((page.nextCursor && (page.nextCursor.beforeId === nextCursor.beforeId || page.nextCursor.leafId !== nextCursor.leafId)) ||
+          page.messages.some(({ id }) => loadedIds.has(String(id)))) {
         throw new Error('记录页发生重叠，请刷新后重试。');
       }
       messages = [...page.messages, ...messages];
@@ -254,6 +312,11 @@ async function load(older) {
     setStatus(messages.length || olderUnavailable ? '' : (nextCursor ? '这一页没有调用记录。' : '这个会话还没有调用记录。'));
     render(!older);
   } catch (error) {
+    messages = [];
+    selected = nextCursor = undefined;
+    olderUnavailable = false;
+    render(true);
+    $('origin').hidden = true;
     setStatus(error.message || '读取调用链失败。', true);
   } finally {
     historyLoading = earlier.disabled = false;
@@ -274,6 +337,7 @@ function groupTurns(entries) {
     if (entry.role === 'user' || !turn) {
       const user = entry.role === 'user' ? entry : null;
       turn = { key: `turn:${entry.id}`, kind: 'turn', title: user ? turnTitle(user) : '会话上下文', entry: user, children: [] };
+      calls.clear();
       turns.push(turn);
       if (user) continue;
     }
@@ -283,14 +347,14 @@ function groupTurns(entries) {
         failed: entry.stopReason?.text === 'error' || Boolean(entry.error?.text),
         children: (entry.calls || []).map((call, index) => {
           const tool = { key: `tool:${entry.id}:${index}`, kind: 'tool', title: call.name, call };
-          calls.set(call.id, tool);
+          if (call.id) calls.set(call.id, calls.has(call.id) ? null : tool);
           return tool;
         }),
       };
       turn.children.push(generation);
     } else if (entry.role === 'toolResult') {
       const tool = calls.get(entry.callId);
-      if (tool) {
+      if (tool && (!entry.name || entry.name === tool.title)) {
         tool.entry = entry;
         tool.failed = entry.isError === true;
         calls.delete(entry.callId);
@@ -312,7 +376,11 @@ function row(node, turn) {
   button.append(element('span', types[node.kind], `kind ${node.kind}`), element('span', node.title, 'row-label'));
   if (node.failed) button.append(element('span', '失败', 'error'));
   button.setAttribute('aria-pressed', 'false');
-  button.addEventListener('click', () => select(node.key));
+  button.addEventListener('click', () => {
+    originTarget = undefined;
+    $('origin').hidden = true;
+    select(node.key);
+  });
   rows.set(node.key, { button, node, turn });
   return button;
 }
@@ -357,12 +425,12 @@ function render(reset) {
   $('layout').hidden = !lastTurn && !nextCursor && !olderUnavailable;
   updateToolbar();
   const defaultNode = lastTurn?.children.at(-1)?.key ?? lastTurn?.key;
-  const target = rows.has(selected) ? selected : defaultNode;
+  const target = originTarget ? locate() : (rows.has(selected) ? selected : defaultNode);
   if (target) {
     const { turn, button } = rows.get(target);
-    if (reset || hadFocus || !rows.has(selected)) sections[turns.indexOf(turn)].setOpen(true);
+    if (originTarget || reset || hadFocus || !rows.has(selected)) sections[turns.indexOf(turn)].setOpen(true);
     select(target);
-    if (reset) {
+    if (reset || originTarget) {
       historyScrollPending = source !== 'history';
       if (!historyScrollPending) button.scrollIntoView({ block: 'nearest' });
     }
@@ -403,7 +471,17 @@ function renderDetail(node) {
     const time = new Date(entry.timestamp);
     if (Number.isFinite(time.getTime())) property(meta, node.kind === 'tool' ? '结果时间' : '记录时间', time.toLocaleString());
   }
-  if (node.kind === 'model') {
+  if (node.kind === 'turn') {
+    const models = node.children.filter(n => n.kind === 'model');
+    const tools = node.children.flatMap(n => n.kind === 'tool' ? [n] : n.children || []);
+    const failed = tools.filter(n => n.failed).length;
+    const done = tools.filter(n => n.entry?.isError === false).length;
+    const totals = models.map(n => n.entry.usage?.totalTokens).filter(n => Number.isSafeInteger(n) && n >= 0);
+    property(meta, '已加载模型请求', models.length);
+    property(meta, '工具记录', `${tools.length} 项 · 完成 ${done} · 失败 ${failed} · 未知 ${tools.length - failed - done}`);
+    if (totals.length) property(meta, '已记录 Token', `${totals.reduce((a,b) => a + b)}（${totals.length}/${models.length} 次请求）`);
+    if (!entry) property(meta, '范围', '未见起始消息，仅统计已加载记录');
+  } else if (node.kind === 'model') {
     property(meta, '状态', stopReasons.get(reason) ?? reason ?? (node.failed ? '失败' : null));
     property(meta, '供应商', entry.provider?.text);
   } else if (node.kind === 'tool') {
@@ -420,6 +498,18 @@ function renderDetail(node) {
   }
   if (meta.childElementCount) detail.append(meta);
   if (node.kind === 'tool') {
+    const parent = rows.get(node.key).turn;
+    const model = parent.children.find(n => n.children?.includes(node));
+    for (const [label, target] of [['查看本轮摘要', parent], ['查看发起请求', model]]) {
+      if (!target) continue;
+      const jump = element('button', label, 'action');
+      jump.onclick = () => {
+        const button = rows.get(target.key).button;
+        button.click();
+        button.focus();
+      };
+      detail.append(jump);
+    }
     payload('调用参数', node.call?.input);
     payload('返回结果', entry?.text);
   } else {

@@ -318,6 +318,14 @@ function show(job) {
   $('output').hidden = ['idle','running'].includes(job.status);
   filter();
 }
+function publish(job) {
+  if (revoked || !port) return;
+  const label = job && labels[job.status] + (job.code == null ? '' : ` · 退出码 ${job.code}`) +
+    (job.id ? ` · ${job.id.slice(0,8)}` : '');
+  const items = label ? [{id:'check-state',component:{kind:'badge',label}}] : [];
+  // Optional display failure must never resubmit a check or block the draft.
+  call('publish',{items}).catch(()=>{});
+}
 async function update(run = false) {
   if (revoked || busy || !$('diagnosis').hidden || (run && $('run').disabled)) return;
   $('confirm').hidden=true;
@@ -340,12 +348,14 @@ async function update(run = false) {
     if(revoked){revoke();return}
     known = true;
     show(job);
+    publish(job);
     renderRecords();
     message('');
     if (job.status === 'running') timer = setTimeout(() => update(),1500);
   } catch (error) {
     if(revoked)return;
     known = false;
+    if(projectKey)publish(null);
     $('state').textContent = '状态待核对';
     $('job').dataset.state = 'unknown';
     $('detail').textContent = '';
@@ -403,7 +413,7 @@ function start() {
     catch (error) { message(error.message,true); }
     finally { busy = false; controls(); }
   };
-  addEventListener('pagehide', () => clearTimeout(timer), {once:true});
+  addEventListener('pagehide', revoke, {once:true});
   command();
   update();
 }

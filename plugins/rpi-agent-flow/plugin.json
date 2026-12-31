@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "rpi-agent-flow",
-  "version": "0.2.52",
+  "version": "0.2.53",
   "name": "rpi-agent-flow",
   "nameEn": "rpi-agent-flow",
   "descriptionZh": "在项目里创建可复用的 Bot，分配任务、并行执行并核对交付报告。",
   "descriptionEn": "Create reusable project bots, assign parallel tasks and review their results.",
   "engines": {
-    "work": ">=0.1.60, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "resources": [
     {
@@ -54,6 +54,39 @@
       "scope": "session",
       "title": "任务与记录",
       "text": "编排并行任务，检查依赖并对比成员报告。"
+    },
+    {
+      "type": "ui",
+      "id": "flow-tree",
+      "slot": "conversation.subagent.tree",
+      "scope": "session",
+      "title": "子任务树",
+      "action": {
+        "type": "runAction",
+        "target": "flow"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "flow-goal",
+      "slot": "conversation.goal.status",
+      "scope": "session",
+      "title": "核对目标",
+      "action": {
+        "type": "runAction",
+        "target": "flow"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "flow-plan",
+      "slot": "conversation.plan.actions",
+      "scope": "session",
+      "title": "审阅计划",
+      "action": {
+        "type": "runAction",
+        "target": "flow"
+      }
     }
   ],
   "screenshotCapture": {

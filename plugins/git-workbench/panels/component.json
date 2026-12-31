@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "git-workbench",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "Git 变更审查",
-  "description": "区分暂存与未暂存差异，查看文件历史，核对变更后生成评审或分组提交建议草稿。",
+  "description": "定位提交、分支和冲突文件，核对暂存与未暂存差异后准备评审或分组提交建议草稿。",
   "panels": [
     {
       "id": "main",
@@ -28,6 +28,10 @@
     },
     "draft": {
       "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "takeSelection": {
+      "capability": "desktop.takeUiAction",
       "localOnly": true
     }
   }

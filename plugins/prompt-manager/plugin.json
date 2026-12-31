@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "prompt-manager",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "name": "提示词管理",
   "nameEn": "Prompt Library",
-  "descriptionZh": "按本机项目保存提示词，管理变量、收藏与版本，预览后写入当前会话草稿。",
-  "descriptionEn": "Manage project prompts, variables, favorites and revisions. Preview before inserting a draft.",
+  "descriptionZh": "按项目管理提示词，从输入区选择模板，在全局搜索中预览收藏，确认后追加到草稿。",
+  "descriptionEn": "Manage project prompts, choose templates from the composer and preview favorites from search before appending to a draft.",
   "engines": {
-    "work": ">=0.1.61, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "contributions": [
     {
@@ -28,6 +28,61 @@
       "scope": "project",
       "title": "提示词管理",
       "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    },
+    {
+      "type": "ui",
+      "id": "composer",
+      "slot": "composer.context.items",
+      "scope": "project",
+      "title": "选择提示词",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "menu",
+      "slot": "composer.context.menu",
+      "scope": "project",
+      "title": "打开提示词管理",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "selection",
+      "slot": "composer.selection.actions",
+      "scope": "project",
+      "title": "用选区新建提示词",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "quick",
+      "slot": "workspace.quickpick.providers",
+      "scope": "project",
+      "title": "收藏提示词",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "prompts",
+      "slot": "workspace.search.providers",
+      "scope": "project",
+      "title": "提示词管理",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
     }
   ],
   "screenshotCapture": {

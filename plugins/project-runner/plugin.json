@@ -1,13 +1,22 @@
 {
   "schemaVersion": 2,
   "id": "project-runner",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "name": "项目测试",
   "nameEn": "Project Tests",
   "descriptionZh": "在项目根目录运行 Git、Cargo、npm 或 Python 检查，核对最近十次检查的结果并生成诊断草稿。",
   "descriptionEn": "Run staged Git checks or Cargo, npm and Python tests. Compare recent runs and prepare a diagnostic draft.",
   "engines": {
     "work": ">=0.1.94, <0.2.0"
+  },
+  "background": {
+    "activation": "project",
+    "permissions": [
+      "background.run",
+      "background.host.setUiItems",
+      "background.host.tasks.status",
+      "background.host.observeLifecycle"
+    ]
   },
   "contributions": [
     {
@@ -28,6 +37,28 @@
       "scope": "project",
       "title": "项目测试",
       "text": "请激活 WorkrPi 窗口并在本机项目中打开底部面板。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    },
+    {
+      "type": "ui",
+      "id": "check-state",
+      "slot": "workspace.tasks.items",
+      "scope": "project",
+      "title": "项目测试",
+      "component": {
+        "kind": "badge",
+        "label": "打开项目测试或启动项目后台查看状态"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "review-checks",
+      "slot": "workspace.tasks.actions",
+      "scope": "project",
+      "title": "查看检查与复测",
+      "action": {
+        "type": "openPanel",
+        "target": "main"
+      }
     }
   ],
   "screenshotCapture": {

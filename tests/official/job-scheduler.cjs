@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const panel = require('./panel.cjs');
 
 let listAvailable = false;
+let reminder, stateRevision = 0, denyExtras = false, holdReminder, conflict = false, wrongDetail = false;
+const notices = [], cards = [];
 let projectsAvailable = true, holdProjects;
 const projectDir = '/Users/demo/测试 项目';
 let revision = 0;
@@ -16,6 +18,31 @@ const nextAt = '2027-02-01T09:00:00Z';
 const saveHeld = new Promise(resolve => { releaseSave = resolve; });
 
 panel('job-scheduler', async (action, args) => {
+  if (action === 'publish' || action === 'notify') {
+    assert(!/项目检查|整理最近|demo.txt|测试项目|\/Users/.test(JSON.stringify(args)));
+    if (denyExtras) throw Error('未授权');
+    if (action === 'publish') {
+      cards.push(args.items);
+      return {count:args.items.length};
+    }
+    notices.push(args.text);
+    return {shown:true};
+  }
+  if (action === 'read-reminder') {
+    assert.deepEqual(args,{key:'schedule-reminder-v1'});
+    if (denyExtras) throw Error('拒绝读取');
+    if (holdReminder) await holdReminder;
+    return {found:!!reminder,revision:stateRevision,value:reminder};
+  }
+  if (action === 'save-reminder') {
+    assert.equal(args.revision,stateRevision);
+    assert.equal(args.key,'schedule-reminder-v1');
+    if (conflict) throw Error('版本冲突');
+    assert.deepEqual(Object.keys(args.value).sort(),['checkedAt','nextAt']);
+    assert(Number.isSafeInteger(args.value.checkedAt));
+    reminder = args.value;
+    return {revision:++stateRevision};
+  }
   if (action === 'list-jobs') {
     assert.deepEqual(args, {});
     if (!listAvailable) throw Error('node.jobs.list unsupported by node components');
@@ -34,6 +61,7 @@ panel('job-scheduler', async (action, args) => {
       return {run: [oldRun, timedOut].find(r => r.id === args.runId)};
     }
     assert.deepEqual(args, { id: job.id });
+    if (wrongDetail) return {job:{...job,id:'other'},lastRun:{id:lastRun.id,status:'failed'}};
     if (failRunRead) {
       failRunRead = false;
       throw Error('临时读取失败');
@@ -78,7 +106,7 @@ panel('job-scheduler', async (action, args) => {
     }
   }
   return { id: 'demo', revision: String(++revision) };
-}, async ({ page, $, click, wait, calls, theme, snap }) => {
+}, async ({ page, $, click, wait, calls, theme, snap, mount }) => {
   const writes = () => calls.filter(call => call.action === 'save-job');
   await wait('#feedback', '当前 WorkrPi 节点尚未提供定时任务服务');
   assert(await $('#new-job').isDisabled());
@@ -139,12 +167,14 @@ panel('job-scheduler', async (action, args) => {
   assert(await $('#program').isDisabled());
   releaseSave();
   await wait('#detail-title', '工作日项目检查');
+  assert.equal(reminder.nextAt,Date.parse(nextAt));
   assert.deepEqual(writes()[0].arguments.schedule, { type: 'cron', expression: '0 9 * * 1-5', offset: '+08:00' });
   assert.deepEqual(writes()[0].arguments.action.argv, ['git', 'status', '--short', '']);
   assert.equal(writes()[0].arguments.cwd, '/var/tmp/job-work');
 
   await click('toggle');
   await wait('#detail-enabled', '已暂停');
+  assert.equal(reminder.nextAt,null);
   assert.equal(await $('#run').isEnabled(), true);
   await click('run');
   await wait('#run-status', '已排队');
@@ -162,6 +192,10 @@ panel('job-scheduler', async (action, args) => {
   await theme('dark');
   await $('html[data-theme="dark"]').waitFor();
   await snap('run');
+  assert.equal(notices.length,1);
+  assert.match(notices[0],/运行成功/);
+  assert.equal(cards.at(-1)[0].id,'schedule-state');
+  assert.match(cards.at(-1)[0].component.label,/计划暂停 · 运行成功/);
   await wait('#history-note', '只保留最近一次运行');
   assert(await $('#run-history').isHidden());
   previousRuns = [timedOut, { ...oldRun, stdout: undefined }];
@@ -182,6 +216,12 @@ panel('job-scheduler', async (action, args) => {
   await $('#run-history').selectOption('');
   await wait('#run-status', '运行中');
   assert(await $('#run-output-section').isHidden());
+  assert.equal(notices.length,1);
+  wrongDetail = true;
+  await click('refresh');
+  await wait('#feedback','记录异常');
+  assert.equal(notices.length,1);
+  wrongDetail = false;
   lastRun = { id: 'live', status: 'succeeded', stdout: '本轮已完成' };
   await click('refresh');
   await wait('#run-output', '本轮已完成');
@@ -333,4 +373,34 @@ panel('job-scheduler', async (action, args) => {
   await click('confirm-delete');
   await wait('#empty', '还没有定时任务');
   assert.deepEqual(mutations(start), ['set-job-enabled','cancel-job','delete-job']);
+  start = calls.length;
+  denyExtras = true;
+  await click('refresh');
+  await wait('#reminder','未同步');
+  assert(await $('#new-job').isEnabled());
+  assert.deepEqual(mutations(start),[]);
+  denyExtras = false;
+  // A new schedule would normally write a different reminder, but the old panel closes first.
+  job = {id:'late',enabled:true,title:'旧面板计划',schedule:{type:'every',seconds:30}};
+  const previous = reminder;
+  conflict = true;
+  const saves = () => calls.filter(c=>c.action==='save-reminder').length;
+  const count = saves();
+  await mount();
+  await wait('#reminder','未同步');
+  assert.equal(saves(),count+1);
+  assert.deepEqual(reminder,previous);
+  conflict = false;
+  let releaseReminder;
+  holdReminder = new Promise(resolve => { releaseReminder = resolve; });
+  await click('refresh');
+  await $('#refresh:enabled').waitFor();
+  const before = stateRevision;
+  await $('body').evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  releaseReminder();
+  job = undefined;
+  await mount();
+  await wait('#empty','还没有定时任务');
+  assert.equal(stateRevision,before);
+  assert.deepEqual(mutations(start),[]);
 }).catch(error => { console.error(error); process.exitCode = 1; });

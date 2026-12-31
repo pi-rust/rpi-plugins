@@ -31,12 +31,13 @@ scripts/pack.py                     # 按清单组装 TAR 和 SHA-256
 | `version`、`name` | SemVer 发行版本和用于展示的非空单行名称。已发行的同 ID、同版本保持 TAR 字节一致。 |
 | `engines.work` | 必填。用 Cargo SemVer 声明支持的 WorkrPi 桌面版本。下限须覆盖插件所用的挂载点和面板能力。 |
 | `dependencies` | v2 可选，最多 16 项。按 `kind`、`name` 和 `version` 声明全局依赖，可固定 `sha256`。无依赖时省略或使用空数组。 |
+| `background` | v2 可选，只包含 `activation` 和 `permissions`。按下表提供后台脚本，单独申请后台权限。 |
 | `resources` | 可选，最多 16 项。每项声明 `kind`、`name`、精确 SemVer `version` 和 `source`。同种资源名唯一。 |
 | `contributions` | 可选，v1 最多 8 项，v2 最多 32 项。每项有插件内唯一的稳定 `id` 和明确的 `type`。 |
 | `screenshotCapture` | 源码清单中的采集配方。稳定发行必填。打包器将其从 TAR 内的安装清单移除。 |
 | `nameEn`、`descriptionZh`、`descriptionEn` | 官网用于上架的双语文案。`name` 是中文展示名。打包时移除这些文案字段和可选的 `description`。 |
 
-清单至少声明一项资源、界面贡献或 v2 原生资源依赖。`resources` 支持以下来源。
+清单至少声明一项资源、界面贡献、导航图标、v2 原生资源依赖或后台脚本。`resources` 支持以下来源。
 
 | `kind` | `source` | 约定 |
 | --- | --- | --- |
@@ -55,7 +56,35 @@ v2 的 `ui` 可通过 `sidebar.entries` 在左侧项目导航添加文字入口�
 
 可在插件目录加入 `panels/component.json`。它的 ID 和版本与插件清单一致，`panels[].entry` 指向 `panels/` 下的 HTML，单个入口上限 64 KiB。打包器收录组件清单和声明的 HTML。会调用宿主能力的面板需要支持交互桥和对应能力的 WorkrPi。[定时任务宿主接入](../plugins/job-scheduler/HOST_INTEGRATION.md)
 
-TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包器从声明的资源和面板收集归档内容。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 WorkrPi 的解析器为准。
+TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包器从声明的资源、面板和后台脚本收集归档内容。路径使用可移植的 ASCII 文件名，禁止链接、特殊条目、大小写冲突、`..`、GNU/PAX 扩展头及拼接归档。完整字段和路径限制以 WorkrPi 的解析器为准。
+
+## 后台脚本与授权
+
+以[项目测试](../plugins/project-runner/plugin.json)为例，`plugin.json` 中的 `background` 声明如下。
+
+```json
+{
+  "activation": "project",
+  "permissions": [
+    "background.run",
+    "background.host.setUiItems",
+    "background.host.tasks.status",
+    "background.host.observeLifecycle"
+  ]
+}
+```
+
+| `activation` | `background.host.*` | 插件目录和 TAR 中必须提供的文件 |
+| --- | --- | --- |
+| `project` | 至少一项 | `background/project.js` |
+| `startup` 或 `onDemand` | 无 | `background/main.js` |
+| `startup` 或 `onDemand` | 至少一项 | `background/main.js` 和 `background/project.js` |
+
+每个脚本必须是非空白 UTF-8 普通文件，不含 NUL，最多 256 KiB。`background/` 只放表中对应的入口。缺少、重复或多出的文件以及符号链接都会导致校验失败。未声明 `background` 时不可附带后台脚本。
+
+`permissions` 必须含 `background.run`，共最多 32 项且不可重复。`project` 只能再申请宿主允许的 `background.host.*`。设备脚本可另申请后台钩子、工具、服务、事件或 `background.connect.<其他插件 ID>`。拦截和变换钩子还需 `background.hooks.observe`。双脚本包中的 `background.host.*` 只供项目脚本使用。
+
+项目脚本按宿主 `work-plugin-api/src/background.rs` 的白名单逐项申请，不能从面板授权推导。浏览器操作、`desktop.takeUiAction`、`desktop.capabilities.get` 和 `desktop.sessions.open` 等不能转为后台权限。`runWorker` 点击需 `background.host.receiveUiAction`。`background.host.tools.call` 需非空 `limits.directTools`，凭据操作需非空 `limits.domains`。面板不能声明 `background.*`。安装时单独核对每项后台权限，命令行使用重复的 `--grant-background`，面板仍用 `--grant-panel`。升级时旧授权不会自动扩展。
 
 ## 依赖与宿主兼容性
 
@@ -73,7 +102,7 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包
 }
 ```
 
-`scripts/pack.py` 会生成 `plugin-dependencies.json`，包含清单格式版本 `schemaVersion`、各插件的 ID、版本、`engines`、`dependencies`、原生资源版本和面板所需的 `panelCapabilities`。宿主还会在解析归档时核验实际支持的面板能力。标签构建还包含 `releaseTag`。发布时逐包校验该文件和 TAR 内容一致。旧版 `plugin-index.json` 格式保持不变，安装时以经过校验的 TAR 内清单为准。
+`scripts/pack.py` 会生成 `plugin-dependencies.json`，包含清单格式版本 `schemaVersion`、各插件的 ID、版本、`engines`、`dependencies`、原生资源版本和面板所需的 `panelCapabilities`。有后台脚本的插件另含 `background` 对象，记录 `activation` 和按名称排序的 `permissions`。无后台的条目省略该字段。宿主还会在解析归档时核验实际支持的面板能力。标签构建还包含 `releaseTag`。发布时逐包回读 TAR，核对脚本和权限索引。带后台脚本的包必须提供依赖索引，早期没有依赖索引的无后台包仍可镜像。旧版 `plugin-index.json` 格式保持不变，安装时以经过校验的 TAR 内清单为准。
 
 支持自动安装的 WorkrPi 在用户确认后复用兼容的全局资源，按需从官方目录下载缺失的 `extension` 和 `package`。单个 `skill` 可随包提供，或用 `bundle` 指定官方集合，例如 `{"kind":"skill","name":"rpi-release","bundle":"rpi-skills-rpi","version":"^0.1"}`。未指定集合的外部技能须已全局安装。旧版 WorkrPi 需手动安装外部依赖。
 

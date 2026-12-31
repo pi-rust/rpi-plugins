@@ -1,9 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "rpi-browser",
-  "version": "0.4.0",
-  "title": "Chromium",
-  "description": "请求本机 Chromium 原生视图。由桌面启动 Chromium，网站不会运行在插件 HTML 中。",
-  "panels": [{ "id": "agent", "slot": "inspector.tabs", "title": "Chromium", "entry": "agent.html", "protocol": 1 }],
-  "actions": { "chromium": { "capability": "desktop.chromium", "localOnly": true } }
+  "version": "0.5.0",
+  "title": "网页摘录",
+  "description": "从本机会话的浏览器入口打开。按需预览选区、页面信息和视口截图，手动追加引用到草稿。",
+  "panels": [{ "id": "agent", "slot": "inspector.tabs", "title": "网页摘录", "entry": "main.html", "protocol": 1 }],
+  "actions": {
+    "selection": { "capability": "desktop.browser.selection", "localOnly": true },
+    "info": { "capability": "desktop.browser.observe", "localOnly": true },
+    "capture": { "capability": "desktop.browser.capture", "localOnly": true },
+    "draft": { "capability": "desktop.insertDraft", "localOnly": true }
+  }
 }

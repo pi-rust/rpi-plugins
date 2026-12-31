@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "markdown-preview",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "name": "Markdown 预览",
   "nameEn": "Markdown Preview",
-  "descriptionZh": "预览项目 Markdown，按章节提问，实时编辑并经确认保存。",
-  "descriptionEn": "Preview Markdown, ask about sections, edit with live preview and confirm saves.",
+  "descriptionZh": "预填项目文档路径，预览和编辑 Markdown，查看代码块和 Mermaid 纯文本。",
+  "descriptionEn": "Prefill project paths, preview and edit Markdown, and inspect code and Mermaid as plain text.",
   "engines": {
-    "work": ">=0.1.60, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "contributions": [
     {
@@ -28,6 +28,57 @@
       "scope": "project",
       "title": "Markdown 预览",
       "text": "请激活 WorkrPi 窗口并在本机项目中打开右栏。若仍未显示控件，请检查插件权限和宿主版本后重新打开。"
+    },
+    {
+      "type": "ui",
+      "id": "preview",
+      "slot": "markdown.preview.actions",
+      "scope": "project",
+      "title": "预填 Markdown 路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "editor",
+      "slot": "editor.preview.providers",
+      "scope": "project",
+      "title": "预填 Markdown 路径",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "snippet",
+      "slot": "workspace.floating.panel",
+      "scope": "session",
+      "title": "代码与 Mermaid"
+    },
+    {
+      "type": "ui",
+      "id": "code",
+      "slot": "markdown.code.actions",
+      "scope": "session",
+      "title": "查看代码文本",
+      "action": {
+        "type": "runAction",
+        "target": "snippet"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "diagram",
+      "slot": "markdown.diagram.actions",
+      "scope": "session",
+      "title": "检查 Mermaid 文本",
+      "action": {
+        "type": "runAction",
+        "target": "snippet"
+      }
     }
   ],
   "screenshotCapture": {

@@ -1,13 +1,17 @@
 {
   "schemaVersion": 1,
   "id": "job-scheduler",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "title": "定时任务",
   "description": "管理当前本机项目的定时任务并查看最近运行结果。",
   "panels": [
     { "id": "jobs-panel", "title": "定时任务", "slot": "sidebar.tabs", "entry": "scheduler.html", "protocol": 1 }
   ],
   "actions": {
+    "publish": { "capability": "desktop.setUiItems", "localOnly": true },
+    "notify": { "capability": "desktop.notify", "localOnly": true },
+    "read-reminder": { "capability": "desktop.state.get", "localOnly": true },
+    "save-reminder": { "capability": "desktop.state.set", "localOnly": true },
     "list-projects": { "capability": "node.projects.list", "localOnly": true },
     "list-jobs": { "capability": "node.jobs.list", "localOnly": true },
     "get-job": { "capability": "node.jobs.get", "localOnly": true },

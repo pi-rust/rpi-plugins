@@ -35,6 +35,11 @@
     [hidden] {
       display: none !important;
     }
+    .theming [hidden] {
+      display: block !important;
+      position: fixed;
+      visibility: hidden;
+    }
     body {
       margin: 0;
       background: var(--bg);
@@ -247,6 +252,7 @@
       gap: 6px;
     }
     #output,
+    #origin pre,
     #changes pre {
       background: var(--card);
       margin: 6px 0;
@@ -957,6 +963,7 @@
         <button id="refresh" class="minor" disabled>刷新</button>
       </div>
       <p id="live" class="info" hidden></p>
+      <section class="box stack" id="origin" hidden></section>
       <select id="history" aria-label="选择计划或运行记录" hidden></select>
       <div id="board" class="stack"></div>
       <button id="older" hidden>加载更早记录</button>
@@ -1017,6 +1024,10 @@
         port.postMessage({ type: 'call', id, action, arguments: args });
       });
     }
+    let origin, evidence = [], navigated = false;
+    document.addEventListener('click', event => {
+      if (event.isTrusted) navigated = true;
+    }, true);
     function showRecords(open) {
       $('workers').hidden = true;
       pressed($('workersTab'), 'false');
@@ -1198,7 +1209,7 @@
       }
       if (bytes(JSON.stringify(wire)) > 2400) return '请将计划精简到 2400 字节以内。';
     }
-    function graph(target, list) {
+    function graph(target, list, results) {
       clear(target);
       target.hidden = !list.length;
       const levels = [],
@@ -1216,6 +1227,8 @@
           el('b', '', `#${i + 1} ${t.role || '未命名'}`),
           el('small', '', t.deps.length ? '依赖 ' + t.deps.map((d) => '#' + d).join(' · ') : '独立任务'),
         );
+        const state = results?.[i]?.state;
+        if (state) node.append(el('small', state, labels[state]));
         stages[depth].append(node);
       });
     }
@@ -1681,7 +1694,8 @@
         const more = el('details');
         more.append(el('summary', 'help', '依赖关系与完整计划'));
         const map = el('div', 'graph');
-        graph(map, p.tasks);
+        more.open = origin?.callId === item.id;
+        graph(map, p.tasks, rows);
         more.append(map, load, el('small', '', ' 再次执行将重跑全部任务。'));
         top.append(more);
         board.append(top, workerView(item, total));
@@ -1699,6 +1713,94 @@
       });
       board.append(top, detail);
     }
+    // A goal notice is a transcript row, not a durable goal ID. Show the
+    // session's recorded goal tools without attributing them to that notice.
+    function acceptOrigin({action, slot, context: c} = {}) {
+      const valid = s => typeof s === 'string' && s.length && s.length <= 1024 && !/[\x00-\x1f]/.test(s);
+      if (action === 'flow-goal' && slot === 'conversation.goal.status' && c?.kind === 'message' &&
+          c.role === 'goal' && valid(c.row) && /^goal\/.+/.test(c.row)) return c;
+      if (c?.kind !== 'tool' || !valid(c.callId) || !valid(c.name) || !valid(c.status)) return;
+      const tool = c.name.replace(/^functions\./, '');
+      if (action === 'flow-plan' && slot === 'conversation.plan.actions' &&
+          ['plan', 'update_plan', 'plan_mode_start', 'plan_mode_complete'].includes(tool)) return {...c, tool, plan: true};
+      if (action === 'flow-tree' && slot === 'conversation.subagent.tree' &&
+          ['agent_flow', 'subagent', 'spawn_agent', 'delegate_task'].includes(tool)) return {...c, tool};
+    }
+    function relevant(m) {
+      if (origin.kind === 'message')
+        return m.role === 'toolResult' && /^(functions\.)?goal(_complete|_blocked|_wait)?$/.test(m.name);
+      const matches = (name, id) => name === origin.name && id === origin.callId;
+      return (m.role === 'toolResult' && matches(m.name, m.callId)) ||
+        (m.role === 'assistant' && m.calls?.some(c => matches(c.name, c.id)));
+    }
+    function preview(box, label, value) {
+      if (typeof value?.text === 'string' && value.text)
+        box.append(el('b', '', label + (value.truncated ? ' · 已截断' : '')), el('pre', '', value.text));
+    }
+    function releaseOrigin() {
+      origin = undefined;
+      evidence = [];
+      clear($('origin'));
+      $('origin').hidden = true;
+      $('history').hidden = !items.length;
+      if (items.length && $('history').selectedIndex < 0) $('history').selectedIndex = 0;
+      renderRecord();
+    }
+    function locateRecord() {
+      const box = $('origin');
+      clear(box);
+      box.hidden = false;
+      const goal = origin.kind === 'message';
+      box.append(line(el('h2', '', goal ? '会话目标记录' : origin.plan ? '审阅计划' : '子任务树'),
+        action('全部记录', 'minor', releaseOrigin)));
+      $('history').hidden = true;
+      $('history').selectedIndex = -1;
+      clear($('board'));
+      const results = evidence.filter(m => m.role === 'toolResult');
+      const missing = () => box.append(el('small', '', '已加载历史中未找到结果。' + (cursor ? '可加载更早记录。' : '请回到会话核对。')));
+      if (goal) {
+        box.append(el('small', '', '以下是本会话的目标工具回执。通知未提供可关联的目标 ID，当前目标状态请以原通知为准。'));
+        if (!results.length) missing();
+        for (const result of results.reverse()) {
+          const row = el('details');
+          row.open = result === results[0];
+          row.append(el('summary', '', [result.name, Number.isFinite(result.timestamp) && new Date(result.timestamp).toLocaleString(),
+            result.isError && '调用失败'].filter(Boolean).join(' · ')));
+          preview(row, '工具回执', result.text);
+          box.append(row);
+        }
+        return;
+      }
+      box.append(el('small', '', `${origin.name} · ${origin.callId} · 点击时 ${origin.status}`));
+      const calls = evidence.flatMap(m => m.role === 'assistant' ? m.calls.filter(c => c.id === origin.callId && c.name === origin.name) : []);
+      if (calls.length > 1 || results.length > 1) {
+        box.append(el('small', 'danger', '无法唯一定位，请手动核对。'));
+        return;
+      }
+      const result = results[0];
+      if (origin.tool === 'agent_flow' && result) {
+        const index = items.findIndex(x => x.id === origin.callId && x.name === origin.name);
+        if (index >= 0) {
+          $('history').selectedIndex = index;
+          renderRecord();
+          return;
+        }
+      }
+      const input = calls[0]?.input;
+      preview(box, '调用参数', input);
+      if (!result) return missing();
+      preview(box, result.isError ? '调用失败' : '工具回执', result.text);
+      // Only a complete, successful plan can seed a local, read-only review.
+      if (!origin.plan || result.isError !== false || !input?.text || input.truncated !== false) return;
+      let plan;
+      try { plan = JSON.parse(input.text)?.plan; } catch { return; }
+      if (typeof plan !== 'string' || !plan.trim()) return;
+      const review = {action:'plan', goal:plan, parallel:1, mode:'read',
+        tasks:[{role:'计划复核', task:'只读核对计划的依赖、风险与验收条件，不执行计划。', deps:[]}]};
+      if (check(review)) return;
+      const load = action('载入只读复核编排', 'primary', () => loadPlan(review, load));
+      box.append(load);
+    }
     $('history').onchange = renderRecord;
     async function refresh(older = false) {
       if (!port) return;
@@ -1709,19 +1811,25 @@
       loading = $('refresh').disabled = $('older').disabled = true;
       try {
         const page = await call('trace', older ? { cursor } : {});
-        if (!Array.isArray(page?.messages)) throw new Error('无效的会话记录。');
+        if (!Array.isArray(page?.messages) || page.messages.some(m => !m || (m.calls != null &&
+            (!Array.isArray(m.calls) || m.calls.some(c => !c || typeof c.name !== 'string' || typeof c.id !== 'string')))))
+          throw new Error('无效的会话记录。');
+        if (older && page.nextCursor && (page.nextCursor.beforeId === cursor.beforeId || page.nextCursor.leafId !== cursor.leafId))
+          throw new Error('分页已失效，请刷新。');
+        if (origin) evidence = [...page.messages.filter(relevant), ...(older ? evidence : [])];
         const found = page.messages
           .filter((m) => m.role === 'toolResult' && ['agent_flow', 'functions.agent_flow'].includes(m.name))
           .reverse()
           .map((m) => ({
             ...decode(m),
+            name: m.name,
             id: m.callId || m.id,
             time: m.timestamp ? new Date(m.timestamp).toLocaleString() : '',
           }));
         const selected = items[$('history').selectedIndex];
         // Retain unsent feedback when activity notifications refresh the current page.
         found.forEach((item, index) => {
-          const old = items.find((r) => r.id && r.id === item.id);
+          const old = items.find((r) => r.id && r.id === item.id && r.name === item.name);
           if (
             old &&
             JSON.stringify([old.p, old.rows, old.error]) === JSON.stringify([item.p, item.rows, item.error])
@@ -1753,8 +1861,18 @@
         $('traceInfo').textContent = page.olderUnavailable
           ? '更早的会话记录暂不可用。'
           : '时间线来自扩展的实际计时。报告仅显示摘要，完整输出请在会话中展开。';
-        if (!selected || selected !== items[list.selectedIndex]) renderRecord();
+        if (origin) locateRecord();
+        else if (!selected || selected !== items[list.selectedIndex]) renderRecord();
       } catch (e) {
+        if (origin) {
+          items = [];
+          evidence = [];
+          cursor = null;
+          clear($('history'));
+          clear($('origin'));
+          clear($('board'));
+          $('history').hidden = $('older').hidden = $('origin').hidden = true;
+        }
         $('traceInfo').textContent = '读取失败，当前内容可能已过期。' + e.message;
       } finally {
         loading = $('refresh').disabled = $('older').disabled = false;
@@ -1766,7 +1884,25 @@
     }
     $('older').onclick = () => refresh(true);
     $('refresh').onclick = () => refresh();
+    let sessionBinding;
+    function disconnect() {
+      clearTimeout(timer);
+      for (const request of pending.values()) clearTimeout(request.timer);
+      pending.clear();
+      port?.close();
+      port = undefined;
+    }
+    window.addEventListener('pagehide', disconnect, {once:true});
     function observe(session) {
+      // A session-scoped document cannot be rebound. The host must remount it.
+      const binding = JSON.stringify([session?.projectId, session?.id]);
+      if (!session || (sessionBinding && binding !== sessionBinding)) {
+        disconnect();
+        document.querySelector('main').hidden = true;
+        document.body.append(el('p', 'info', '会话已变更，请重新打开任务与记录。'));
+        return;
+      }
+      sessionBinding = binding;
       const was = activity;
       activity = session?.activity || 'unknown';
       const busy = ['running', 'awaitingApproval'].includes(activity);
@@ -1779,7 +1915,7 @@
           ? '请在会话中处理审批。'
           : '会话运行中。展开 agent_flow 工具查看实时分工进度，下方仅显示已返回的记录。';
       clearTimeout(timer);
-      if (!$('records').hidden && was !== activity) {
+      if (!$('records').hidden && was && was !== activity) {
         refresh();
         if (!busy)
           timer = setTimeout(() => {
@@ -2739,7 +2875,7 @@
       $('workersTab').hidden = false;
       if (fresh) switchView('grid');
       else renderCompact();
-      if (fresh && !dirty) {
+      if (fresh && !dirty && !origin) {
         showWorkers();
         // Navigation only. Never call a room control from a saved hint.
         call('bots-get', { key: 'flow.focus.v1' })
@@ -2853,6 +2989,7 @@
       clearTimeout(handshake);
       port = event.ports[0];
       port.onmessage = ({ data }) => {
+        if (!port) return;
         if (data?.type === 'theme') {
           if (!['dark', 'light'].includes(data.mode)) return;
           const root = document.documentElement;
@@ -2862,6 +2999,11 @@
             if (/^#[0-9a-f]{8}$/i.test(value)) root.style.setProperty(key, value);
             else root.style.removeProperty(key);
           }
+          // WebKit caches computed colors below display:none. Recalculate styles
+          // while hidden sections are invisible and out of flow, before paint.
+          root.classList.add('theming');
+          void getComputedStyle(root).colorScheme;
+          root.classList.remove('theming');
         } else if (data?.type === 'hostState' && data.field === 'agentFlow') observeFlow(data.value);
         else if (data?.type === 'hostState' && data.field === 'session') observe(data.value);
         else if (data?.type === 'result' && pending.has(data.id)) {
@@ -2888,6 +3030,11 @@
           .catch(() => {
             $('isolated').textContent = '独立工作树（需新版本机宿主）';
           });
+      call('take').then(invocation => {
+        if (!port || !invocation || navigated || dirty) return;
+        origin = acceptOrigin(invocation);
+        if (origin) showRecords(true);
+      }).catch(() => {});
       call('session', { subscribe: true })
         .then((r) => observe(r.value))
         .catch(() => {

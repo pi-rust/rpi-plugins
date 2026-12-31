@@ -145,7 +145,6 @@
     border:1px solid color-mix(in srgb,var(--series) 62%,var(--card)); }
   @container (max-width: 92px) or (max-height: 60px) { #prompt-map span { color:transparent; padding:0; } }
   #prompt-snapshot .legend { margin-bottom:10px; gap:5px 12px; font-variant-numeric:tabular-nums; }
-  #sessions summary { overflow-wrap:anywhere; }
   #context-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 12px; align-items: start; }
   .context-card { container-type: inline-size; font-variant-numeric: tabular-nums; }
   .context-card:only-child { grid-column: 1 / -1; }
@@ -226,29 +225,29 @@
       </button>
     </div>
     <div class="views" role="group" aria-label="统计视图">
-      <button type="button" aria-controls="usage-view" aria-pressed="true">用量概览</button>
-      <button type="button" aria-controls="context-view" aria-pressed="false">上下文</button>
+      <button aria-controls="usage-view" aria-pressed="true">用量概览</button>
+      <button aria-controls="context-view" aria-pressed="false">上下文</button>
     </div>
     <div class="filters" aria-label="用量筛选">
       <div id="node" class="picker">
-        <button type="button" class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
+        <button class="control" aria-expanded="false" aria-controls="node-options" disabled><span>全部节点</span></button>
         <div id="node-options" class="choices" role="group" aria-label="节点" hidden></div>
       </div>
       <div id="model" class="picker">
-        <button type="button" class="control" aria-expanded="false" aria-controls="model-options" disabled><span>全部模型</span></button>
+        <button class="control" aria-expanded="false" aria-controls="model-options" disabled><span>全部模型</span></button>
         <div id="model-options" class="choices" role="group" aria-label="模型" hidden></div>
       </div>
       <div class="range" role="group" aria-label="最近用量范围">
-        <button type="button" data-range="1h" aria-pressed="true">1h</button>
-        <button type="button" data-range="5h" aria-pressed="false">5h</button>
-        <button type="button" data-range="1d" aria-pressed="false">1d</button>
-        <button type="button" data-range="7d" aria-pressed="false">7d</button>
+        <button data-range="1h" aria-pressed="true">1h</button>
+        <button data-range="5h" aria-pressed="false">5h</button>
+        <button data-range="1d" aria-pressed="false">1d</button>
+        <button data-range="7d" aria-pressed="false">7d</button>
       </div>
       <div class="controls">
-        <button type="button" id="live" class="control" aria-pressed="false" disabled>实时</button>
-        <button type="button" id="refresh" class="control" disabled>刷新</button>
+        <button id="live" class="control" aria-pressed="false" disabled>实时</button>
+        <button id="refresh" class="control" disabled>刷新</button>
       </div>
-      <button type="button" id="continue" class="control" hidden>继续加载</button>
+      <button id="continue" class="control" hidden>继续加载</button>
     </div>
     <p id="status" role="status" class="busy">正在连接用量接口…</p>
   </header>
@@ -281,9 +280,9 @@
         </div>
         <p id="chart-detail" aria-live="polite">选择柱条查看明细</p>
         <div class="legend" role="group" aria-label="图表显示项">
-          <button type="button" data-series="input" aria-pressed="true"><span class="dot series-input"></span>未缓存输入</button>
-          <button type="button" data-series="cache" aria-pressed="true"><span class="dot series-cache"></span>缓存读取</button>
-          <button type="button" data-series="output" aria-pressed="true"><span class="dot series-output"></span>输出</button>
+          <button data-series="input" aria-pressed="true"><span class="dot series-input"></span>未缓存输入</button>
+          <button data-series="cache" aria-pressed="true"><span class="dot series-cache"></span>缓存读取</button>
+          <button data-series="output" aria-pressed="true"><span class="dot series-output"></span>输出</button>
         </div>
       </div>
     </section>
@@ -301,7 +300,7 @@
     <section class="card" aria-labelledby="sessions-title">
       <div class="row"><h2 id="sessions-title">会话用量</h2><p class="hint">展开查看明细</p></div>
       <div id="sessions"></div>
-      <button type="button" id="more" class="control more" hidden>显示更多会话</button>
+      <button id="more" class="control more" hidden>显示更多会话</button>
     </section>
   </div>
   <p class="hint">未缓存输入含缓存写入。缓存命中率为缓存读取占全部输入的比例。— 表示缺少记录。</p>
@@ -358,6 +357,8 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const json = JSON.stringify;
+const sessionKey = row => json([row.nodeId, row.sessionId]);
 const nodePicker = makePicker($('node'), () => { sessionLimit = sessionBatch; render(); });
 const modelPicker = makePicker($('model'), () => {
   sessionLimit = sessionBatch;
@@ -485,7 +486,7 @@ function makePicker(root, change) {
       if (disabled) show(false);
     },
     setOptions(options) {
-      const key = JSON.stringify(options);
+      const key = json(options);
       if (key === lastOptions) return;
       lastOptions = key;
       const entries = [['', all], ...options];
@@ -777,7 +778,7 @@ async function readSnapshot() {
     const {sessionId, value: s} = await wireCall('context-snapshot', {extension: 'rpi-context'});
     if (revision !== snapshotRevision || sessionId !== activeContext?.sessionId) return;
     if (s && (s.schemaVersion !== 1 || !Number.isSafeInteger(s.observedAt))) throw new Error();
-    const key = JSON.stringify(s ?? null);
+    const key = json(s ?? null);
     if (key === lastSnapshot) return;
     lastSnapshot = key;
     if (!s) {
@@ -892,14 +893,18 @@ function connect(event) {
     if (data?.type === 'hostState' && data.field === 'session') {
       const prior = session;
       showSession(data.value ?? null);
-      const changed = prior?.id !== session?.id || prior?.activity !== session?.activity ||
-        JSON.stringify(prior?.runStats) !== JSON.stringify(session?.runStats);
+      const switched = prior?.id !== session?.id || prior?.projectId !== session?.projectId;
+      if (switched) void publishUsage(prior?.projectId !== session?.projectId);
+      const changed = switched || prior?.activity !== session?.activity ||
+        json(prior?.runStats) !== json(session?.runStats);
       if (changed && !runtimeStats?.running && (!localNode()?.indexed || !activeContext?.local)) queueLive();
       return;
     }
     if (data?.type === 'hostState' && data.field === 'context') {
-      if (JSON.stringify(activeContext) === JSON.stringify(data.value)) return;
+      if (json(activeContext) === json(data.value)) return;
+      const switched = activeContext?.sessionId !== data.value?.sessionId || activeContext?.local !== data.value?.local;
       showContext(data.value);
+      if (switched) void publishUsage(activeContext?.local === false);
       if (!runtimeStats?.running && (!localNode()?.indexed || !activeContext?.local)) queueLive();
       return;
     }
@@ -926,7 +931,7 @@ function connect(event) {
 }
 
 function modelKey(row) {
-  return JSON.stringify([row.provider ?? null, row.model ?? null]);
+  return json([row.provider ?? null, row.model ?? null]);
 }
 
 function modelName(row) {
@@ -968,6 +973,98 @@ function group(rows, key) {
   return [...groups.values()].map(items => ({ row: items[0], items, usage: totals(items) }));
 }
 
+// Device contributions always use the complete local window, independent of panel filters.
+function uiItems(node, scope) {
+  const valid = id => typeof id === 'string' && id.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(id) && encoder.encode(id).length <= 1024;
+  const ids = list => Array.isArray(list) && list.every(valid) && new Set(list).size === list.length;
+  if (scope?.nodeId !== localId || scope.truncated !== false || !ids(scope.sessionIds) ||
+      !Array.isArray(scope.groups) || !ids(scope.groups.map(g => g.id)) || !scope.groups.every(g => ids(g.sessionIds))) return [];
+  const {duration, step, label} = ranges[range], start = snapshotEnd - duration;
+  const rows = [...node.view.rows.values()].filter(r => r.timestamp >= start && r.timestamp < snapshotEnd);
+  if (!rows.length) return [];
+  const tag = (node.indexed ? '采集 ' : '') + range;
+  const cost = ({cost}) => cost > 0 && cost < 1e-8 ? '<$0.00000001' : display(cost, currency);
+  const summary = usage => `${display(usage.total,compact)} Token · ${cost(usage)}`;
+  const items = [{id:'usage-metric', component:{kind:'metric', label:`本机 ${tag} · 截至 ${timestamp.format(snapshotEnd)}`, value:summary(totals(rows))}}];
+  const values = Array(duration / step).fill(0);
+  for (const row of rows) values[Math.floor((row.timestamp-start)/step)] += metric(row.totalTokens);
+  // A missing token count invalidates its bucket. Native charts cannot represent gaps.
+  if (values.every(n => Number.isSafeInteger(n) && n <= 1e12)) {
+    items.push({id:'usage-trend',component:{kind:'chart',style:'bar',label:`本机 ${tag} · ${label} Token`,values}});
+  }
+  const sessions = new Map(group(rows,r => r.sessionId).map(g => [g.row.sessionId,g]));
+  const groups = [];
+  for (const {id, sessionIds} of scope.groups) {
+    const members = sessionIds.flatMap(id => sessions.get(id)?.items ?? []);
+    if (members.length) groups.push({id:'group-usage',instance:id,label:`${tag} ${summary(totals(members))}`});
+  }
+  const costs = scope.sessionIds.filter(id => sessions.get(id)?.usage.cost !== undefined)
+    .map(instance => ({id:'session-cost',instance,label:`${tag} ${cost(sessions.get(instance).usage)}`}));
+  // Only cap decorations after aggregating complete groups and the local window.
+  while (items.length < 256 && (groups.length || costs.length)) {
+    const next = !groups.length || (items.length % 2 && costs.length) ? costs : groups;
+    const item = next.shift();
+    if (encoder.encode(item.label).length > 120) continue;
+    items.push(item);
+  }
+  return items;
+}
+
+// Serialize writes only. An older lookup must never race a new window or selection.
+let uiEpoch = 0, uiRevision = 0, published = new Map(), writes = Promise.resolve(), localReady = false, closed = false;
+async function updateUi(action, items) {
+  const result = await wireCall(action,items ? {expectedRevision:uiRevision,items} : {expectedRevision:uiRevision});
+  if (!Number.isSafeInteger(result?.revision) || result.revision !== uiRevision+1) throw Error();
+  // Even a superseded write or incorrect batch count has consumed this revision.
+  uiRevision = result.revision;
+  if (items && result.count !== items.length) throw Error();
+}
+async function clearPublished() {
+  if (published?.size === 0) return;
+  published = null;
+  await updateUi('ui-clear');
+  published = new Map();
+}
+async function publishUsage(reset = false) {
+  if (closed) return;
+  const epoch = ++uiEpoch, node = localNode();
+  // Clear a previous project even while its replacement lookup or usage scan is pending.
+  if (reset) writes = writes.then(clearPublished).catch(() => { if (epoch === uiEpoch) ++uiEpoch; });
+  if (syncing) return;
+  let items = [];
+  if (localReady && activeContext?.local !== false && node?.verified && !node.view?.partial &&
+      node.view?.end === snapshotEnd && node.view.start <= snapshotEnd-ranges[range].duration) {
+    try {
+      const scope = await wireCall('ui-groups', {});
+      if (epoch !== uiEpoch) return;
+      items = uiItems(node,scope);
+    } catch {} // A denied or invalid lookup invalidates the previous publication.
+  }
+  writes = writes.then(async () => {
+    if (epoch !== uiEpoch) return;
+    const key = i => json([i.id,i.instance]);
+    const next = new Map(items.map(i => [key(i),json(i)]));
+    if (!published || [...published.keys()].some(k => !next.has(k))) await clearPublished();
+    // Refresh the timestamped metric on each sync. Only send changed decorations and charts.
+    const delta = items.filter((i,n) => !n || published.get(key(i)) !== next.get(key(i)));
+    if (!delta.length || epoch !== uiEpoch) return;
+    published = null; // Partial writes must be cleared before another publication, even after a denied clear.
+    try {
+      while (delta.length) {
+        if (epoch !== uiEpoch) throw Error();
+        const batch = delta.slice(0,32);
+        while (jsonBytes({expectedRevision:uiRevision,items:batch}) > 15*1024) batch.pop();
+        if (!batch.length) throw Error();
+        await updateUi('ui-patch',batch);
+        delta.splice(0,batch.length);
+      }
+      if (epoch !== uiEpoch) throw Error();
+      published = next;
+    } catch { await clearPublished(); }
+  }).catch(() => {});
+}
+window.addEventListener('pagehide', () => { ++uiEpoch; closed = true; });
+
 function compareUsage(a, b) {
   return (b.usage.total ?? -1) - (a.usage.total ?? -1);
 }
@@ -995,6 +1092,8 @@ function drawModelRows(groups, sum) {
   }
 }
 
+function totalLabel() { return current?.complete ? '总 Token' : '已统计 Token'; }
+
 function drawSessionRows(groups) {
   const container = $('sessions');
   const expanded = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.session));
@@ -1002,13 +1101,13 @@ function drawSessionRows(groups) {
   if (!groups.length) container.append(label('p', current.available ? '没有用量记录' : '用量数据不完整', 'hint'));
   for (const { row, items, usage } of groups.slice(0, sessionLimit)) {
     const details = document.createElement('details');
-    details.dataset.session = JSON.stringify([row.nodeId, row.sessionId]);
+    details.dataset.session = sessionKey(row);
     details.open = expanded.has(details.dataset.session);
     const summary = label('summary', '');
     summary.append(sessionLabel(row), ` · ${display(usage.total, compact)} Token`);
     const info = label('p', `${row.nodeName} · ${[...new Set(items.map(modelName))].join('、')}`, 'hint');
     const list = document.createElement('dl');
-    for (const [name, value] of [['总 Token', display(usage.total)],
+    for (const [name, value] of [[totalLabel(), display(usage.total)],
       ...series.map(([key, name]) => [name, display(usage[key])]),
       ['请求次数', display(usage.requests)], ['记录费用', display(usage.cost, currency)]]) {
       list.append(label('dt', name), label('dd', value));
@@ -1043,7 +1142,7 @@ function contextStats(items) {
   const sizes = [], starts = [], changes = [];
   let input = 0, read = 0, write = 0, stable = 0, peak, latest;
   for (const row of ordered) {
-    const key = JSON.stringify([row.nodeId, row.sessionId]);
+    const key = sessionKey(row);
     const last = previous.get(key);
     latest = metric(row.input) + metric(row.cacheRead) + metric(row.cacheWrite);
     if (!Number.isFinite(latest)) latest = undefined;
@@ -1130,7 +1229,7 @@ function appendCompositionGraph(root, parts, className = 'session-strip') {
 
 function appendSessionBreakdown(items, expanded) {
   const section = label('section', '', 'context-sessions');
-  const sessions = group(items, row => JSON.stringify([row.nodeId, row.sessionId]))
+  const sessions = group(items, sessionKey)
     .sort((a, b) => b.items.length - a.items.length);
   section.append(label('h3', `会话输入组成 · ${sessions.length} 个会话`));
   section.append(label('p', '历史记录按输入和缓存分项统计。', 'hint context-unavailable'));
@@ -1138,7 +1237,7 @@ function appendSessionBreakdown(items, expanded) {
     const ordered = [...sessionItems].sort((a, b) => a.timestamp - b.timestamp || a.entryId.localeCompare(b.entryId));
     const parts = contextParts(ordered);
     const details = label('details', '', 'context-session');
-    details.dataset.session = JSON.stringify([modelKey(row), row.nodeId, row.sessionId]);
+    details.dataset.session = json([modelKey(row), row.nodeId, row.sessionId]);
     const summary = label('summary', '');
     summary.append(sessionLabel(row), label('span',
       `${format.format(ordered.length)} 个请求 · ${display(parts.total, contextSize)} Token · ${display(requestRate(ordered), contextPerMinute)} RPM`));
@@ -1283,7 +1382,8 @@ function drawSummary() {
   const denominator = usage.input + usage.cache;
   const hit = denominator > 0 ? usage.cache / denominator : undefined;
   const split = buckets.reduce((sum, [, , value]) => sum + value, 0);
-  const groups = group(rows, row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage);
+  const groups = group(rows, sessionKey).sort(compareUsage);
+  $('total').previousElementSibling.textContent = totalLabel();
   $('total').textContent = display(usage.total, compact);
   $('total-note').textContent = usage.total === undefined ? '所选范围' : `${display(usage.total)} Token`;
   $('requests').textContent = display(usage.requests);
@@ -1321,8 +1421,9 @@ const fields = ['sessionId', 'entryId', 'timestamp', 'provider', 'model',
   'input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens', 'cost', 'latencyMs', 'ttftMs', 'outputTps', 'failed'];
 const week = ranges['7d'].duration;
 const encoder = new TextEncoder();
+const jsonBytes = value => encoder.encode(json(value)).length;
 const storageKey = node => `usage-v1:${node.indexed ? 'local-index-v1' : node.id}`;
-const keyOf = row => JSON.stringify([row.sessionId, row.entryId]);
+const keyOf = row => json([row.sessionId, row.entryId]);
 const packRow = row => fields.map(field => row[field] ?? null);
 const unpackRow = values => Object.fromEntries(fields.map((field, i) => [field, values[i]]));
 
@@ -1337,7 +1438,7 @@ function remember() {
   const names = [];
   let budget = 10 * 1024;
   for (const pair of [...titles].reverse()) {
-    budget -= encoder.encode(JSON.stringify(pair)).length + 1;
+    budget -= jsonBytes(pair) + 1;
     if (budget < 0) break;
     names.unshift(pair);
   }
@@ -1360,7 +1461,7 @@ async function checkpoint(node, scan) {
   let bytes = 0;
   for (const row of rows.values()) {
     const values = packRow(row);
-    const size = encoder.encode(JSON.stringify(values)).length + 1;
+    const size = jsonBytes(values) + 1;
     if (bytes + size > resumeChunkBytes) {
       if (durable) return panelSet(key, state);
       if (size > resumeChunkBytes || chunks.length >= maxResumeChunks) {
@@ -1504,7 +1605,7 @@ async function persist(node, changed) {
   }
   for (const row of sorted) {
     const values = packRow(row);
-    const size = encoder.encode(JSON.stringify(values)).length + 1;
+    const size = jsonBytes(values) + 1;
     if (bytes + size > 14 * 1024 && chunk.length) await flush();
     chunk.push(values);
     bytes += size;
@@ -1704,6 +1805,8 @@ async function loadUsage(mode = 'refresh', saved) {
     if (!$('context-view').hidden) void readSnapshot();
     if (mode === 'refresh') void readToolDefinitions();
   }
+  ++uiEpoch;
+  localReady = false;
   const requestedRange = range;
   const duration = ranges[requestedRange].duration;
   if (!saved && mode !== 'continue') snapshotEnd = Date.now();
@@ -1724,6 +1827,7 @@ async function loadUsage(mode = 'refresh', saved) {
     });
     if (!Array.isArray(available)) throw new Error('节点列表格式无效');
     const hasLocal = available.some(n => n.id === localId);
+    localReady = hasLocal && !saved;
     if (preferIndex && !hasLocal && (!saved || saved.index)) available.unshift({id:localId, name:'此电脑'});
     const previous = new Map(nodes.map(node => [node.id, node]));
     nodes = available.map(({id,name}) => {
@@ -1750,6 +1854,7 @@ async function loadUsage(mode = 'refresh', saved) {
     }
     for (const node of nodes) {
       if (mode === 'continue' && !node.scan) continue;
+      node.verified = false;
       if (range !== requestedRange) break;
       progress = `${node.name} · 正在同步 ${requestedRange}`;
       if (!current) render();
@@ -1766,6 +1871,7 @@ async function loadUsage(mode = 'refresh', saved) {
           }
         }
         if (!node.indexed) await syncNode(node, duration, mode);
+        node.verified = !node.scan && !node.warning;
         if (!node.scan) await checkpoint(node);
       } catch (e) { node.warning = e.message; }
     }
@@ -1779,6 +1885,8 @@ async function loadUsage(mode = 'refresh', saved) {
     $('continue').hidden = !nodes.some(node => node.scan);
     void remember();
     render(mode === 'live');
+    if (error !== undefined || reload) localReady = false;
+    void publishUsage();
     if (error) $('status').textContent = error;
     if (reload) void loadUsage();
     else if (pendingIndexUpdate && !nodes.some(n => n.scan)) {
@@ -1858,7 +1966,7 @@ for (const button of rangeButtons) {
 }
 $('more').addEventListener('click', () => {
   sessionLimit += sessionBatch;
-  drawSessionRows(group(forModel(current.rows), row => JSON.stringify([row.nodeId, row.sessionId])).sort(compareUsage));
+  drawSessionRows(group(forModel(current.rows), sessionKey).sort(compareUsage));
 });
 const views = document.querySelectorAll('.views button');
 for (const button of views) {

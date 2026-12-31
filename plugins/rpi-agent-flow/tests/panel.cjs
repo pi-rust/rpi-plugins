@@ -45,6 +45,7 @@ async function main() {
                 window.focusReads = (window.focusReads || 0) + 1;
                 value = { found: true, value: { time: Date.now(), ...window.hint } };
               }
+              else if (action === 'take') value = null;
               else if (action === 'session') value = { value: { activity: 'inactive' } };
               else if (action === 'trace') value = { messages: window.messages };
               else if (action === 'flow-state') {
@@ -159,7 +160,17 @@ async function main() {
     await click('#example');
     assert.equal(await find('.task').count(), 3);
     assert.equal(await find('#graph .stage').count(), 2);
+    // Prime WebKit's computed style cache in the hidden Mess subtree, then
+    // check that the dark theme is cleared without reopening the worker tab.
+    const roomButton = find('#createRoom');
+    const checkHiddenRoom = async () => {
+      assert.ok(await roomButton.isHidden());
+      assert.equal(await roomButton.evaluate(el => getComputedStyle(el).backgroundColor),
+        await find('body').evaluate(el => getComputedStyle(el).color));
+    };
+    await checkHiddenRoom();
     await require('./theme.cjs')(page,find,()=>screenshot('flow-dark'));
+    await checkHiddenRoom();
     await screenshot('compose');
     await click('#auto summary');
     await click('#split');

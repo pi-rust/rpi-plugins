@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import pack
 
 SCENARIOS = {
+    "rpi-browser": """
+      await until(()=>!$('info').disabled && !$('selection').disabled && !$('capture').disabled);
+      ensure(!$('guide').hidden && !$('excerpt').value && $('append').disabled,'Expected empty clippings');
+    """,
     "project-runner": """
       const result=await call('status',{});
       ensure(result.status==='idle','Expected an empty job registry');
@@ -132,10 +136,26 @@ SCENARIOS['docker-manager'] += """
 """
 
 
+SECONDARY = {
+    ("markdown-preview", "snippet"): """
+      await until(()=>!pending.size && !!$('code').oninput);
+      ensure(!$('code').value && $('select').disabled,'Unexpected snippet');
+      $('code').value='graph LR';$('code').oninput();
+      ensure(!$('select').disabled && $('size').textContent.includes('8 字节'),'Invalid snippet size');
+    """,
+    ("project-knowledge", "bookmarks"): """
+      await until(()=>!busy && !!scope && !expired);
+      ensure(!target && $('edit').hidden && !$('load').disabled && $('save').disabled,
+             'Expected session bookmarks without a pending action');
+    """,
+}
+
+
 class Probe:
     def __init__(self, selected):
         self.selected = selected
         self.results = {}
+        self.expected = set()
 
     def prepare(self, project):
         def git(*args):
@@ -166,14 +186,15 @@ class Probe:
     def build(self, plugin, archives, spec):
         tmp = archives / "fixtures" / spec["id"]
         shutil.copytree(plugin, tmp)
+        if "receipt" in spec["actions"]:
+            raise ValueError("Reserved diagnostic action")
         spec["actions"]["receipt"] = {"capability": "desktop.storage.set", "localOnly": True}
         (tmp / "panels/component.json").write_text(json.dumps(spec))
-        entry = tmp / "panels/main.html"
         js = """
 <script>
 addEventListener('message',async e=>{
   if(e.source!==parent || e.data?.type!=='rpi-component-init' || !port)return;
-  const receipt=(phase,extra={})=>call('receipt',{key:'qa-result',value:{phase,...extra}});
+  const receipt=(phase,extra={})=>call('receipt',{key:RECEIPT_KEY,value:{phase,...extra}});
   const ensure=(ok,reason)=>{if(!ok)throw Error(reason)};
   const until=async check=>{
     for(let i=0;i<100;i++){
@@ -189,15 +210,21 @@ addEventListener('message',async e=>{
   }catch(err){await receipt('failed',{reason:String(err.message).slice(0,300)})}
 });
 </script>"""
-        entry.write_text(entry.read_text()+js.replace("SCENARIO", SCENARIOS[spec["id"]]))
+        for panel in spec["panels"]:
+            identity = spec["id"], panel["id"]
+            scenario = SCENARIOS[spec["id"]] if panel["entry"] == "main.html" else SECONDARY[identity]
+            self.expected.add(identity)
+            entry = tmp / pack.bundle_path("panels/" + panel["entry"], "panels")
+            key = json.dumps("qa-result-" + panel["id"])
+            entry.write_text(entry.read_text() + js.replace("RECEIPT_KEY", key).replace("SCENARIO", scenario))
         manifest = json.loads((plugin / "plugin.json").read_text())
         manifest.pop("screenshotCapture", None)
         pack.pack(tmp, manifest, None, archives, None)
         return spec
 
-    def after_open(self, root, plugin):
+    def after_open(self, root, plugin, panel):
         namespace = hashlib.sha256(plugin.encode()).hexdigest()
-        key = hashlib.sha256(b"qa-result").hexdigest()
+        key = hashlib.sha256(("qa-result-" + panel).encode()).hexdigest()
 
         def wait_for_receipt():
             end = time.monotonic()+12
@@ -209,14 +236,15 @@ addEventListener('message',async e=>{
                     if result["phase"] != "mounted":
                         break
                 time.sleep(0.2)
-            self.results[plugin] = result
-            print(plugin, result, flush=True)
+            self.results[plugin, panel] = result
+            print(plugin, panel, result, flush=True)
             return {}
 
         return wait_for_receipt
 
     def verify(self):
-        assert self.results and set(self.results)==set(self.selected), self.results
+        assert self.results and set(self.results) == self.expected, self.results
+        assert {plugin for plugin, panel in self.results} == set(self.selected), self.results
         assert all(r["phase"]=="verified" for r in self.results.values()), self.results
 
 

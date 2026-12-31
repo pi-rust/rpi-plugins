@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "prompt-manager",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "提示词管理",
-  "description": "按本机项目保存提示词，管理变量、收藏与版本，预览后写入当前会话草稿。",
+  "description": "按项目管理提示词，从输入区选择模板，在全局搜索中预览收藏，确认后追加到草稿。",
   "panels": [
     {
       "id": "main",
@@ -28,6 +28,14 @@
     },
     "draft": {
       "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "take": {
+      "capability": "desktop.takeUiAction",
+      "localOnly": true
+    },
+    "publish": {
+      "capability": "desktop.setUiItems",
       "localOnly": true
     }
   }

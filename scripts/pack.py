@@ -9,7 +9,10 @@ from pathlib import Path, PurePosixPath
 import re
 import tarfile
 
-from plugin_dependencies import INDEX as DEPENDENCY_INDEX, compatibility, dependency_index
+from plugin_dependencies import (
+    INDEX as DEPENDENCY_INDEX, MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_MANIFEST_BYTES, MAX_SCRIPT_BYTES,
+    background_entries, check_paths, check_script, compatibility, dependency_index, unique_fields,
+)
 from release_tags import PLUGIN_ID, plugin_release_tag
 from screenshots import INDEX as SCREENSHOTS_INDEX, MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES, pack_screenshots
 
@@ -22,7 +25,6 @@ TARGETS = {
     "windows-aarch64",
     "windows-x86_64",
 }
-MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 CATALOG_FIELDS = {"nameEn", "description", "descriptionZh", "descriptionEn"}
 
 
@@ -55,10 +57,10 @@ def collect_panels(plugin, manifest, files):
     descriptor = root / "component.json"
     add_file(files, "panels/component.json", descriptor)
     with descriptor.open("rb") as stream:
-        data = stream.read(64 * 1024 + 1)
-    if len(data) > 64 * 1024:
+        data = stream.read(MAX_MANIFEST_BYTES + 1)
+    if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError(f"panel manifest exceeds 64 KiB: {descriptor}")
-    component = json.loads(data)
+    component = json.loads(data.decode('utf-8'), object_pairs_hook=unique_fields)
     if (manifest["schemaVersion"] != 2 or component["id"] != manifest["id"]
             or component["version"] != manifest["version"]):
         raise ValueError("panels require the same plugin ID and version and manifest schema v2")
@@ -75,6 +77,18 @@ def collect_panels(plugin, manifest, files):
         if not 0 < file.stat().st_size <= 64 * 1024:
             raise ValueError(f"panel entry must contain 1–65536 bytes: {name}")
     return component
+
+
+def collect_background(plugin, worker, files):
+    root = plugin / "background"
+    if root.is_symlink() or (root.exists() and not root.is_dir()):
+        raise ValueError(f"Invalid background directory: {root}")
+    expected = background_entries(worker)
+    actual = {entry.relative_to(plugin).as_posix() for entry in root.iterdir()} if root.exists() else set()
+    if actual != expected:
+        raise ValueError(f"Missing or undeclared background entries: {sorted(expected ^ actual)}")
+    for name in expected:
+        add_file(files, name, plugin / name)
 
 
 def collect_payload(plugin, manifest, libraries, local_target):
@@ -124,18 +138,28 @@ def pack(plugin, manifest, libraries, output, local_target, *, requirements=None
         raise ValueError("invalid plugin ID or version")
     if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] not in (1, 2):
         raise ValueError("expected plugin schemaVersion 1 or 2")
+    if plugin.is_symlink():
+        raise ValueError(f"Invalid plugin directory: {plugin}")
     files, panel = collect_payload(plugin, manifest, libraries, local_target)
     declaration = compatibility(manifest, panel)
+    collect_background(plugin, declaration.get("background"), files)
     install_manifest = {key: value for key, value in manifest.items() if key not in CATALOG_FIELDS}
     metadata = (json.dumps(install_manifest, ensure_ascii=False, indent=2) + "\n").encode()
-    if len(metadata) > 64 * 1024 or len(files) + 1 > 512:
+    if len(metadata) > MAX_MANIFEST_BYTES or len(files) + 1 > MAX_ENTRIES:
         raise ValueError("plugin exceeds the manifest or TAR entry limit")
+    check_paths(files)
     if len(metadata) + sum(file.stat().st_size for file in files.values()) > MAX_ARCHIVE_BYTES:
         raise ValueError("plugin exceeds the 32 MiB archive limit")
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         contents = {"plugin.json": metadata}
-        contents.update((name, file.read_bytes()) for name, file in files.items())
+        for name, file in files.items():
+            if name.startswith("background/"):
+                with file.open("rb") as stream:
+                    contents[name] = stream.read(MAX_SCRIPT_BYTES + 1)
+                check_script(name, contents[name])
+            else:
+                contents[name] = file.read_bytes()
         for name, data in sorted(contents.items()):
             entry = tarfile.TarInfo(name)
             entry.size = len(data)
@@ -179,7 +203,9 @@ def main():
     manifests = []
     for path in paths:
         try:
-            manifest = json.loads(path.read_text(encoding="utf-8"))
+            if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+                raise ValueError(f"Invalid plugin manifest: {path}")
+            manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
             if identity is None or manifest["id"] == identity:
                 manifests.append((path, manifest))
         except (OSError, KeyError, ValueError) as error:

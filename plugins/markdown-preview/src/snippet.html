@@ -1,0 +1,44 @@
+<style>
+/* include theme.css */
+#code{min-height:36vh;white-space:pre;overflow:auto}
+</style>
+<header><h1>代码与 Mermaid</h1><button id="select" disabled>全选文本</button></header>
+<p id="message" role="status">正在连接…</p>
+<section class="stack">
+  <div class="row between"><strong id="language">纯文本</strong><small id="size"></small></div>
+  <textarea class="mono" id="code" rows="12" aria-label="代码文本" spellcheck="false" placeholder="可粘贴 Mermaid 源码或其他代码，在这里检查文本。"></textarea>
+  <small>仅在此面板内查看或修改副本。不会渲染图表、加载链接、运行代码或保存内容。关闭后清空。</small>
+</section>
+<script>
+'use strict';
+/* include client.js */
+function inspect(){
+  const text=$('code').value;
+  $('size').textContent=(text?text.split('\n').length:0)+' 行 · '+bytes(text)+' 字节';
+  $('select').disabled=!text;
+}
+async function start(){
+  let touched=false;
+  const code=$('code');
+  code.oninput=()=>{touched=true;message('');inspect()};
+  $('select').onclick=()=>{code.focus();code.select()};
+  inspect();
+  const event=await call('take').catch(()=>undefined);
+  if(touched||event===null)return;
+  const ctx=event?.context;
+  if(event?.action==='diagram'&&event.slot==='markdown.diagram.actions'&&ctx?.kind==='outlet'&&
+      typeof ctx.instance==='string'&&ctx.instance.trim()&&bytes(ctx.instance)<=1024&&!/[\u0000-\u001f\u007f]/.test(ctx.instance)){
+    $('language').textContent='Mermaid';
+    message('图表入口仅提供标识。请粘贴源码，或在对应代码块选择「查看代码文本」。');
+    return;
+  }
+  if(event?.action==='code'&&event.slot==='markdown.code.actions'&&ctx?.kind==='code'&&
+      typeof ctx.row==='string'&&ctx.row.trim()&&Number.isSafeInteger(ctx.index)&&ctx.index>=0&&
+      typeof ctx.language==='string'&&typeof ctx.text==='string'&&bytes(ctx.text)<=16384){
+    $('language').textContent=ctx.language.trim().slice(0,64)||'纯文本';
+    code.value=ctx.text;
+    inspect();message('已打开所选代码块的文本副本。');return;
+  }
+  message('未取得有效代码或图表操作，请检查授权或手动粘贴。',true);
+}
+</script>

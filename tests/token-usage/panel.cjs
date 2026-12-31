@@ -18,11 +18,13 @@ async function test(browser) {
   let indexQuery = () => ({available:false,revision:0});
   let selected = null, connected;
   let query, failWrite = false, requests = 0;
+  let ui = () => ({error:'denied'});
   await page.exposeFunction('invoke', async (action, args) => {
     const { key, value } = args;
     const store = args.scope === 'panel' ? panel : storage;
     try {
       switch (action) {
+        case 'ui-groups': case 'ui-patch': case 'ui-clear': return await ui(action, args);
         case 'stats-history': return {value:indexQuery(args)};
         case 'observe-context': return { value: { field: 'context', value: selected && {sessionId:selected.id, local:true} } };
         case 'context-snapshot': return { value: {sessionId:selected?.id, value:null} };
@@ -55,6 +57,7 @@ async function test(browser) {
     window.onmessage = event => {
       if (event.source !== frame.contentWindow || event.data.type !== 'rpi-component-ready') return;
       const { port1, port2 } = new MessageChannel();
+      window.notify = (field, value) => port1.postMessage({ type:'hostState', field, value });
       port1.onmessage = async ({ data }) => {
         const reply = await window.invoke(data.action, data.arguments);
         port1.postMessage({ type: 'result', id: data.id, ...reply });
@@ -421,7 +424,267 @@ async function test(browser) {
   await open(); await done();
   assert.equal(await count(),'0');
   assert.equal(nativeQueries.length,3);
+  // Run the actual generated device panel against a revision-checking host.
+  const manifest = require('../../plugins/token-usage/plugin.json');
+  const component = require('../../plugins/token-usage/panels/component.json');
+  assert.equal(component.version,manifest.version);
+  assert.equal(manifest.engines.work,'>=0.1.94, <0.2.0');
+  assert.ok(Buffer.byteLength(html) <= 65536);
+  for (const [action,capability] of Object.entries({'ui-groups':'listUiGroups','ui-patch':'patchUiItems','ui-clear':'clearUiItems'})) {
+    assert.deepEqual(component.actions[action],{capability:`desktop.${capability}`,localOnly:true});
+  }
+  const local = 'rpi-work://local';
+  connected = [{id:local,name:'Mac'},{id:'other',name:'Remote'}];
+  storage.clear();
+  indexQuery = () => ({available:false,revision:0});
+  let options = {}, missing = false, serial = 0;
+  query = args => reply(args, `page-${++serial}`, {reset:true,entries: args.nodeId === local ? [
+    entry('a',args.startMs),entry('b',args.endMs-1),
+    {...entry('c',args.endMs-2,'group-only'),cost:0.5},
+    {...entry('d',args.endMs-3,'unknown'),cost:null,totalTokens:missing ? null : 12},
+  ] : [{...entry('e',args.endMs-1),cost:999,totalTokens:999}], ...options});
+  const scope = {nodeId:local,truncated:false,sessionIds:['same','unknown','absent'],groups:[
+    {id:'team',sessionIds:['same','group-only']}, {id:'partial-price',sessionIds:['unknown','same']},
+  ]};
+  let list = () => ({value:scope}), denied, rev = 0, lookups = 0, attempts = 0, clears = 0, items = [];
+  const wait = async predicate => {
+    for (let i=0;i<200 && !predicate();i++) await page.waitForTimeout(20);
+    assert.ok(predicate(), JSON.stringify({rev,lookups,attempts,errors}));
+  };
+  const batches = [];
+  let rejectBatch, afterWrite;
+  ui = async (action,args) => {
+    if (action === 'ui-groups') {
+      assert.deepEqual(args,{});
+      lookups++;
+      return list();
+    }
+    assert.equal(args.expectedRevision,rev);
+    if (action === 'ui-patch') attempts++;
+    else clears++;
+    if (action === denied || attempts === rejectBatch && action === 'ui-patch') return {error:'permission denied'};
+    if (action === 'ui-clear') {
+      assert.deepEqual(args,{expectedRevision:rev});
+      items = [];
+    } else {
+      assert.ok(args.items.length > 0 && args.items.length <= 32 && Buffer.byteLength(JSON.stringify(args)) <= 15 * 1024);
+      batches.push(args.items);
+      for (const item of args.items) {
+        const contribution = manifest.contributions.find(c => c.id === item.id);
+        assert.equal(contribution.scope,'device');
+        assert.equal(contribution.slot, item.component ? 'workspace.dashboard.cards' :
+          item.id === 'session-cost' ? 'session.row.decorations' : 'project.group.decorations');
+        if (!item.component) assert.ok(item.instance);
+        const prior = items.findIndex(i => i.id === item.id && i.instance === item.instance);
+        if (prior >= 0) items.splice(prior,1);
+        items.push(item);
+      }
+    }
+    assert.ok(items.length <= 256);
+    const value = {count:args.items?.length ?? 0,revision:++rev};
+    return afterWrite?.(action,value) ?? {value};
+  };
+  const find = id => items.find(item => item.id === id);
+  await open(); await done(); await wait(() => rev === 1);
+  assert.equal(await count(),'5');
+  assert.deepEqual(items.filter(i => i.id === 'session-cost'),[{id:'session-cost',instance:'same',label:'1h $0.02'}]);
+  assert.deepEqual(items.filter(i => i.id === 'group-usage').map(i => [i.instance,i.label]),
+    [['team','1h 36 Token · $0.52'],['partial-price','1h 36 Token · —']]);
+  assert.equal(find('usage-metric').component.value,'48 Token · —');
+  assert.equal(find('usage-metric').component.kind,'metric');
+  assert.deepEqual(find('usage-trend').component.values,[12,0,0,0,0,36]);
+  assert.equal(find('usage-trend').component.kind,'chart');
+  await select('5h'); await wait(() => rev === 2);
+  assert.deepEqual(find('usage-trend').component.values,[12,0,0,0,36]);
+  assert.equal(find('session-cost').label,'5h $0.02');
+  missing = true;
+  await refresh(); await wait(() => rev === 4);
+  assert.ok(!find('usage-trend'));
+  assert.equal(find('usage-metric').component.value,'— Token · —');
+  missing = false;
+  // Suppress all projections when the lookup is truncated, invalid, remote or denied.
+  for (const result of [{value:{...scope,truncated:true}}, {value:{...scope,nodeId:'other'}},
+      {value:{...scope,groups:[{id:'bad',sessionIds:['same','same']}]}}, {error:'permission denied'}]) {
+    list = () => result;
+    const before = attempts;
+    await refresh(); await wait(() => !items.length);
+    assert.equal(attempts,before);
+    assert.equal(await count(),'5');
+    list = () => ({value:scope});
+    await refresh(); await wait(() => items.length);
+  }
+  options = {truncated:true};
+  await select('1h'); await wait(() => !items.length);
+  assert.equal(await el('.metric > span').first().textContent(),'已统计 Token');
+  options = {};
+  denied = 'ui-patch';
+  const tried = attempts;
+  await refresh(); await wait(() => attempts > tried);
+  assert.equal(items.length,0);
+  assert.equal(await count(),'5');
+  denied = undefined;
+  // A session change starts a new lookup. The old response may arrive last.
+  const late = Promise.withResolvers(), initial = lookups;
+  list = () => late.promise;
+  await refresh(); await wait(() => lookups > initial);
+  list = () => ({value:{...scope,groups:[],sessionIds:['group-only']}});
+  await page.evaluate(() => window.notify('session',{id:'group-only'}));
+  await wait(() => items.length);
+  const applied = rev;
+  late.resolve({value:scope});
+  await page.waitForTimeout(100);
+  assert.equal(rev,applied);
+  assert.equal(find('session-cost').instance,'group-only');
+  assert.ok(!find('group-usage'));
+  // During live updates identical keys use a single patch. A revoked write cannot leave old costs.
+  await el('#live').click(); await wait(() => rev > applied);
+  assert.equal(rev, applied+1);
+  await el('#live').click();
+  denied = 'ui-patch';
+  await refresh(); await wait(() => !items.length);
+  denied = undefined;
+  await refresh(); await wait(() => items.length);
+  await page.evaluate(() => window.notify('context',{sessionId:'group-only',local:false}));
+  await wait(() => !items.length);
+  // A denied clear must block replacement, including when the selected project changes
+  // without changing the session ID. Keep the panel query independent of those grants.
+  list = () => ({value:scope});
+  await page.evaluate(() => window.notify('context',{sessionId:'group-only',local:true}));
+  await wait(() => find('group-usage'));
+  const beforeClear = clears, beforePatch = attempts;
+  denied = 'ui-clear';
+  list = () => ({value:{...scope,groups:[]}});
+  await page.evaluate(() => window.notify('session',{id:'group-only',projectId:'second'}));
+  await wait(() => clears > beforeClear);
+  assert.equal(attempts,beforePatch);
+  assert.equal(await count(),'5');
+  // Even identical keys cannot be reused while the previous project is uncleared.
+  list = () => ({value:scope});
+  await refresh(); await wait(() => clears > beforeClear+1);
+  assert.equal(attempts,beforePatch);
+  denied = undefined;
+  const smallQuery = query;
+  // The host applies real usage for every row, independently of panel pagination.
+  connected = [{id:local,name:'Mac'}];
+  const sessionIds = Array.from({length:100},(_,i) => `row-${i}`);
+  const big = {nodeId:local,truncated:false,sessionIds,groups:[{id:'all',sessionIds}]};
+  list = () => ({value:big});
+  let lastCost = 1;
+  query = args => reply(args, `page-${++serial}`, {reset:true,entries:sessionIds.map((id,i) =>
+    ({...entry(id,args.endMs-i-1,id),cost:i === 99 ? lastCost : (i+1)/100}))});
+  batches.length = 0;
+  await refresh(); await wait(() => items.length === 103);
+  assert.deepEqual(batches.map(batch => batch.length),[32,32,32,7]);
+  assert.deepEqual(items.filter(i => i.id === 'session-cost'),sessionIds.map((instance,i) =>
+    ({id:'session-cost',instance,label:`1h $${((i+1)/100).toFixed(2)}`})));
+  assert.equal(find('group-usage').label,'1h 1200 Token · $50.50');
+  assert.equal(find('usage-metric').component.value,'1200 Token · $50.50');
+  assert.deepEqual(find('usage-trend').component.values,[0,0,0,0,0,1200]);
+  for (let i=0;i<3;i++) await el('#more').click();
+  assert.deepEqual(await el('#sessions strong').allTextContents(),sessionIds);
+  lastCost = 2;
+  const prior = rev;
+  await refresh(); await wait(() => rev > prior);
+  assert.equal(rev,prior+1);
+  assert.deepEqual(batches.at(-1).map(i => i.id),['usage-metric','group-usage','session-cost']);
+  assert.equal(batches.at(-1).at(-1).label,'1h $2.00');
+  // A failed second batch must roll back the first and allow a full retry.
+  list = () => ({value:{...big,truncated:true}});
+  await refresh(); await wait(() => !items.length);
+  list = () => ({value:big});
+  rejectBatch = attempts+2;
+  await refresh(); await wait(() => attempts === rejectBatch && !items.length);
+  rejectBatch = undefined;
+  await refresh(); await wait(() => items.length === 103);
+  // An incorrect count still consumes a revision. If cleanup is denied, retry it first.
+  const failedClear = clears;
+  denied = 'ui-clear';
+  afterWrite = (action,value) => {
+    assert.equal(action,'ui-patch');
+    afterWrite = undefined;
+    return {value:{...value,count:items.length}};
+  };
+  lastCost = 3;
+  await refresh(); await wait(() => clears === failedClear+1);
+  const badCount = attempts;
+  await refresh(); await wait(() => clears === failedClear+2);
+  assert.equal(attempts,badCount);
+  denied = undefined;
+  lastCost = 2;
+  await refresh(); await wait(() => attempts === badCount+4 && items.length === 103);
+  assert.equal(find('group-usage').label,'1h 1200 Token · $51.50');
+  // Same keys, different project. Clear before the next lookup returns.
+  const lookup = Promise.withResolvers();
+  list = () => lookup.promise;
+  await page.evaluate(() => window.notify('session',{id:'group-only',projectId:'third'}));
+  await wait(() => !items.length);
+  lookup.resolve({value:big});
+  await wait(() => items.length === 103);
+  // A late successful write advances the revision but must not continue its old batch sequence.
+  const held = Promise.withResolvers();
+  afterWrite = (action,value) => {
+    if (action === 'ui-patch') {
+      afterWrite = undefined;
+      return held.promise.then(() => ({value}));
+    }
+  };
+  list = () => ({value:{...big,groups:[]}});
+  await refresh(); await wait(() => items.length === 32);
+  const stalled = attempts, oldLookups = lookups;
+  list = () => ({value:{...big,groups:[],sessionIds:['row-99']}});
+  await page.evaluate(() => window.notify('session',{id:'group-only',projectId:'fourth'}));
+  await wait(() => lookups > oldLookups);
+  held.resolve();
+  await wait(() => items.length === 3);
+  assert.equal(attempts,stalled+1);
+  assert.equal(find('session-cost').instance,'row-99');
+  // Long multibyte IDs hit the byte budget before the item cap. Keep all 40 groups.
+  for (const prefix of ['分'.repeat(330),'g']) {
+    list = () => ({value:{...big,groups:Array.from({length:40},(_,i) => ({id:prefix+i,sessionIds:['row-0']}))}});
+    batches.length = 0;
+    await refresh(); await wait(() => items.length === 142 && find('group-usage')?.instance === prefix+'0');
+    assert.equal(find('group-usage').instance,prefix+'0');
+    assert.ok(find('session-cost'));
+    if (prefix === 'g') assert.equal(batches[0].length,32);
+    else assert.ok(batches[0].length < 32);
+  }
+  // Only decorations are capped. Every published group and dashboard total uses all records.
+  list = () => ({value:{...big,groups:Array.from({length:200},(_,i) => ({id:'team-'+i,sessionIds}))}});
+  await refresh(); await wait(() => items.length === 256);
+  assert.equal(items.filter(i => i.id === 'session-cost').length,100);
+  assert.equal(items.filter(i => i.id === 'group-usage' && i.label === '1h 1200 Token · $51.50').length,154);
+  assert.equal(find('usage-metric').component.value,'1200 Token · $51.50');
+  const many = Array.from({length:300},(_,i) => `large-${i}`);
+  list = () => ({value:{...big,sessionIds:many,groups:[{id:'large',sessionIds:many}]}});
+  let offset = 0;
+  query = args => {
+    const ids = many.slice(offset,offset+args.limit);
+    const reset = !offset;
+    offset += ids.length;
+    return reply(args,`large-${offset}`,{reset,hasMore:offset < many.length,
+      entries:ids.map(id => entry(id,args.endMs-1,id))});
+  };
+  await refresh(); await wait(() => items.length === 256 && find('group-usage').instance === 'large');
+  assert.equal(await count(),'300');
+  assert.equal(await el('.metric > span').first().textContent(),'总 Token');
+  assert.equal(items.filter(i => i.id === 'session-cost').length,253);
+  assert.equal(find('group-usage').label,'1h 3600 Token · $3.00');
+  assert.equal(find('usage-metric').component.value,'3600 Token · $3.00');
+  assert.deepEqual(find('usage-trend').component.values,[0,0,0,0,0,3600]);
+  connected = [{id:local,name:'Mac'},{id:'other',name:'Remote'}];
+  query = smallQuery;
+  // Only the local index contributes when capture is enabled, even with a remote namesake.
+  list = () => ({value:scope});
+  indexQuery = args => ({available:true,revision:2,rows:args.startMs ? [
+    {id:2,timestamp:args.endMs-1,sessionId:'same',value:{schemaVersion:1,totalTokens:21,cost:0}},
+  ] : []});
+  rev = 0; items = [];
+  await open(); await done();
+  await wait(() => find('session-cost')?.label === '采集 1h $0.00');
+  assert.equal(find('usage-metric').component.value,'21 Token · $0.00');
+  assert.deepEqual(find('usage-trend').component.values,[0,0,0,0,0,21]);
   assert.deepEqual(errors, []);
+  console.log('PASS: 100 session rows, 256 overrides, byte limits, deltas, cleanup, retries, late replies and denied grants');
   console.log('PASS: pagination, cache, truncation, context scoring, coverage, remount and checkpoint resume');
 }
 

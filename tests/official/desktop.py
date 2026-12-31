@@ -9,8 +9,10 @@ import subprocess
 import sys
 import tempfile
 
+from install import grant_flags, inspect
 
-def test(cli, desktop, archives, *, probe=None, capture=None):
+
+def test(cli, desktop, archives, *, probe=None, capture=None, candidates=None):
     repo = Path(__file__).resolve().parents[2]
     host = Path(os.environ.get("RPI_WORK", repo.parent / "rpi-work"))
     fixture = runpy.run_path(str(host / "tests/e2e/desktop-tools.py"))
@@ -42,11 +44,14 @@ def test(cli, desktop, archives, *, probe=None, capture=None):
                    RPI_WORK_PROJECTS_ROOT=str(root), RPI_WORK_RPI_BIN=shutil.which("rpi"),
                    TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp), RPI_NODE_EASYTIER="0",
                    RPI_DISABLE_UPDATE_CHECK="1", RPI_OFFLINE="1", NO_PROXY="127.0.0.1,localhost")
-        grants = {}
+        grants, versions = {}, {}
         panels = {src.parents[1] for src in repo.glob("plugins/*/src/official.html")}
         if not probe and any(archives.glob("job-scheduler-*.tar")):
             panels.add(repo / "plugins/job-scheduler")
-        targets = {}
+        if candidates:
+            candidates.prepare(root, env)
+            panels = candidates.panels
+        targets = []
         for directory in sorted(panels):
             spec = json.loads((directory / "panels/component.json").read_text())
             plugin = spec["id"]
@@ -55,14 +60,24 @@ def test(cli, desktop, archives, *, probe=None, capture=None):
                     continue
                 spec = probe.build(directory, archives, spec)
             tar = archives / (plugin + "-" + spec["version"] + ".tar")
-            if not tar.exists() and os.environ.get("PARTIAL_PANELS") == "1":
+            if not candidates and not tar.exists() and os.environ.get("PARTIAL_PANELS") == "1":
                 print("Skipped missing archive", plugin)
                 continue
-            targets[plugin] = spec["panels"][0]["id"]
-            grants[plugin] = sorted({a["capability"] for a in spec["actions"].values()})
-            subprocess.run([cli, "install", tar, *(x for a in grants[plugin] for x in ["--grant-panel", a])],
+            if candidates:
+                tar, manifest, approved = candidates.inspect(plugin)
+            else:
+                manifest, approved, _ = inspect(tar)
+            if (manifest["id"], manifest["version"]) != (plugin, spec["version"]):
+                raise ValueError(f"Unexpected candidate for {plugin}")
+            versions[plugin] = spec["version"]
+            source = json.loads((directory / "plugin.json").read_text())
+            panel = {action["capability"] for action in spec["actions"].values()}
+            grants[plugin] = sorted(panel.union(source.get("background", {}).get("permissions", [])))
+            assert approved == grants[plugin], plugin
+            targets.extend((plugin, entry["id"]) for entry in spec["panels"])
+            subprocess.run([cli, "install", tar, *grant_flags(approved)],
                            env=env, cwd=root, check=True, timeout=90)
-        assert grants
+        assert grants and targets
         server.session = fixture["seed"](str(desktop), env, project, root)
         window = subprocess.Popen([desktop], env=env, cwd=project)
         stack.callback(fixture["stop"], window)
@@ -76,10 +91,10 @@ def test(cli, desktop, archives, *, probe=None, capture=None):
         server.calls = [("sessions.info", {})] if probe else []
         if capture:
             server.calls.extend(capture.requests)
-        for plugin in grants:
-            arguments = probe.after_open(root, plugin) if probe else {}
+        for plugin, panel in targets:
+            arguments = probe.after_open(root, plugin, panel) if probe else {}
             server.calls.extend([("plugins.permissions", {"id": plugin}),
-                                 ("plugins.open_panel", {"plugin": plugin, "panel": targets[plugin]}),
+                                 ("plugins.open_panel", {"plugin": plugin, "panel": panel}),
                                  ("plugins.panels", arguments)])
         server.seen = []
         server.failure = None
@@ -106,13 +121,15 @@ def test(cli, desktop, archives, *, probe=None, capture=None):
         if probe:
             probe.verify()
             server.seen.pop(0)
-        for i, plugin in enumerate(grants):
+        for i, (plugin, panel) in enumerate(targets):
             permissions, opened, state = server.seen[1+i*3:4+i*3]
+            assert permissions["id"] == plugin and permissions["version"] == versions[plugin], permissions
             assert permissions["enabled"] and sorted(permissions["grants"]) == grants[plugin], permissions
             assert opened["status"] == "open_requested", opened
-            assert any(p["plugin"] == plugin and p["panel"] == targets[plugin] and p["selected"]
+            assert opened["plugin"] == plugin and opened["panel"] == panel, opened
+            assert any(p["plugin"] == plugin and p["panel"] == panel and p["selected"]
                        for p in state["panels"]), state
-            print("Verified grants and panel selection", plugin)
+            print("Verified grants and panel selection", plugin, panel)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ async function test(browser) {
   let reads = 0, collection = null;
   const indexCalls = [];
   await page.exposeFunction('invoke', async (action, args) => {
+    if (action === 'ui-groups') return { error: 'denied' };
     if (action === 'stats-settings') {
       collection = {history:args.history,context:args.context};
       return {value:{stored:true}};

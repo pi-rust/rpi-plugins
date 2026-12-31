@@ -1,15 +1,22 @@
 {
   "schemaVersion": 1,
   "id": "project-knowledge",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "项目知识库",
-  "description": "检索项目文档，自选行范围，核验并重新定位变动的引用。",
+  "description": "检索、核验并重新定位项目引用，按会话收藏消息标识和关联文档路径。",
   "panels": [
     {
       "id": "main",
       "title": "项目知识库",
       "slot": "inspector.tabs",
       "entry": "main.html",
+      "protocol": 1
+    },
+    {
+      "id": "bookmarks",
+      "slot": "inspector.tabs",
+      "title": "会话收藏",
+      "entry": "bookmarks.html",
       "protocol": 1
     }
   ],
@@ -24,6 +31,26 @@
     },
     "draft": {
       "capability": "desktop.insertDraft",
+      "localOnly": true
+    },
+    "take": {
+      "capability": "desktop.takeUiAction",
+      "localOnly": true
+    },
+    "workspace": {
+      "capability": "desktop.observeWorkspace",
+      "localOnly": true
+    },
+    "session": {
+      "capability": "desktop.observeSession",
+      "localOnly": true
+    },
+    "get": {
+      "capability": "desktop.storage.get",
+      "localOnly": true
+    },
+    "set": {
+      "capability": "desktop.storage.set",
       "localOnly": true
     }
   }

@@ -33,13 +33,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;mar
 'use strict';
 const $=id=>document.getElementById(id), bytes=text=>new TextEncoder().encode(text).length;
 let port, sequence=0, busy=false, model=null, models=[], currentSessionModel=null, groups=[];
-let sessionId, generation=0;
+let sessionId, projectId, generation=0, edits=0;
 const pending=new Map();
 function showStatus(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function call(action,args={},timeout=90000){return new Promise((resolve,reject)=>{if(!port)return reject(Error('面板已断开，请重新打开。'));if(bytes(JSON.stringify(args))>16384)return reject(Error('请求内容过大，请缩短原始需求。'));const id=String(++sequence),timer=setTimeout(()=>{pending.delete(id);reject(Error('请求超时，结果未知，请核对后再操作。'))},timeout);pending.set(id,{resolve,reject,timer});try{port.postMessage({type:'call',id,action,arguments:args})}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}})}
 function theme(data){if(!['dark','light'].includes(data.mode))return;document.documentElement.dataset.theme=data.mode;for(const n of ['bg','fg','muted','line','card','accent','accent-soft','orange','green','red']){const v=data.values?.['--'+n];if(/^#[a-f\d]{6}([a-f\d]{2})?$/i.test(v))document.documentElement.style.setProperty('--'+n,v)}}
-function connect(event){if(event.source!==parent||event.data?.type!=='rpi-component-init'||event.data.protocol!==1||event.ports.length!==1)return;removeEventListener('message',connect);port=event.ports[0];port.onmessage=({data})=>{if(data?.type==='theme')return theme(data);if(data?.type==='hostState'){if(data.field==='session')setSession(data.value);return}if(data?.type!=='result')return;const req=pending.get(data.id);if(!req)return;clearTimeout(req.timer);pending.delete(data.id);if(typeof data.error==='string')req.reject(Error(data.error));else req.resolve(data.value)};showStatus('');start().catch(e=>showStatus(e.message,true))}
-addEventListener('message',connect);addEventListener('pagehide',()=>{port?.close();for(const req of pending.values()){clearTimeout(req.timer);req.reject(Error('面板已关闭。'))}pending.clear()},{once:true});parent.postMessage({type:'rpi-component-ready',protocol:1},'*');
+function connect(event){if(event.source!==parent||event.data?.type!=='rpi-component-init'||event.data.protocol!==1||event.ports.length!==1)return;removeEventListener('message',connect);port=event.ports[0];port.onmessage=({data})=>{if(data?.type==='theme')return theme(data);if(data?.type==='hostState'){if(data.field==='session')setSession(data.value);return}if(data?.type!=='result')return;const req=pending.get(data.id);if(!req)return;clearTimeout(req.timer);pending.delete(data.id);if(typeof data.error==='string')req.reject(Error(data.error));else req.resolve(data.value)};showStatus('');start().catch(e=>{if(port && sessionId===undefined)showStatus(e.message,true)})}
+addEventListener('message',connect);addEventListener('pagehide',()=>{generation++;port?.close();port=null;for(const req of pending.values()){clearTimeout(req.timer);req.reject(Error('面板已关闭。'))}pending.clear()},{once:true});parent.postMessage({type:'rpi-component-ready',protocol:1},'*');
 function controls(){
   const source=$('sourceText').value.trim();
   const size=source ? bytes(promptFor(source)) : 0;
@@ -64,10 +64,14 @@ function clearResults(){
   controls();
 }
 function setSession(value){
-  const next=value?.id || null;
-  if(sessionId!==undefined && sessionId!==next){
+  const next=typeof value?.id==='string' && value.id.trim() ? value.id : null;
+  const project=value?.projectId ?? null;
+  const changed=sessionId!==undefined && (sessionId!==next || projectId!==project);
+  if(changed){
     generation++;
     model=null;
+    models=[];
+    $('modelSelect').options.length=1;
     $('modelSelect').value='';
     $('sourceText').value='';
     $('goalMode').checked=false;
@@ -76,8 +80,10 @@ function setSession(value){
     showStatus('已切换会话，请重新输入需求。');
   }
   sessionId=next;
+  projectId=project;
   currentSessionModel=sessionModel(value);
   updateModelInfo();
+  if(changed && next)loadModels(generation);
 }
 function updateModelInfo(){
   const current=currentSessionModel;
@@ -88,12 +94,48 @@ function updateModelInfo(){
     current ? `当前会话 ${modelName(current)}` : '宿主未提供会话模型，请手动选择分析模型。';
   controls();
 }
+async function prefill(epoch,revision){
+  const current=()=>epoch===generation && revision===edits && !$('sourceText').value && !busy;
+  try{
+    const action=await call('take');
+    if(!current() || action===null)return;
+    const c=action?.context;
+    if(action?.action==='menu' && action.slot==='composer.context.menu' && c?.kind==='composer'){
+      showStatus('请手动输入需求，或选中草稿后使用“润色所选需求”。');
+      return;
+    }
+    if(action?.action!=='selection' || action.slot!=='composer.selection.actions' || c?.kind!=='draftSelection' ||
+       typeof c.text!=='string' || !c.text.trim() || bytes(c.text)>16384 ||
+       ![c.start,c.end,c.revision].every(n=>Number.isSafeInteger(n) && n>=0) || c.end-c.start!==bytes(c.text))
+      throw Error('无效选区');
+    if(!await checkSession(epoch) || !current())return;
+    $('sourceText').value=c.text;
+    clearResults();
+    showStatus(bytes(promptFor(c.text.trim()))>4096 ?
+      '已预填选区，请缩短需求后再分析。' : '已预填选区。核对内容和模型后，点击“分析需求”才会提交给模型。');
+  }catch{
+    if(current())showStatus('无法领取选区，请检查权限或手动输入需求。',true);
+  }
+}
 async function start(){
+  const epoch=generation, revision=edits;
   const session=await call('session',{subscribe:true});
-  if(sessionId===undefined) setSession(session.value);
-  const result=await call('models',{});
+  if(epoch!==generation)return;
+  if(sessionId===undefined)setSession(session.value);
+  else if(sessionId!==(session.value?.id??null) || projectId!==(session.value?.projectId??null)){
+    loadModels(epoch);
+    return;
+  }
+  if(sessionId)prefill(epoch,revision);
+  loadModels(epoch);
+}
+async function loadModels(epoch){
+  let result;
+  try{result=await call('models',{})}
+  catch(e){if(epoch===generation)showStatus(e.message,true);return}
+  if(epoch!==generation)return;
   const unique=new Map();
-  for(const {provider,id} of (result?.models || []).filter(validModel)){
+  for(const {provider,id} of (Array.isArray(result?.models)?result.models:[]).filter(validModel)){
     const item={provider,id};
     unique.set(JSON.stringify(item),item);
   }
@@ -151,7 +193,7 @@ async function insert(){
   }catch(e){if(epoch===generation) showStatus(e.message,true)}
   finally{if(epoch===generation) setBusy(false)}
 }
-$('sourceText').oninput=()=>{clearResults();showStatus('')};
+$('sourceText').oninput=()=>{edits++;clearResults();showStatus('')};
 $('modelSelect').onchange=()=>{
   model=$('modelSelect').value ? JSON.parse($('modelSelect').value) : null;
   clearResults();
@@ -161,6 +203,7 @@ $('modelSelect').onchange=()=>{
 $('analyze').onclick=analyze;
 $('insert').onclick=insert;
 $('reset').onclick=()=>{
+  edits++;
   $('sourceText').value='';
   $('goalMode').checked=false;
   clearResults();

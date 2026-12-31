@@ -2,8 +2,28 @@ const panel = require('./panel.cjs');
 const assert = require('node:assert/strict');
 let workspace = {local:true,connected:true,nodeId:'local',project:{id:'a',name:'项目 A'}};
 const values = new Map();
+const spec=require('../../plugins/prompt-manager/plugin.json');
+for(const slot of ['composer.context.items','composer.context.menu','composer.selection.actions','workspace.quickpick.providers','workspace.search.providers']){
+  const item=spec.contributions.find(x=>x.slot===slot);
+  assert.equal(item.scope,'project');
+  assert.deepEqual(item.action,{type:['composer.context.items','composer.context.menu'].includes(slot)?'openPanel':'runAction',target:'main'});
+}
+let event=null, denyTake=false, denyPublish=false, denyDraft=false, published, onTake;
+const search=id=>({action:'prompts',slot:'workspace.search.providers',context:{kind:'search',id}});
+const selection=text=>({action:'selection',slot:'composer.selection.actions',context:{kind:'draftSelection',start:3,end:3+Buffer.byteLength(text),text,revision:2}});
 let draft, interfere=false, denied=false;
 panel('prompt-manager',(action,args)=>{
+  if(action==='take'){
+    assert.deepEqual(args,{});
+    onTake?.();
+    if(denyTake)throw Error('拒绝操作');
+    return event;
+  }
+  if(action==='publish'){
+    if(denyPublish)throw Error('拒绝发布');
+    published=args.items;
+    return {count:published.length};
+  }
   if(action==='workspace') return {value:workspace};
   if(action==='get') return {found:values.has(args.key),value:values.get(args.key)||null};
   if(action==='set') {
@@ -14,9 +34,10 @@ panel('prompt-manager',(action,args)=>{
     return {stored:true};
   }
   assert.equal(action,'draft');
+  if(denyDraft)throw Error('拒绝追加');
   draft=args.text;
   return {inserted:true};
-},async ({page,$,click,wait,snap,mount})=>{
+},async ({page,$,click,wait,snap,mount,calls})=>{
   await wait('#list','第一个');
   await click('create');
   await $('#title').fill('代码审查');
@@ -29,6 +50,46 @@ panel('prompt-manager',(action,args)=>{
   await $('#list article [aria-pressed]').click();
   await wait('#list','已收藏');
   await snap('list');
+  await wait('#candidates','1 个');
+  const candidate=published[0].results[0];
+  assert.deepEqual(published,[{id:'prompts',results:[{id:candidate.id,title:'代码审查',category:'收藏提示词'}]}]);
+  event=search(candidate.id);
+  await mount();
+  await wait('#name','代码审查');
+  assert(await $('#insert').isDisabled());
+  event=search(candidate.id+'9');
+  await mount();
+  await wait('#message','失效');
+  assert(await $('#use').isHidden());
+  event={action:'quick',slot:'workspace.quickpick.providers',context:{kind:'outlet',instance:null}};
+  await mount();
+  await $('#filter option[value=star]:checked').waitFor({state:'attached'});
+  await wait('#list','已收藏');
+  event=selection('选区 {{变量}}');
+  const writes=()=>calls.filter(x=>['set','draft'].includes(x.action)).length;
+  const before=writes();
+  await mount();
+  await wait('#message','预填选区');
+  assert.equal(await $('#body').inputValue(),'选区 {{变量}}');
+  assert.equal(writes(),before);
+  for(event of [selection('字'.repeat(1366)),{...selection('bad'),slot:'composer.context.menu'}]){
+    await mount();await wait('#message','未取得');
+    assert(await $('#edit').isHidden());
+  }
+  denyTake=denyPublish=true;
+  await mount();
+  await wait('#message','授权');
+  await wait('#candidates','未确认');
+  await wait('#list','已收藏');
+  await $('#list button').filter({hasText:'使用'}).click();
+  await $('#fields input').fill('手动选择');
+  denyDraft=true;
+  await click('insert');
+  await wait('#message','拒绝追加');
+  assert.equal(draft,undefined);
+  assert.equal(await $('#fields input').inputValue(),'手动选择');
+  denyTake=denyPublish=denyDraft=false;
+  event=null;
   await mount();
   await wait('#list','已收藏');
   const action=text=>$('#list button').filter({hasText:text}).click();
@@ -117,6 +178,33 @@ panel('prompt-manager',(action,args)=>{
   await switchProject('b');
   await wait('#list','第一个');
   assert.equal(await $('#body').inputValue(),'');
+  let release;
+  event=new Promise(resolve=>release=resolve);
+  const pendingTake=new Promise(resolve=>onTake=resolve);
+  await mount();
+  await wait('#list','第一个');
+  await pendingTake;
+  await switchProject('a');
+  await wait('#list','别人的修改');
+  release(selection('失效回包'));
+  await page.frames()[1].waitForFunction(()=>pending.size===0);
+  assert(await $('#edit').isHidden());
+  await click('create');
+  assert.equal(await $('#body').inputValue(),'');
+  await switchProject('b');
+  await wait('#list','第一个');
+  event=null;
+  const library=values.values().next().value;
+  library.items=Array.from({length:65},(_,i)=>({favorite:true,versions:[{title:i?'候选 '+i:'测'.repeat(80),body:'勿发布正文',time:i}]}));
+  await switchProject('a');
+  await wait('#candidates','64 个');
+  assert.equal(published[0].results.length,64);
+  assert(published[0].results.every(x=>Buffer.byteLength(x.title)<=120));
+  assert(!JSON.stringify(published).includes('勿发布正文'));
+  await switchProject('b');
+  await wait('#list','第一个');
+  await page.frames()[1].waitForFunction(()=>pending.size===0);
+  assert.deepEqual(published,[]);
   stored().body='{{ }}';
   await switchProject('a');
   await wait('#message','变量');

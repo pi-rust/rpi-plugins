@@ -12,7 +12,7 @@
 
 ## 安装
 
-Token Usage 2.1 需要 WorkrPi 0.1.89 或更新的兼容版本，以及全局扩展 `rpi-context ^0.2.0`。在支持自动安装依赖的桌面端确认导入后，宿主会复用已校验的兼容扩展，缺失时从官方目录自动安装。旧版宿主请先全局安装扩展，再导入 `token-usage-2.1.2.tar`。
+Token Usage 2.1.3 需要 WorkrPi `>=0.1.94, <0.2.0`，以及全局扩展 `rpi-context ^0.2.0`。在支持自动安装依赖的桌面端确认导入后，宿主会复用已校验的兼容扩展，缺失时从官方目录自动安装。未提供自动安装的兼容宿主请先全局安装扩展，再导入 `token-usage-2.1.3.tar`。
 
 在需要采集的会话资源中启用 `rpi-context`，点击面板右上角的「设置」进入采集设置页，分别选择「保存请求历史」和「分析上下文」，点击「保存设置」。两项默认关闭，下一轮请求生效。设置对本机同一原生资源目录下加载该扩展的会话共享，关闭开关不会删除已有数据。点击「返回统计」或按 Esc 回到原来的视图，未保存的改动会被丢弃。TUI 和 Langfuse 均为可选客户端。
 
@@ -21,7 +21,9 @@ Token Usage 2.1 需要 WorkrPi 0.1.89 或更新的兼容版本，以及全局扩
 也可以使用与桌面版本匹配的 CLI 安装。
 
 ```sh
-rpi-work install token-usage-2.1.2.tar \
+rpi-work install token-usage-2.1.3.tar \
+  --grant-panel desktop.listUiGroups --grant-panel desktop.patchUiItems \
+  --grant-panel desktop.clearUiItems \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
   --grant-panel desktop.storage.get --grant-panel desktop.storage.set \
   --grant-panel desktop.storage.delete --grant-panel desktop.observeSession \
@@ -37,6 +39,15 @@ rpi-work install token-usage-2.1.2.tar \
 本机未开启采集、首次查询索引不可用或所选时段没有采集记录时，面板自动读取本机节点的会话历史。远程节点始终读取各自的历史。节点查询可能需要检查多个会话，只返回用量，缺少的计时显示 `—`。两套记录没有共同的请求标识，同一时段的本机统计只采用其中一份，避免重复计数。
 
 实时更新期间保留已有结果。数据未变化时保留原列表，新增请求时保留展开的会话。当前会话的构成图独立跟随快照更新。
+
+## 本机会话行、项目分组与工作台
+
+打开面板并完成一次同步，或在恢复标签后点击「刷新」。工作台欢迎页的指标卡显示本机 Token 和已记录的美元费用，柱状图按下表分桶。两者统计所选时段内本机所有模型的请求，不受面板内的节点和模型筛选影响。开启「实时」后随面板同步更新。「采集」表示只统计扩展已采集的请求。
+
+- `desktop.listUiGroups` 只读取本机可见的分组与会话 ID。当前项目的可见会话行显示费用，各项目分组按宿主列出的本机可见成员合计 Token 和费用。不会把远程同名会话计入其中。
+- `desktop.patchUiItems` 按批更新指标卡和有变化的展示项。切换项目、展示项减少或写入失败时，面板通过 `desktop.clearUiItems` 清理旧值。清理失败会暂停发布，恢复授权后点击「刷新」即可重试。两项权限需分别授权，拒绝授权不影响面板内查询。关闭面板后停止更新。
+- 面板最多发布 256 项，每批最多 32 项、15 KiB。优先显示指标卡和趋势，其余位置交替分给分组和会话。超过 256 项时仅限制展示数量，本机和分组合计仍包含未显示的会话。
+- 没有记录、列表被截断或用量覆盖不完整时不发布对应统计。面板内覆盖不完整时显示「已统计 Token」。缺少费用时显示 `—` 或省略行标记，Token 总数不全时不绘制趋势。
 
 ## 统计范围
 

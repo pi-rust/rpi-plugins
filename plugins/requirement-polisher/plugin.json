@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "id": "requirement-polisher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "name": "需求润色",
   "nameEn": "Requirement Polisher",
-  "descriptionZh": "在会话输入区分析原始需求，按核心、增强和推荐分类，勾选后写入草稿并可选择 Goal 模式执行。",
-  "descriptionEn": "Analyze a raw request beside the composer, classify requirements as core, enhanced and recommended, then insert the reviewed selection as a draft with optional Goal mode instructions.",
+  "descriptionZh": "从输入框或草稿选区整理需求。手动分析、勾选核心、增强和推荐项，核对后追加到草稿，可选 Goal 说明。",
+  "descriptionEn": "Start from the composer or selected draft text. Analyze on request, review core, enhanced and recommended items, then append them to the draft with optional Goal instructions.",
   "engines": {
-    "work": ">=0.1.72, <0.2.0"
+    "work": ">=0.1.94, <0.2.0"
   },
   "contributions": [
     {
@@ -29,6 +29,28 @@
       "scope": "project",
       "title": "需求润色",
       "text": "分析并整理当前需求，核对后写入会话草稿。"
+    },
+    {
+      "type": "ui",
+      "id": "selection",
+      "slot": "composer.selection.actions",
+      "scope": "project",
+      "title": "润色所选需求",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "menu",
+      "slot": "composer.context.menu",
+      "scope": "project",
+      "title": "需求润色",
+      "action": {
+        "type": "runAction",
+        "target": "main"
+      }
     }
   ]
 }

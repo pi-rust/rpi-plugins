@@ -10,6 +10,27 @@ from desktop import test
 from live import Probe, SCENARIOS
 
 
+# Exact request arguments only. An ordinary panel open has no queued menu action.
+OBSERVED = {
+    "workspace": {"local": True, "connected": True, "nodeId": None, "project": {"id": "1", "name": "sample"},
+                  "projectAction": None, "projectEntry": None},
+    "session": {"id": "session-1", "projectId": "1", "title": "sample", "activity": "inactive",
+                "archived": False, "runStats": None},
+    "tools": {"tools": []},
+    "chat": {"messages": []},
+}
+EMPTY = {
+    "desktop.takeUiAction": [({}, None)],
+    "desktop.takeSlashCommand": [({}, None)],
+    "desktop.tasks.status": [({}, {"status": "idle"})],
+    "desktop.sessions.open": [({}, {"handle": "fixture-session"})],
+    "desktop.tools.list": [({"handle": "fixture-session"}, {"supported": False, "tools": [], "truncated": False})],
+    **{"desktop.observe" + field.capitalize(): [
+        ({"subscribe": subscribe}, {"field": field, "subscribed": subscribe, "value": value})
+        for subscribe in (True, False)] for field, value in OBSERVED.items()},
+}
+
+
 class Contract(Probe):
     requests = [
         ("git.status", {"offset": 0}),
@@ -23,28 +44,30 @@ class Contract(Probe):
                        "logs.txt", "api-check.json"]),
     ]
 
-    def replay(self, repo, directory):
+    def fixtures(self, repo, directory):
         by_plugin = {}
         pages = []
         for plugin in self.selected:
             folder = repo / "plugins" / plugin
             spec = json.loads((folder / "panels/component.json").read_text())
             self.build(folder, directory, spec)
-            pages.append(directory / "fixtures" / plugin / "panels/main.html")
+            pages.extend(directory / "fixtures" / plugin / "panels" / panel["entry"] for panel in spec["panels"])
             actions = by_plugin[plugin] = {}
             for action, rule in spec["actions"].items():
+                for args, value in EMPTY.get(rule["capability"], []):
+                    actions.setdefault(action, []).append({"arguments": args, "value": value})
+                if plugin == "project-runner" and rule["capability"] == "desktop.setUiItems":
+                    badge = {"id": "check-state", "component": {"kind": "badge", "label": "暂无近期记录"}}
+                    actions[action] = [{"arguments": {"items": [badge]}, "value": {"count": 1}}]
                 for (operation, args), result in zip(self.requests, self.results, strict=True):
                     if rule["capability"] == "desktop." + operation:
                         actions.setdefault(action, []).append({"arguments": args, "value": result})
-        # A project-tree open has no pending file menu action.
-        by_plugin["file-compare"]["takeSelection"] = [{"arguments": {}, "value": None}]
-        # RPC only exposes project files and Git. Use deterministic state for the other panels.
-        by_plugin["project-runner"]["status"] = [{"arguments": {}, "value": {"status": "idle"}}]
-        workspace = {"local": True, "connected": True, "nodeId": "local", "project": {"id": "1", "name": "sample"}}
-        for name in ["project-runner", "prompt-manager"]:
-            by_plugin[name]["workspace"] = [{"arguments": {"subscribe": True}, "value": {"value": workspace}}]
         contract = directory / "contract.json"
         contract.write_text(json.dumps(by_plugin))
+        return contract, pages
+
+    def replay(self, repo, directory):
+        contract, pages = self.fixtures(repo, directory)
         host = Path(os.getenv("RPI_WORK", repo.parent / "rpi-work")).resolve()
         source = host / "apps/work-desktop/src/plugins"
         binary = directory / "native"

@@ -1,8 +1,14 @@
 # 定时任务插件的 WorkrPi 宿主接入
 
-`job-scheduler` 0.2.8 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
+`job-scheduler` 0.2.9 使用 `sidebar.tabs` 和本机 `node.jobs.*`。每天模式将中国时间 `HH:MM` 保存为五段 Cron `M H * * *` 和 `+08:00`。仅将符合该格式的计划回填为每天，保留其他时区及复杂表达式的 Cron 编辑方式。
 
 打开编辑器后，面板通过独立授权的 `node.projects.list` 分页读取本机已注册项目。节点校验宿主绑定的项目，拒绝远程请求和额外参数。旧节点无法列出项目时，仍可保留已有 `cwd` 或手填绝对路径。切换任务的工作目录只写入 `cwd`，不切换当前项目或会话。保存和执行时节点都会校验该路径。Agent 的临时会话与普通会话分开，清理时保留用户目录。
+
+## 0.2.9 宿主边界
+
+本轮核对的隔离宿主源码中，`work-component-api/src/jobs.rs` 声明了面板现用的八项能力，`work-node-runtime/src/workspace/components.rs` 在本机节点注册处理器。桌面 `plugins/ui/interactive.rs` 从面板绑定注入项目。`jobs-sidebar` 仍打开 `jobs-panel`。宿主限制任务中心直接打开 `sidebar.tabs`，因此任务卡只展示摘要，操作沿用左侧时钟。
+
+`background.host.schedules.summary` 仅允许本机项目脚本调用 `desktop.schedules.summary`，参数为空。宿主绑定当前项目，从 `node.jobs.summary` 取得聚合状态。无权管理任务或读取任务正文，未授权或旧节点不支持时不发布实时结果。
 
 ## 早期版本验证记录
 

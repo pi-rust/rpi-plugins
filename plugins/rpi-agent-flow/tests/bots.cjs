@@ -28,7 +28,13 @@ if(planning){
   assert.equal(manifest.contributions.filter(c=>c.slot==='inspector.tabs'&&!c.when).length,8);
   for(const c of manifest.contributions.filter(c=>c.slot==='sidebar.entries'))
     assert.deepEqual(c.when,{section:navigation.id,field:navigation.fields[0].id,equals:true});
-  assert.ok(!manifest.contributions.some(c=>c.slot.startsWith('conversation.')||c.slot.startsWith('session.')));
+  // The only session integrations are three explicit links to the existing Flow panel.
+  const related=manifest.contributions.filter(c=>c.slot.startsWith('conversation.')||c.slot.startsWith('session.'));
+  assert.deepEqual(related.map(({id,slot,scope,action})=>({id,slot,scope,action})),[
+    ['flow-tree','conversation.subagent.tree'],['flow-goal','conversation.goal.status'],
+    ['flow-plan','conversation.plan.actions']
+  ].map(([id,slot])=>({id,slot,scope:'session',action:{type:'runAction',target:'flow'}})));
+  assert.equal(component.actions.take.capability,'desktop.takeUiAction');
 }
 const slots = ['sidebar.entries'];
 if (enhanced) {

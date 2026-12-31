@@ -1,15 +1,22 @@
 {
   "schemaVersion": 1,
   "id": "markdown-preview",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "Markdown 预览",
-  "description": "预览项目 Markdown，按章节提问，实时编辑并经确认保存。",
+  "description": "预填项目文档路径，预览和编辑 Markdown，查看代码块和 Mermaid 纯文本。",
   "panels": [
     {
       "id": "main",
       "title": "Markdown 预览",
       "slot": "inspector.tabs",
       "entry": "main.html",
+      "protocol": 1
+    },
+    {
+      "id": "snippet",
+      "title": "代码与 Mermaid",
+      "slot": "workspace.floating.panel",
+      "entry": "snippet.html",
       "protocol": 1
     }
   ],
@@ -28,6 +35,10 @@
     },
     "save": {
       "capability": "desktop.files.save",
+      "localOnly": true
+    },
+    "take": {
+      "capability": "desktop.takeUiAction",
       "localOnly": true
     }
   }

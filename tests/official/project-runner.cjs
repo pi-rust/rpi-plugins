@@ -1,9 +1,16 @@
 const panel = require('./panel.cjs');
 const assert = require('node:assert/strict');
 let state = {status:'idle'}, runs = 0, draft, deny = false;
-const storage=new Map();
+const storage=new Map(), cards=[];
+let denyCard = false;
 let project='demo', storageDenied=false;
 panel('project-runner',async (action,args)=>{
+  if(action==='publish'){
+    assert(!JSON.stringify(args).includes('private-value'));
+    if (denyCard) throw Error('卡片未授权');
+    cards.push(args.items);
+    return {count:args.items.length};
+  }
   if(action==='workspace'){
     assert.deepEqual(args,{subscribe:true});
     return {value:{connected:true,local:true,nodeId:'test',project:{id:project,name:project}}};
@@ -46,6 +53,8 @@ panel('project-runner',async (action,args)=>{
   await wait('#detail','退出码 1');
   assert.equal(await $('#log img').count(),0);
   await snap('failed');
+  assert.equal(cards.at(-1)[0].id,'check-state');
+  assert.equal(cards.at(-1)[0].component.label,'检查失败 · 退出码 1 · run-1');
   await click('prepare');
   assert(!/private-value/.test(await $('#text').inputValue()));
   assert.equal(draft,undefined);
@@ -85,9 +94,10 @@ panel('project-runner',async (action,args)=>{
   await click('forget');await click('keep');assert.equal(await $('#runs article').count(),2);
   await click('forget');await click('erase');await wait('#runs','暂无本机记录');
   assert.deepEqual([...storage.values()][0],[]);
+  denyCard=true;
   storageDenied=true;await click('refresh');await wait('#storage','未同步');
   assert(await $('#run').isEnabled());
-  storageDenied=false;
+  storageDenied=false;denyCard=false;
   assert.equal(runs,2);
   state={id:'rerun',status:'failed',code:1,log:'API_KEY='+'PRIVATE'.repeat(150)+'\n/Users/demo/project/file.py:5\nAuthorization: Bearer private'};
   await click('refresh');await wait('#state','检查失败');await click('prepare');
@@ -100,6 +110,7 @@ panel('project-runner',async (action,args)=>{
   state={id:'malformed',status:'passed',code:1};
   await click('refresh');await wait('#state','状态待核对');
   assert(await $('#run').isDisabled());
+  assert.deepEqual(cards.at(-1),[]);
   for(const [status,label] of [['timeout','已超时'],['interrupted','已中断'],['error','执行错误'],['unexpected','状态待核对']]){
     state={id:'other',status};
     await click('refresh');

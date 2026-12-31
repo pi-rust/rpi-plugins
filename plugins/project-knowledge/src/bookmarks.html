@@ -1,0 +1,165 @@
+<style>
+/* include theme.css */
+label{display:grid;gap:4px}
+#items button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+</style>
+<header><h1>会话收藏</h1><small>仅保存在本机</small></header>
+<p id="message" role="status">正在连接…</p>
+<section class="stack" id="edit" hidden>
+  <h2 id="title"></h2>
+  <code id="row" class="box"></code>
+  <label>项目文档路径<input id="path" placeholder="例如 docs/guide.md" spellcheck="false"></label>
+  <small>只保存消息标识和你填写的路径。不会读取消息正文或验证文件内容。请勿填写敏感信息。</small>
+  <button id="save" class="primary" disabled>保存收藏</button>
+</section>
+<section class="stack">
+  <div class="row between"><h2>本会话的收藏</h2><button id="load" disabled>查看收藏</button></div>
+  <div id="items" class="stack"></div>
+  <div id="review" class="stack" hidden>
+    <h2>草稿预览</h2>
+    <pre class="box" id="preview"></pre>
+    <small>仅追加所示标识和路径。需要原文时，从输入区「选择上下文 → 选择项目文档」检索并核验。</small>
+    <div class="row"><button id="insert">追加到草稿</button><button id="remove">移除收藏</button></div>
+    <div id="confirm" hidden class="row"><button id="delete">确认移除这条收藏</button><button id="cancel">取消</button></div>
+  </div>
+</section>
+<script>
+'use strict';
+/* include client.js */
+/* include files.js */
+const maxStore=15*1024;
+let scope, target, records, selected, busy=false, expired=false;
+const validRow=row=>typeof row==='string' && bytes(row)<=1024 && /^(user|text)\/[a-zA-Z0-9_.:-]+$/.test(row);
+const validDoc=path=>validPath(path) && /\.(md|mdx|markdown|txt|rst|adoc)$/i.test(path);
+const snapshot=value=>JSON.stringify(value);
+function controls(){
+  for(const el of document.querySelectorAll('button,input'))el.disabled=busy||expired||!scope;
+  $('save').disabled=busy||expired||!target||!scope;
+}
+function expire(){
+  expired=true;
+  scope=target=records=selected=null;
+  $('path').value='';
+  $('items').replaceChildren();
+  $('row').textContent=$('preview').textContent='';
+  $('review').hidden=$('edit').hidden=true;
+  controls();
+  message('会话或项目已失效，请重新打开面板。',true);
+}
+addEventListener('pagehide',expire,{once:true});
+function matches(field,value){
+  if(field==='workspace')return value?.connected===true && value.local===true &&
+    value.nodeId===scope.node && value.project?.id===scope.project;
+  return value?.id===scope.session && value.projectId===scope.project;
+}
+addEventListener('panelstate',({detail:{field,value}})=>{
+  if(['workspace','session'].includes(field) && (!scope||!matches(field,value)))expire();
+});
+async function bind(){
+  const [w,s]=await Promise.all(['workspace','session'].map(field=>call(field,{subscribe:true})));
+  if(expired)throw Error();
+  const node=w?.value?.nodeId,project=w?.value?.project?.id,session=s?.value?.id;
+  // Local workspaces report a null nodeId. Keep that namespace distinct from named nodes.
+  const key=snapshot(['kb1',node,project,session]);
+  if(w?.field!=='workspace'||s?.field!=='session'||w.subscribed!==true||s.subscribed!==true||
+     !(node===null||typeof node==='string'&&node.trim())||bytes(key)>128||
+     ![project,session].every(id=>typeof id==='string'&&id.trim())||
+     w.value.local!==true||w.value.connected!==true||s.value.projectId!==project||scope&&scope.key!==key){
+    expire();throw Error();
+  }
+  scope={node,project,session,key};
+}
+async function run(fn){
+  if(busy||expired)return;
+  busy=true;controls();message('');
+  try{await fn()}
+  catch(e){if(!expired)message(e.message,true)}
+  finally{busy=false;controls()}
+}
+async function read(){
+  const r=await call('get',{key:scope.key});
+  if(expired)throw Error();
+  if(r?.found===false&&r.value===null)return [];
+  const items=r?.value;
+  if(r?.found!==true||!Array.isArray(items)||bytes(snapshot(items))>maxStore||
+     !items.every(item=>Array.isArray(item)&&item.length===2&&validRow(item[0])&&
+       (item[1]===''||validDoc(item[1])))||new Set(items.map(snapshot)).size!==items.length)
+    throw Error('收藏数据格式异常，未覆盖原数据。');
+  return items;
+}
+function render(items){
+  records=items;selected=null;
+  $('review').hidden=$('confirm').hidden=true;
+  $('preview').textContent='';
+  $('items').replaceChildren();
+  if(!items.length)$('items').textContent='本会话还没有收藏。';
+  for(const pair of items){
+    const button=document.createElement('button');
+    button.textContent=pair.filter(Boolean).join(' · ');
+    button.onclick=()=>{
+      selected=pair;
+      $('confirm').hidden=true;
+      $('preview').textContent='会话消息标识 '+pair[0]+(pair[1]?'\n关联文档路径（未核验） '+JSON.stringify(pair[1]):'');
+      $('review').hidden=false;
+    };
+    $('items').append(button);
+  }
+}
+async function current(){
+  await bind();
+  const items=await read();
+  if(records&&snapshot(items)!==snapshot(records))throw Error('收藏已变化，请重新查看后再操作。');
+  return items;
+}
+async function write(items){
+  if(bytes(snapshot(items))>maxStore)throw Error('本会话收藏已满，请先移除部分收藏。');
+  await bind();
+  const result=await call('set',{key:scope.key,value:items});
+  if(expired)return;
+  if(result?.stored!==true||snapshot(await read())!==snapshot(items))throw Error('未确认保存结果，请重新查看收藏。');
+  render(items);
+}
+async function save(){
+  const path=$('path').value;
+  if((target.required||path)&&!validDoc(path))throw Error('请填写有效的项目相对文档路径。');
+  const pair=[target.row,path];
+  const items=await current();
+  if(items.some(item=>snapshot(item)===snapshot(pair))){render(items);message('已有相同收藏。');return}
+  await write([...items,pair]);
+  if(!expired)message('已保存收藏。');
+}
+function start(){
+  $('save').onclick=()=>run(save);
+  $('load').onclick=()=>run(async()=>{await bind();render(await read())});
+  $('remove').onclick=()=>{$('confirm').hidden=false};
+  $('cancel').onclick=()=>{$('confirm').hidden=true};
+  $('delete').onclick=()=>run(async()=>{
+    await current();
+    await write(records.filter(pair=>pair!==selected));
+    if(!expired)message('已移除收藏。');
+  });
+  $('insert').onclick=()=>run(async()=>{
+    await current();
+    const result=await call('draft',{text:$('preview').textContent});
+    if(expired)return;
+    if(result?.inserted!==true)throw Error('未确认写入，请检查草稿。');
+    message('已追加到草稿，请核对后手动发送。');
+  });
+  return run(async()=>{
+    await bind();
+    const action=await call('take');
+    if(expired)return;
+    if(action===null){message('可查看已有收藏。新增时请从消息旁打开。');return}
+    const required=action?.action==='reference'&&action.slot==='conversation.references';
+    const row=action?.context?.instance;
+    if(!(required||action?.action==='bookmark'&&action.slot==='conversation.bookmarks')||
+       action.context?.kind!=='outlet'||!validRow(row))throw Error('缺少有效的消息标识，请从消息旁重新打开。');
+    target={row,required};
+    $('row').textContent=row;
+    $('title').textContent=required?'关联项目文档 · 路径必填':'收藏消息 · 路径可选';
+    $('path').required=required;
+    $('edit').hidden=false;
+    if(required)$('path').focus();
+  });
+}
+</script>

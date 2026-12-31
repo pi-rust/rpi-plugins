@@ -80,7 +80,7 @@ def compile_page(name, binary, enhanced=False, relay=False):
             source = cache_static_nodes(source, before)
             command.append('--format=iife')
         compact = subprocess.check_output(command, text=True, input=source)
-        if (enhanced or relay) and loader == 'js':
+        if (enhanced or name == 'flow') and loader == 'js':
             from panel_script import packaged_script
             compact = packaged_script(compact)
         page = before + start + compact + end + after

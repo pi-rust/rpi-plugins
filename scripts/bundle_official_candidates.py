@@ -7,7 +7,24 @@ import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from build_official_panels import build
-from pack import pack
+from pack import bundle_path, pack
+from plugin_dependencies import from_archive
+
+
+def panel_entries(plugin, component):
+    """Check generated entries, including secondary panels built from named templates."""
+    entries = []
+    for panel in component["panels"]:
+        entry = panel["entry"]
+        bundle_path(f"panels/{entry}", "panels")
+        source = plugin / "src" / ("official.html" if entry == "main.html" else entry)
+        output = plugin / "panels" / entry
+        if build(source) != output.read_bytes():
+            raise ValueError(f"Stale panel {output}")
+        entries.append(output)
+    if plugin / "panels/main.html" not in entries:
+        raise ValueError(f"Missing official panel in {plugin}")
+    return entries
 
 
 def bundle(folder, destination):
@@ -20,18 +37,17 @@ def bundle(folder, destination):
             name, version = manifest["id"], manifest["version"]
             if name != plugin.name or manifest.get("dependencies"):
                 raise ValueError(f"Unexpected manifest for {name}")
-            if build(source) != (plugin / "panels/main.html").read_bytes():
-                raise ValueError(f"Stale panel {name}")
             for resource in manifest.get("resources", []):
                 if resource["kind"] != "skill" or resource["source"]["type"] != "bundled":
                     raise ValueError(f"Check resource scope of {name}")
             component = json.loads((plugin / "panels/component.json").read_text())
-            grants = []
+            panel_entries(plugin, component)
+            if "background" in manifest and manifest["background"]["activation"] != "project":
+                raise ValueError(f"Unexpected worker activation for {name}")
             for action in component["actions"].values():
                 if action.get("localOnly") is not True:
                     raise ValueError(f"Check remote access for {name}")
-                grants.append(action["capability"])
-            if not grants or "receipt" in component["actions"]:
+            if not component["actions"] or "receipt" in component["actions"]:
                 raise ValueError(f"Unexpected test or permissionless panel in {name}")
             manifest.pop("screenshotCapture", None)
             expected = pack(plugin, manifest, None, Path(tmp), None)["sha256"]
@@ -40,9 +56,12 @@ def bundle(folder, destination):
             checksum = archive.with_suffix(".tar.sha256")
             if digest != expected or checksum.read_text().split() != [digest, archive.name]:
                 raise ValueError(f"Archive or checksum out of date for {name}")
+            declaration = from_archive(archive)
+            grants = declaration["panelCapabilities"]
+            background = declaration.get("background", {}).get("permissions", [])
             checks.append(f"{digest}  {archive.name}")
             entries.extend([archive, checksum])
-            rows.append(f'| {manifest["name"]} | {version} | {manifest["engines"]["work"]} | {archive.name} | {"、".join(grants)} |')
+            rows.append(f'| {manifest["name"]} | {version} | {manifest["engines"]["work"]} | {archive.name} | {"、".join(grants)} | {"、".join(background) or "无"} |')
 
     if not rows or set(folder.glob("*.tar*")) != set(entries):
         raise ValueError("The directory must contain exactly one candidate and checksum for each official plugin")
@@ -62,7 +81,10 @@ def bundle(folder, destination):
         "仅对已核验的 SSH 主机和获准的测试仓库发送请求。", "",
         "日志跟踪每 3 秒核对一次，最多 20 次。统计草稿不含日志原文。"
         "知识库草稿含原文、路径、行号和文件摘要，发送前请确认允许共享。", "",
-        "| 插件 | 版本 | WorkrPi | 文件 | 面板权限 |", "| --- | --- | --- | --- | --- |",
+        "用 CLI 导入时，面板权限逐项使用 `--grant-panel`，后台权限逐项使用 `--grant-background`。"
+        "项目后台脚本为 `background/project.js`，可在面板关闭时运行。升级须重新核对两组权限。"
+        "拒绝新增权限后请回读原版本和授权，撤权后确认面板及后台操作均失效。", "",
+        "| 插件 | 版本 | WorkrPi | 文件 | 面板权限 | 项目后台权限 |", "| --- | --- | --- | --- | --- | --- |",
     ]
     notes, sums = "\n".join(intro + rows) + "\n", "\n".join(checks) + "\n"
     with ZipFile(destination, "x", compression=ZIP_DEFLATED) as archive:

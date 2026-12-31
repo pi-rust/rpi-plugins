@@ -1,6 +1,6 @@
 # 官方插件回归
 
-在仓库根目录运行。使用 Python 3.11+、Node、同级 rpi-work 源码和对应构建的 CLI。当前全量安装需使用 WorkrPi `>=0.1.94, <0.2.0`。桌面回归还需要宿主的测试依赖、可执行的 rpi 和本机桌面会话。通过 RPI_WORK 指定其他宿主源码目录。仅测试可信的本地构建。
+在仓库根目录运行。使用 Python 3.11+、Node、同级 rpi-work 源码和对应构建的 CLI。本轮验收目标为 WorkrPi `0.1.94`。请使用同一版本的宿主源码、CLI 和桌面构建。桌面回归还需要宿主的测试依赖、可执行的 rpi 和本机桌面会话。通过 RPI_WORK 指定其他宿主源码目录。仅测试可信的本地构建。
 
 ## 全量检查
 
@@ -18,11 +18,11 @@ python3 tests/official/suite.py "$RPI_WORK/target/debug/rpi-work" --out "$out" \
   --mac --desktop "$RPI_WORK/apps/work-desktop/target/debug/work-desktop"
 ```
 
-- 每项源码为 `plugins/<id>/src/official.html`，共享模块在 `scripts/panel`。生成的 `panels/main.html` 随插件提交。只检查含上述源码的插件。
+- 候选包范围仍为含 `plugins/<id>/src/official.html` 的插件。主入口由该模板生成，其他入口由 `src/` 下与 `panels/` 入口同名的模板生成。套件和候选包工具按 `component.json` 逐项比对所有入口。
 - 输出目录必须为空。每个插件先用 Chromium、WebKit 加载真实桌面消息桥、模拟原生返回，检查交互、异常、深色主题与窄栏。PREVIEW_DIR 可保存部分浏览器画面供排查，不能作为发行截图。
-- 用打包器生成单项预览 TAR 和校验文件，隔离 CLI 的用户、数据与资源目录。验证授权、安装、列表、技能脚本和移除。CLI 移除插件会保留全局资源。临时目录测试结束后整体销毁。
-- `--mac` 用本机 clang 直接编译宿主 panel_mac.m，检查原生挂载、握手、初始请求和销毁，包含定时任务面板。非 macOS 省略该开关。
-- `--desktop` 使用宿主的测试服务器与临时项目，启动独立桌面窗口，核对每个插件实际授权与所选面板。依赖宿主具备 plugins.permissions、plugins.open_panel 和 plugins.panels。没有桌面环境时可省略，需单列补测。
+- 用打包器生成单项预览 TAR 和校验文件，隔离 CLI 的用户、数据与资源目录。验证授权、安装、列表、技能脚本和移除。用 `node --test tests/official/task-background.cjs` 离线检查项目测试与定时任务的后台脚本。CLI 移除插件会保留全局资源。临时目录测试结束后整体销毁。
+- `--mac` 用本机 clang 直接编译宿主 panel_mac.m，检查全部入口的原生挂载、握手、初始请求和销毁，另含定时任务面板。非 macOS 省略该开关。
+- `--desktop` 使用宿主的测试服务器与临时项目，启动独立桌面窗口，按清单逐个打开面板，核对插件 ID、版本、完整授权和相应面板的选中状态。依赖宿主具备 plugins.permissions、plugins.open_panel 和 plugins.panels。没有桌面环境时可省略，需单列补测。
 
 ## 单项复现
 
@@ -32,11 +32,16 @@ node tests/official/project-runner.cjs
 WEBKIT=1 node tests/official/project-runner.cjs
 python3 tests/official/test_skills.py -v
 out=$(mktemp -d)
-python3 scripts/pack.py --release-tag project-runner-v0.2.2-preview --out "$out"
-python3 tests/official/install.py "$RPI_WORK/target/debug/rpi-work" "$out/project-runner-0.2.2.tar"
+version=$(python3 -c 'import json; print(json.load(open("plugins/project-runner/plugin.json"))["version"])')
+python3 scripts/pack.py --release-tag "project-runner-v$version-preview" --out "$out"
+python3 tests/official/install.py "$RPI_WORK/target/debug/rpi-work" "$out/project-runner-$version.tar"
 ```
 
-如有可信的上一版候选包，可在单项安装命令后追加 `--previous /path/to/project-runner-0.1.0.tar`。保留各自同名的 `.tar.sha256`。额外授权缺失时检查旧版登记仍在，随后按新版清单授权、升级、核对版本并卸载。若随包技能改名，还会逐字节核对新旧 SKILL.md 和脚本。
+`install.py` 只接受面板、随包技能和显式声明的项目后台脚本。`desktop.*` 与 `node.*` 按面板动作逐项使用 `--grant-panel`，`background.*` 按 `plugin.json` 逐项使用 `--grant-background`。仅有面板权限的旧包不传后台参数。带两类权限的包还检查只授权一类和混用参数均被拒绝。目录和归档都须包含声明的 `background/project.js`。
+
+宿主 CLI 没有撤权命令。脚本在 CLI 退出后，仅对临时目录中唯一的 v2 登记模拟撤权，清空授权并递增登记版本。随后回读列表、版本、摘要、归档和权限，确认未授权重装失败，再显式授权并复查。此步骤不覆盖桌面撤权入口、运行中的后台退出或迟到回包。
+
+如有可信的上一版候选包，可在单项安装命令后追加 `--previous /path/to/project-runner-0.1.0.tar`。保留各自同名的 `.tar.sha256`。授权集合变化时沿用旧授权，检查拒绝升级后列表、完整登记、原归档摘要均未变化，随后按新版清单授权、升级、核对版本并卸载。若随包技能改名，还会逐字节核对新旧 SKILL.md 和脚本。
 
 技能测试仅访问临时 SQLite、Unix 套接字模拟引擎、本机 SSH 配置展开与替身 CLI，不连接外部目标。桌面项目操作集成测试可在 rpi-work/apps/work-desktop 执行 `cargo test --locked --bin work-desktop data::plugin_project::tests`。
 
@@ -99,9 +104,9 @@ python3 tests/official/contract.py "$cli" "$desktop" "$out"
 python3 tests/official/live.py "$cli" "$desktop" project-runner
 ```
 
-第一条测试创建有部分暂存变更的 Git 仓库和示例文件。真实桌面返回 14 份 Git 与文件查询结果，再用宿主原生 WebKit 组件加载 13 个面板的临时副本，按参数匹配并回放这些结果。工作区、存储、空闲任务使用测试数据。包含基准文件上的三方冲突选择、Markdown 实时编辑和 JSON Pointer 提取。不会触发文件替换。四个带技能的面板仅检查请求预览。API 从真实文件响应加载配置，检查 URL 拼装和离线样本断言。未操作正式会话，也不向外部系统发送请求。
+第一条测试创建有部分暂存变更的 Git 仓库和示例文件。真实桌面返回 14 份 Git 与文件查询结果，再用宿主原生 WebKit 组件逐个加载诊断副本，包括代码与 Mermaid、会话收藏和网页摘录，按参数匹配并回放这些结果。工作区、会话、工具列表、存储和空闲任务使用测试数据。普通打开时没有待领取的菜单动作，返回 `null`。未匹配的请求仍使测试失败。包含基准文件上的三方冲突选择、Markdown 实时编辑和 JSON Pointer 提取。不会触发文件替换。四个带技能的面板仅检查请求预览。API 从真实文件响应加载配置，检查 URL 拼装和离线样本断言。未操作正式会话，也不向外部系统发送请求。
 
-第二条测试需使临时 WorkrPi 窗口处于前台，并保持目标页签或面板可见。末尾可指定一个或多个插件 ID。仅给临时副本增加本地存储回执，未收到回执或场景失败时以非零退出。请结合前台界面诊断，无法仅凭缺少回执判断失败原因。此测试不能替代手动确认、重启、撤权和完整业务验收。
+第二条测试需使临时 WorkrPi 窗口处于前台，并保持目标页签或面板可见。末尾可指定一个或多个插件 ID。仅给临时副本增加按插件和面板分开的本地存储回执，未收到回执或场景失败时以非零退出。请结合前台界面诊断，无法仅凭缺少回执判断失败原因。此测试不能替代手动确认、重启、撤权和完整业务验收。
 
 ## 汇总候选包
 
@@ -110,4 +115,14 @@ python3 scripts/bundle_official_candidates.py "$out" "$out/../$(basename "$out")
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
 ```
 
-选择尚不存在的 ZIP 路径。打包器按当前源码重新构建比对 TAR 和校验文件，检查权限、资源声明和目录中是否有多余包，写入安装说明和总校验表。不要使用诊断副本制作候选包。
+选择尚不存在的 ZIP 路径。打包器按当前源码重新构建比对 TAR 和校验文件，检查全部入口、独立的面板与后台权限、项目脚本、资源声明和目录中是否有多余包，写入安装说明和总校验表。不要使用诊断副本制作候选包。
+
+## 跨类型联合验收
+
+`ecosystem.py` 在 macOS arm64 使用兼容的本机 CLI、桌面程序、由本仓库构建的 Agent Flow 扩展和可信的 `rpi-context` 0.2.0 测试库。请确认扩展来源，勿使用未知二进制文件。使用全新的输出目录，脚本在临时配置目录安装依赖和插件，启动回环测试节点，依次验证 12 款插件的 15 个面板选择及独立授权。`RPI_WORK` 指向与程序一致的源码目录，`PATH` 需包含支持原生快照及本地会话的 `rpi`。此测试不进行真实模型调用。
+
+```sh
+cargo build --locked --release -p rpi-agent-flow
+python3 tests/official/ecosystem.py "$cli" "$desktop" "$out" \
+  target/release/librpi_agent_flow.dylib "$context_library"
+```

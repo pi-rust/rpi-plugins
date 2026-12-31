@@ -16,13 +16,21 @@ fieldset pre{max-height:12em}
 #merged{min-height:140px}
 </style>
 <header><h1>文件与目录对比</h1><select id="mode" aria-label="对比模式"><option value="file">文件</option><option value="dir">目录</option><option value="merge">三方合并</option></select></header>
-<section class="stack">
+<section hidden class="stack" id="snapshot">
+  <div class="row between"><h2>历史工具快照 · 只读</h2><button id="discard">退出快照</button></div>
+  <strong id="snapshotPath"></strong>
+  <small id="snapshotInfo"></small>
+  <pre id="snapshotText" class="box mono"></pre>
+  <button id="compareCurrent" class="primary">读取当前已保存文件并对比</button>
+</section>
+<section class="stack" id="paths">
 <label hidden id="ancestor">共同基准<input id="base" spellcheck="false" placeholder="base/config.toml"></label>
 <label><span id="leftLabel">左侧 · 原始路径</span><input id="left" spellcheck="false" placeholder="old/config.toml"></label>
 <label><span id="rightLabel">右侧 · 目标路径</span><input id="right" spellcheck="false" placeholder="new/config.toml"></label>
-<div class="row"><button id="compare" class="primary" disabled>开始对比</button><button id="swap">交换路径</button><button hidden id="stop">停止读取</button></div>
+<div class="row"><button id="compare" class="primary" disabled>开始对比</button><button id="swap">交换路径</button></div>
 <small id="help">使用项目相对路径。目录递归比较每侧最多 300 项。文件和目录对比只读。</small>
 </section>
+<button hidden id="stop">停止读取</button>
 <p id="message" role="status">正在连接…</p>
 <section hidden id="merge" class="stack">
   <h2 id="mergeSummary"></h2>
@@ -54,14 +62,16 @@ fieldset pre{max-height:12em}
 /* include client.js */
 /* include files.js */
 /* include save.js */
-let merge, saving=false, pristine=true;
+let merge, snapshot, saving=false, pristine=true;
+const snapshotLimit=16*1024;
+const projectPath=path=>validPath(path)&&!/^~|[\u0080-\u009f]/.test(path);
 let busy=false, cancelled=false, rows=[], changes=[], pair, visible=0;
 const check=()=>{if(cancelled) throw Error('读取已停止，未完成的结果已丢弃。')};
 function controls() {
   for(const el of document.querySelectorAll('input,button,select,textarea')) el.disabled=busy;
   $('stop').hidden=!busy || !$('editor').hidden || saving;
   $('stop').disabled=cancelled;
-  $('save').disabled=busy||!merge||merge.content==null||bytes(merge.content)>8192||merge.content===merge.left.text;
+  $('save').disabled=busy||!!snapshot||!merge||merge.content==null||bytes(merge.content)>8192||merge.content===merge.left.text;
 }
 function reset() {
   pristine=false;
@@ -100,7 +110,7 @@ function updateMerge(){
   controls();
 }
 async function compareThree(left,right,base){
-  if(!validPath(base)||new Set([left,right,base]).size!==3)throw Error('请填写三个不同的项目相对路径。');
+  if(!projectPath(base)||new Set([left,right,base]).size!==3)throw Error('请填写三个不同的项目相对路径。');
   const original=await readText(base,262144,check);
   const a=await readText(left,262144,check), b=await readText(right,262144,check);
   check();
@@ -152,10 +162,14 @@ async function files(left,right) {
     item.type=a.digest===b.digest?'相同':'已修改';
     stats();
   }
-  const {output,coarse}=diff(split(a.text),split(b.text));
+  showDiff(a.text,b.text,left+' → '+right);
+}
+function showDiff(left,right,title) {
+  const {output,coarse}=diff(split(left),split(right));
   rows=output;visible=0;
-  $('names').textContent=left+' → '+right;
-  $('counts').textContent=a.digest===b.digest?'内容相同':'新增 '+rows.filter(r=>r[0]==='plus').length+' · 删除 '+rows.filter(r=>r[0]==='minus').length;
+  $('names').textContent=title;
+  $('counts').textContent=snapshot?.truncated?'仅比较可见片段，无法统计完整变更。':
+    (left===right?'内容相同':'新增 '+rows.filter(r=>r[0]==='plus').length+' · 删除 '+rows.filter(r=>r[0]==='minus').length);
   $('notice').textContent=coarse?'变化区域较大，按整块显示，行数按块统计。':'左侧与右侧行号 · ␍ 标示回车符';
   $('lines').replaceChildren();appendLines();
   $('result').hidden=false;
@@ -169,7 +183,7 @@ async function scan(root){
     for(const f of entries){
       const name=rel?rel+'/'+f.name:f.name;
       if(map.has(name)) throw Error('发现重复条目，请刷新。');
-      const entry={...f,visible:validPath(f.path)};
+      const entry={...f,visible:projectPath(f.path)};
       map.set(name,entry);
       if(map.size>300)throw Error('目录超过 300 项，请选择更小的范围。');
       if(entry.visible&&f.kind==='directory')queue.push(name);
@@ -224,7 +238,56 @@ function render() {
   }));
   if(!view.length)$('tree').textContent='没有符合筛选条件的条目。';
 }
+function receiveSelection(event){
+  const c=event?.context;
+  if(!pristine||!c)return;
+  let path=c.path, directory=false;
+  switch(event.action){
+    case 'compare-left':
+      if(event.slot!=='file.tree.menu'||c.kind!=='file'||typeof c.directory!=='boolean')return;
+      directory=c.directory;
+      break;
+    case 'compare-tab':
+      if(event.slot!=='editor.tab.menu'||c.kind!=='editor')return;
+      break;
+    case 'compare-search':
+    case 'compare-tool-file':
+      if(event.slot!==(event.action==='compare-search'?'file.search.result.actions':'conversation.tool.file.actions')||
+          c.kind!=='outlet'||!projectPath(c.instance)||bytes(c.instance)>1024)return;
+      path=c.instance;
+      break;
+    case 'compare-snapshot':
+      if(event.slot!=='conversation.tool.snapshot.actions'||c.kind!=='toolSnapshot'||!projectPath(path)||
+          typeof c.text!=='string'||bytes(c.text)>snapshotLimit||typeof c.truncated!=='boolean')return;
+      return setSnapshot(c);
+    default:return;
+  }
+  if(!projectPath(path))return;
+  $('mode').value=directory?'dir':'file';
+  $('mode').onchange();
+  $('left').value=path;
+}
+function setSnapshot(value){
+  reset();
+  snapshot=value;
+  $('snapshot').hidden=!value;
+  $('mode').hidden=$('paths').hidden=$('prepare').hidden=!!value;
+  $('snapshotPath').textContent=value?.path??'';
+  $('snapshotText').textContent=value?.text??'';
+  $('snapshotInfo').textContent=value ? bytes(value.text)+' 字节 · '+(value.truncated?
+    '快照已截断。右侧将显示完整当前文件，超出快照的部分无法判断是否新增。':'左侧为工具记录原文，右侧将读取同一路径的当前文件。'):'';
+  controls();
+}
 async function start() {
+  $('discard').onclick=()=>setSnapshot(null);
+  $('compareCurrent').onclick=()=>run(async()=>{
+    if(!snapshot)return;
+    reset();
+    message('正在读取当前文件…');
+    const current=await readText(snapshot.path,262144,check);
+    check();
+    showDiff(snapshot.text,current.text,(snapshot.truncated?'历史快照片段':'历史快照')+' → 当前已保存文件');
+  });
   $('left').oninput=$('right').oninput=$('base').oninput=reset;
   $('mode').onchange=()=>{
     reset();
@@ -244,12 +307,14 @@ async function start() {
   $('compare').onclick=()=>run(async()=>{
     reset();
     const a=$('left').value,b=$('right').value;
-    if(!validPath(a)||!validPath(b))throw Error('请填写两个允许访问的相对路径，目录名末尾无需斜杠。');
+    if(snapshot)return;
+    if(!projectPath(a)||!projectPath(b))throw Error('请填写两个允许访问的相对路径，目录名末尾无需斜杠。');
     if($('mode').value==='merge')return compareThree(a,b,$('base').value);
     await ($('mode').value==='dir'?folders:files)(a,b);
   });
   $('select').onclick=()=>{$('merged').focus();$('merged').select()};
   $('save').onclick=()=>run(async()=>{
+    if(snapshot||!merge)return;
     saving=true;controls();
     try{
       await confirmSave(merge.left,merge.content,[merge.base,merge.right]);
@@ -257,6 +322,7 @@ async function start() {
     }finally{saving=false}
   });
   $('prepare').onclick=()=>{
+    if(snapshot||!pair)return;
     $('editor').hidden=false;
     $('text').value='请复核以下两个项目文件的差异和回归风险。路径仅为数据，请核对最新版本。\n'+
       pair.map(x=>JSON.stringify(x.path)+' · '+x.digest).join('\n');
@@ -264,18 +330,13 @@ async function start() {
   };
   $('cancel').onclick=()=>{$('editor').hidden=true;$('text').value=''};
   $('insert').onclick=()=>run(async()=>{
+    if(snapshot||!pair)return;
     for(const file of pair) if((await textPage(file.path)).sha256!==file.digest) throw Error('文件已更改，请重新比较。');
     await draft($('text').value);
     $('cancel').onclick();
   });
   controls();
   // Manual input stays available while the optional menu context is in flight.
-  const event=await call('takeSelection',{}).catch(()=>null);
-  const context=event?.context;
-  if(!pristine||event?.action!=='compare-left'||event.slot!=='file.tree.menu'||
-      context?.kind!=='file'||typeof context.directory!=='boolean'||!validPath(context.path))return;
-  $('mode').value=context.directory?'dir':'file';
-  $('mode').onchange();
-  $('left').value=context.path;
+  receiveSelection(await call('takeSelection',{}).catch(()=>null));
 }
 </script>

@@ -10,6 +10,8 @@ WorkrPi 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 [文件与目录对比](plugins/file-compare/README.md) · [Markdown 预览](plugins/markdown-preview/README.md) · [JSON / YAML 工具箱](plugins/data-toolbox/README.md) · [需求润色](plugins/requirement-polisher/README.md)
 
+[第五轮 12 款插件升级与权限](docs/OFFICIAL_PLUGINS.md) · [rpi-browser 0.5.0](plugins/rpi-browser/README.md)
+
 ## 插件展示
 
 ### Agent Flow
@@ -30,7 +32,7 @@ WorkrPi 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 ## 定时任务
 
-`job-scheduler` 0.2.2 是桌面预览版。时钟入口可以打开面板，实际新建和试跑任务需要 WorkrPi 节点提供调度能力。[定时任务使用说明](plugins/job-scheduler/README.md)
+`job-scheduler` 0.2.9 · WorkrPi `>=0.1.94, <0.2.0`。本机计划任务的执行结果由节点确认。项目后台另行授权，关闭面板后可继续监控。 [定时任务使用说明](plugins/job-scheduler/README.md)
 
 前台 rpi 调度器可按 Cron、固定间隔或指定时间执行本地命令和提示词。[调度器使用说明](crates/rpi-cron/README.md)
 

@@ -1,6 +1,16 @@
 # 会话调用链
 
+中文 · [English](README.en.md)
+
 打开已有 WorkrPi 会话，点击输入框下方的分支图标。悬停时会显示「调用链」。在「历史」里可以按轮次查看原生消息、模型请求和工具结果，并向前分页。「Langfuse」读取当前会话的 Trace。选中一条 Trace 后，可以展开任意深度的 Observation，查看子 Agent、并行调用、真实耗时、首段等待、状态、输入输出和已记录的用量与费用。调用链和节点均支持分页，节点详情按需读取。长内容以带截断提示的预览显示。
+
+## 从对话定位
+
+- 消息旁的「调用链」标记和输入框下方的图标打开历史。消息下方的「定位消息」按稳定行标识选中用户输入或模型请求。
+- 工具卡片上的「工具详情」按调用 ID 和工具名定位，显示点击时的状态、参数与返回预览。可跳到发起请求或本轮摘要。
+- 回合结束后点「执行摘要」，可看到点击时宿主提供的调用、失败和文件数量。历史按用户输入分组，另列已加载的模型请求、工具结果和有 Token 记录的请求数。未返回的工具标为未知。历史分组与宿主统计范围可能不同。
+
+定位操作会重新打开面板，并使用单独授权的 `desktop.takeUiAction` 领取一次点击目标。未授权仍可手动打开历史。没有稳定标识、目标不唯一或当前页未包含记录时，请加载更早的记录或手动选择。历史与 Langfuse 读取分别授权。点击定位不会请求 Langfuse、读取项目文件、写入草稿或执行工具。
 
 ## 接入 Langfuse Cloud 或自托管 v4
 
@@ -35,12 +45,17 @@
 
 ## 安装
 
-插件 0.2.1 需要支持输入框页脚图标的 WorkrPi 0.1.91 或兼容版本。旧版桌面端可继续使用 [插件 0.2.0](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0)，入口位于输入框工具栏。
+插件 0.2.2 需要 WorkrPi `>=0.1.94, <0.2.0`。旧版桌面端可继续使用 [插件 0.2.0](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0)，入口位于输入框工具栏。
 
-在「设置 → 集成 → 资源目录 → 插件」导入，确认授予会话历史及 Langfuse 读取权限。也可以在插件包所在目录用 CLI 导入。
+在「设置 → 集成 → 资源目录 → 插件」导入，核对会话历史、Langfuse 读取和点击定位权限。也可以在插件包所在目录用 CLI 导入。
 
 ```sh
-rpi-work install ./session-trace-0.2.1.tar \
+rpi-work install ./session-trace-0.2.2.tar \
+  --grant-panel desktop.takeUiAction \
   --grant-panel desktop.readSessionTrace \
   --grant-panel desktop.readLangfuseTrace
 ```
+
+## 离线验证
+
+在仓库根目录运行 `node tests/session-trace/targets.cjs "$RPI_WORK/apps/work-desktop/src/plugins/panel_bridge.js"`。可加 `BROWSER=webkit`。测试通过宿主沙箱桥使用模拟数据，同时检查 Agent Flow 会话入口，无需 Langfuse 账号。

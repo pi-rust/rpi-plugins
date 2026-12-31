@@ -1,5 +1,7 @@
 # rpi-browser 多账号浏览器插件实现方案
 
+当前标准版请查看 [rpi-browser 0.5.0](../plugins/rpi-browser/README.md)。专用 Chromium 预览的旧清单位于 [历史目录](../plugins/rpi-browser/history/chromium-0.4.0/)。
+
 本文是开发设计稿。首版目标为 macOS Apple Silicon、Google Chrome 和本机 WorkrPi 会话。下文的 `rpi_browser` 工具、本机助手和 Chrome 扩展均待实现。示例中的协议版本、时限和容量是首版建议值，需通过验收后再发布。
 
 **首版不改 WorkrPi 主程序。** 用独立 Chrome 窗口显示网站，用插件提供会话工具，用浏览器扩展让用户选择可操作的标签。一个账号对应一个独立的 Chrome 用户数据目录。登录状态可以保留，AI 操作权限按会话单独授予。

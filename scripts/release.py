@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-from plugin_dependencies import INDEX as DEPENDENCY_INDEX, dependency_index, from_archive
+from plugin_dependencies import INDEX as DEPENDENCY_INDEX, MAX_ARCHIVE_BYTES, dependency_index, from_archive
 from release_tags import PLUGIN_ID, is_catalog_tag, plugin_release_tag
 from screenshots import (
     INDEX as SCREENSHOTS_INDEX,
@@ -27,7 +27,6 @@ PREFIX = "rpi-plugins/releases"
 CREDENTIALS = ("RPI_RUSTFS_ENDPOINT", "RPI_RUSTFS_BUCKET", "RPI_RUSTFS_ACCESS_KEY", "RPI_RUSTFS_SECRET_KEY")
 IMMUTABLE = "public,max-age=31536000,immutable"
 LATEST = "public,max-age=60,s-maxage=60,must-revalidate"
-MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 
 
 def run_json(*command):
@@ -84,6 +83,9 @@ def verify_index(assets, tag, *, legacy=False):
     ):
         raise ValueError("Plugin index must contain only the ID and version named in the release tag")
     expected = {INDEX: digest(path)}
+    dependencies = assets / DEPENDENCY_INDEX
+    has_index = dependencies.exists()
+    requirements = []
     seen = set()
     for entry in entries:
         identity, version = entry["id"], entry["version"]
@@ -94,7 +96,8 @@ def verify_index(assets, tag, *, legacy=False):
         seen.add(identity)
         name = f"{identity}-{version}.tar"
         archive = assets / name
-        if not 0 < entry["size"] <= MAX_ARCHIVE_BYTES or archive.stat().st_size != entry["size"]:
+        if (archive.is_symlink() or not archive.is_file() or not 0 < entry["size"] <= MAX_ARCHIVE_BYTES
+                or archive.stat().st_size != entry["size"]):
             raise ValueError(f"Plugin archive size mismatch: {name}")
         checksum = digest(archive)
         sidecar = f"{name}.sha256"
@@ -102,15 +105,12 @@ def verify_index(assets, tag, *, legacy=False):
             raise ValueError(f"Plugin archive checksum mismatch: {name}")
         expected[name] = checksum
         expected[sidecar] = digest(assets / sidecar)
-    # Older immutable releases predate this file and can still be mirrored.
-    dependencies = assets / DEPENDENCY_INDEX
-    if dependencies.exists():
-        requirements = []
-        for entry in entries:
-            item = from_archive(assets / f"{entry['id']}-{entry['version']}.tar")
+        item = from_archive(archive, missing_index=not has_index)
+        if item is not None:
             if (item['id'], item['version']) != (entry['id'], entry['version']):
                 raise ValueError('Plugin identity differs from the archive')
             requirements.append(item)
+    if has_index:
         if dependencies.read_bytes() != dependency_index(requirements, tag):
             raise ValueError('Plugin dependency index differs from the archives')
         expected[DEPENDENCY_INDEX] = digest(dependencies)

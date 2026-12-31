@@ -1,12 +1,21 @@
 {
   "schemaVersion": 2,
   "id": "job-scheduler",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "name": "定时任务",
   "nameEn": "Job Scheduler",
   "descriptionZh": "在独立左栏设置每天运行的时间，选择本机项目或自定义工作目录，按计划执行 Agent 提示词或命令并查看结果。",
   "descriptionEn": "Schedule daily agent prompts or commands in the left sidebar, choose a local project or a custom working directory, and review the latest result.",
-  "engines": { "work": ">=0.1.91, <0.2.0" },
+  "engines": { "work": ">=0.1.94, <0.2.0" },
+  "background": {
+    "activation": "project",
+    "permissions": [
+      "background.run",
+      "background.host.setUiItems",
+      "background.host.state.get",
+      "background.host.schedules.summary"
+    ]
+  },
   "contributions": [
     {
       "type": "ui",
@@ -24,6 +33,28 @@
       "scope": "project",
       "title": "定时任务",
       "text": "此页面需要支持交互面板和 node.jobs 能力的 WorkrPi，并连接本机项目。"
+    },
+    {
+      "type": "ui",
+      "id": "schedule-state",
+      "slot": "workspace.tasks.items",
+      "scope": "project",
+      "title": "定时任务",
+      "component": {
+        "kind": "badge",
+        "label": "点击左侧时钟查看计划"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "schedule-notice",
+      "slot": "workspace.notification.items",
+      "scope": "project",
+      "title": "定时任务提醒",
+      "component": {
+        "kind": "badge",
+        "label": "在时钟面板查看运行结果"
+      }
     }
   ],
   "screenshotCapture": {

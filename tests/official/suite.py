@@ -10,6 +10,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "tests/official"
+sys.path.insert(0, str(ROOT / "scripts"))
+from bundle_official_candidates import panel_entries
 
 
 def run(*args, **env):
@@ -40,6 +42,12 @@ def main():
     run(python, "scripts/build_official_panels.py", "--check")
     run(python, HERE / "test_skills.py", "-v")
     run("node", HERE / "merge.cjs")
+    run("node", "--test", HERE / "task-background.cjs")
+    pages = []
+    for source in sources:
+        plugin = source.parents[1]
+        component = json.loads((plugin / "panels/component.json").read_text())
+        pages.extend(panel_entries(plugin, component))
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
         if args.mac:
@@ -47,7 +55,7 @@ def main():
             directory = host / "apps/work-desktop/src/plugins"
             run("clang", "-fobjc-arc", "-framework", "AppKit", "-framework", "WebKit",
                 "-I", directory, HERE / "native_mac.m", "-o", native)
-            run(native, directory / "panel_bridge.js", *(src.parents[1] / "panels/main.html" for src in sources),
+            run(native, directory / "panel_bridge.js", *pages,
                 ROOT / "plugins/job-scheduler/panels/scheduler.html")
         for src in sources:
             plugin = src.parents[1]
