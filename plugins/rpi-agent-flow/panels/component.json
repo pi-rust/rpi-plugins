@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "rpi-agent-flow",
-  "version": "0.2.53",
+  "version": "0.52.1",
   "title": "rpi-agent-flow",
   "description": "编排并行任务，检查依赖并对比成员报告。",
   "panels": [
@@ -18,10 +18,68 @@
       "slot": "inspector.tabs",
       "entry": "flow.html",
       "protocol": 1
+    },
+    {
+      "id": "knowledge",
+      "slot": "inspector.tabs",
+      "title": "项目知识",
+      "entry": "knowledge.html",
+      "protocol": 1
+    },
+    {
+      "id": "extract",
+      "slot": "inspector.tabs",
+      "title": "记忆摘录",
+      "entry": "extract.html",
+      "protocol": 1
+    },
+    {
+      "id": "board",
+      "slot": "inspector.tabs",
+      "title": "Bot 工作区",
+      "entry": "board.html",
+      "protocol": 1
+    },
+    {
+      "id": "inbox",
+      "slot": "inspector.tabs",
+      "title": "Bot 收件箱",
+      "entry": "inbox.html",
+      "protocol": 1
+    },
+    {
+      "id": "workflow",
+      "slot": "inspector.tabs",
+      "title": "Bot 工作流",
+      "entry": "workflow.html",
+      "protocol": 1
+    },
+    {
+      "id": "roadmap",
+      "slot": "inspector.tabs",
+      "title": "Bot 规划",
+      "entry": "roadmap.html",
+      "protocol": 1
+    },
+    {
+      "id": "desk",
+      "slot": "inspector.tabs",
+      "title": "Bot 工作台",
+      "entry": "desk.html",
+      "protocol": 1
+    },
+    {
+      "id": "watch",
+      "slot": "inspector.tabs",
+      "title": "Bot 巡检",
+      "entry": "watch.html",
+      "protocol": 1
     }
   ],
   "actions": {
-    "take": { "capability": "desktop.takeUiAction" },
+    "take": {
+      "capability": "desktop.takeUiAction"
+    },
     "draft": {
       "capability": "desktop.insertDraft"
     },
@@ -39,6 +97,44 @@
     },
     "bots-set": {
       "capability": "desktop.storage.set"
+    },
+    "entries": {
+      "capability": "desktop.setProjectEntries"
+    },
+    "bot-open": {
+      "capability": "desktop.openProjectSession",
+      "localOnly": true
+    },
+    "models": {
+      "capability": "desktop.listProjectModels",
+      "localOnly": true
+    },
+    "watch-git": {
+      "capability": "desktop.git.status",
+      "localOnly": true
+    },
+    "watch-notify": {
+      "capability": "desktop.notify"
+    },
+    "plan": {
+      "capability": "desktop.agent.run",
+      "localOnly": true
+    },
+    "flow-start": {
+      "capability": "desktop.startAgentFlow",
+      "localOnly": true
+    },
+    "flow-open": {
+      "capability": "desktop.openAgentFlowWorker",
+      "localOnly": true
+    },
+    "flow-state": {
+      "capability": "desktop.observeAgentFlow",
+      "localOnly": true
+    },
+    "flow-control": {
+      "capability": "desktop.controlAgentFlow",
+      "localOnly": true
     }
   }
 }

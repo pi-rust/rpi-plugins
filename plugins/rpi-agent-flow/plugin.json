@@ -1,32 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "rpi-agent-flow",
-  "version": "0.2.53",
+  "version": "0.52.1",
   "name": "rpi-agent-flow",
-  "nameEn": "rpi-agent-flow",
-  "descriptionZh": "在项目里创建可复用的 Bot，分配任务、并行执行并核对交付报告。",
-  "descriptionEn": "Create reusable project bots, assign parallel tasks and review their results.",
   "engines": {
     "work": ">=0.1.94, <0.2.0"
   },
-  "resources": [
-    {
-      "kind": "extension",
-      "name": "rpi-agent-flow-extension-0-1-0",
-      "version": "0.1.0",
-      "source": {
-        "type": "prebuilt",
-        "targets": {
-          "macos-aarch64": "resources/native/macos-aarch64/librpi_agent_flow.dylib",
-          "macos-x86_64": "resources/native/macos-x86_64/librpi_agent_flow.dylib",
-          "linux-aarch64": "resources/native/linux-aarch64/librpi_agent_flow.so",
-          "linux-x86_64": "resources/native/linux-x86_64/librpi_agent_flow.so",
-          "windows-aarch64": "resources/native/windows-aarch64/rpi_agent_flow.dll",
-          "windows-x86_64": "resources/native/windows-x86_64/rpi_agent_flow.dll"
-        }
-      }
-    }
-  ],
   "contributions": [
     {
       "type": "ui",
@@ -37,6 +16,11 @@
       "action": {
         "type": "openPanel",
         "target": "bots"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
       }
     },
     {
@@ -87,38 +71,276 @@
         "type": "runAction",
         "target": "flow"
       }
+    },
+    {
+      "type": "ui",
+      "id": "bots-create",
+      "slot": "project.create.actions",
+      "title": "新建 Bot",
+      "scope": "project",
+      "action": {
+        "type": "openPanel",
+        "target": "bots"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "bots-menu",
+      "slot": "project.row.menu",
+      "title": "新建 Bot",
+      "scope": "project",
+      "action": {
+        "type": "openPanel",
+        "target": "bots"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "desk-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 工作台",
+      "action": {
+        "type": "openPanel",
+        "target": "desk"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "desk",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 工作台",
+      "text": "查看当前项目的成员、目标、待处理事项与巡检。"
+    },
+    {
+      "type": "ui",
+      "id": "knowledge-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "项目知识",
+      "action": {
+        "type": "openPanel",
+        "target": "knowledge"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "knowledge",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "项目知识",
+      "text": "审核、维护和选取项目共享知识。"
+    },
+    {
+      "type": "ui",
+      "id": "extract",
+      "slot": "inspector.tabs",
+      "scope": "session",
+      "title": "记忆摘录",
+      "text": "从本次会话的 OptChat 结果或 Worker 报告摘录候选。",
+      "when": {
+        "section": "flow-navigation",
+        "field": "excerpts",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "roadmap-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 规划",
+      "action": {
+        "type": "openPanel",
+        "target": "roadmap"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "roadmap",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 规划",
+      "text": "规划长期目标的阶段、工作流与交付复盘。"
+    },
+    {
+      "type": "ui",
+      "id": "workflow-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 工作流",
+      "action": {
+        "type": "openPanel",
+        "target": "workflow"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "workflow",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 工作流",
+      "text": "复用多成员工作流，核对依赖、授权和运行记录。"
+    },
+    {
+      "type": "ui",
+      "id": "board-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 工作区",
+      "action": {
+        "type": "openPanel",
+        "target": "board"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "board",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 工作区",
+      "text": "在协作中心处理审批、答复和阻塞，查看团队、目标和成员负载。"
+    },
+    {
+      "type": "ui",
+      "id": "inbox-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 收件箱",
+      "action": {
+        "type": "openPanel",
+        "target": "inbox"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "inbox",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 收件箱",
+      "text": "转交目标、请求协助、答复和跟踪复核。"
+    },
+    {
+      "type": "ui",
+      "id": "watch-open",
+      "slot": "sidebar.entries",
+      "scope": "project",
+      "title": "Bot 巡检",
+      "action": {
+        "type": "openPanel",
+        "target": "watch"
+      },
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "watch",
+      "slot": "inspector.tabs",
+      "scope": "project",
+      "title": "Bot 巡检",
+      "text": "在本机项目中按计划检查 Git 状态并提醒。",
+      "when": {
+        "section": "flow-navigation",
+        "field": "sidebar-links",
+        "equals": true
+      }
+    },
+    {
+      "type": "ui",
+      "id": "flow-rail",
+      "slot": "sidebar.rail.actions",
+      "scope": "project",
+      "title": "Bot 协作中心",
+      "icon": "workflow",
+      "action": {
+        "type": "openPanel",
+        "target": "board"
+      }
+    },
+    {
+      "type": "ui",
+      "id": "flow-navigation",
+      "slot": "settings.sections",
+      "title": "Bot 导航",
+      "fields": [
+        {
+          "type": "toggle",
+          "id": "sidebar-links",
+          "label": "在会话侧栏显示 Bot 快捷入口并启用独立巡检标签",
+          "default": false
+        },
+        {
+          "type": "toggle",
+          "id": "excerpts",
+          "label": "在会话中显示记忆摘录标签",
+          "default": false
+        }
+      ]
     }
   ],
   "screenshotCapture": {
     "setup": [
-      "使用公开演示项目和支持 IndependentRun 的本机 rpi，加载随包扩展。",
-      "在本机对话的「任务与记录」页签中使用演示数据核对界面。"
+      "在支持 agent-flow-preview 的隔离桌面构建中使用示例项目和公开的演示任务，打开 Bot 协作中心。"
     ],
     "screenshots": [
       {
-        "file": "timeline.png",
-        "alt": "文档与测试任务并行完成后，汇总任务接收两份报告",
+        "file": "assignment-taken.png",
+        "alt": "确认接管原任务并查看责任链",
         "steps": [
-          "设置审查项目文档的目标，先并行检查安装步骤和测试命令，再由汇总成员合并报告。",
-          "发送执行草稿，等三个任务完成后打开「协作与记录」。"
+          "确认接管原任务并查看责任链"
         ],
-        "expect": "成功 3/3，时间线显示两个并行任务，汇总任务最后启动。"
+        "expect": "确认接管原任务并查看责任链"
       },
       {
-        "file": "plan.png",
-        "alt": "按角色安排任务并设置汇总依赖",
+        "file": "assignment-returned.png",
+        "alt": "退回任务后核对来源待办",
         "steps": [
-          "打开「任务编排」，点击「载入示例」。"
+          "退回任务后核对来源待办"
         ],
-        "expect": "可看到团队目标、角色和依赖关系。"
+        "expect": "退回任务后核对来源待办"
       },
       {
-        "file": "compare.png",
-        "alt": "在同一面板查看两位成员的交付，撰写反馈",
+        "file": "assignment-delivered.png",
+        "alt": "来源负责人确认接收批次交付",
         "steps": [
-          "在「协作与记录」中选择一份交付，选择另一项对比，在反馈栏输入「请补充验证证据」。"
+          "来源负责人确认接收批次交付"
         ],
-        "expect": "两份任务报告和反馈输入框同时可见。"
+        "expect": "来源负责人确认接收批次交付"
       }
     ]
   }
