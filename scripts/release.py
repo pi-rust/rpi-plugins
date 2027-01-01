@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from plugin_dependencies import INDEX as DEPENDENCY_INDEX, MAX_ARCHIVE_BYTES, dependency_index, from_archive
 from release_tags import PLUGIN_ID, is_catalog_tag, plugin_release_tag
+import workspace_bundle
 from screenshots import (
     INDEX as SCREENSHOTS_INDEX,
     MAX_INDEX_BYTES as MAX_SCREENSHOTS_INDEX_BYTES,
@@ -116,6 +117,13 @@ def verify_index(assets, tag, *, legacy=False):
         expected[DEPENDENCY_INDEX] = digest(dependencies)
     if not legacy or (assets / SCREENSHOTS_INDEX).exists():
         expected.update(verify_screenshots(assets, tag, entries, allow_empty=preview))
+    workspace_index = assets / workspace_bundle.INDEX
+    if workspace_index.exists() or workspace_index.is_symlink():
+        if legacy or len(requirements) != 1:
+            raise ValueError('Expected a single workspace release')
+        expected.update(workspace_bundle.verify(assets, tag))
+    elif any(assets.glob('*-workspace-*.zip*')):
+        raise ValueError('Missing workspace index')
     return expected
 
 
@@ -158,6 +166,10 @@ def publish(repo, tag, directory):
     assets = verify_index(directory, tag)
     if DEPENDENCY_INDEX not in assets:
         raise ValueError("Missing plugin dependency index")
+    workspace = workspace_bundle.INDEX in assets
+    if not workspace and 'desktop.workspace.launch' in from_archive(
+            directory / f"{identity}-{version}.tar")['panelCapabilities']:
+        raise ValueError('Build the complete workspace ZIP and index before publication')
     existing = find_release(repo, tag)
     if existing is not None and existing["prerelease"] != preview:
         raise ValueError(f"Release type does not match the tag: {tag}")
@@ -175,7 +187,8 @@ def publish(repo, tag, directory):
 
     if existing is None:
         title = f"{identity} {version}" + (" (preview)" if preview else "")
-        notes = f"Download `{archive}` and import it from the WorkrPi plugin catalog."
+        package = next(name for name in assets if name.endswith('.zip')) if workspace else archive
+        notes = f"Download `{package}` and import it from the WorkrPi plugin catalog."
         if preview:
             notes = f"Preview build. Check the plugin documentation for host requirements.\n\n{notes}"
         subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--draft",

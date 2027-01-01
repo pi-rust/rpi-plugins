@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "idea-sidebar",
+  "version": "0.6.17",
+  "title": "OpenIDEA 工作区",
+  "description": "可选择隐藏后让空闲页面休眠，支持大文件按需分页和变更通知刷新，可查看服务进程树资源用量、设置内存提醒、限制后台编辑器缓存、移到独立窗口或移回侧栏，按项目记住分屏布局、字体、缩放和快捷键预设，按需启动离线 Java、Go、Dart 分析和 Kotlin 语法检查，提供 rust-project.json 工程分析、TypeScript 和 Python 离线诊断，按需启动 HTML、CSS、JSON 语言服务和 PostgreSQL 离线语法检查与补全。可跟随会话写入、记录并审核最多八个文件的轮次快照，可预登记新路径、审核首次写入和后续编辑并将新文件移到备份，提示同项目分栏写入冲突，支持单独登记的 Git 工作树，每次确认后可向前台会话分享活动文件位置和状态，可分别启用最多四个文件的本机加密恢复，对最多 8 MiB 的普通 UTF-8 文本分段核对外部修改，冲突时可合并到副本或确认另存到项目根目录的新文本文件，原路径丢失时可对照原文、保留编辑器副本。本机工作区可读写项目、执行程序、创建终端、保存布局，支持键盘或右键添加选区批注，支持拖到会话输入框，在确认后将文件路径、光标、测试失败、代码、差异、批注、终端选区或诊断追加到草稿。",
+  "panels": [{"id":"main","title":"OpenIDEA","slot":"inspector.tabs","entry":"main.html","protocol":1}],
+  "actions": {
+    "launch":{"capability":"desktop.workspace.launch","localOnly":true},
+    "recovery":{"capability":"desktop.workspace.recovery","localOnly":true},
+    "context":{"capability":"desktop.workspace.context","localOnly":true},
+    "review":{"capability":"desktop.workspace.review","localOnly":true},
+    "follow":{"capability":"desktop.workspace.follow","localOnly":true},
+    "terminal":{"capability":"desktop.workspace.terminal","localOnly":true},
+    "restore":{"capability":"desktop.storage.get","localOnly":true},
+    "remember":{"capability":"desktop.storage.set","localOnly":true},
+    "quote":{"capability":"desktop.insertDraft","localOnly":true}
+  }
+}

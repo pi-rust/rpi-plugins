@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "id": "idea-sidebar",
+  "version": "0.6.17",
+  "name": "OpenIDEA 工作区",
+  "nameEn": "OpenIDEA Workspace",
+  "descriptionZh": "在独立右栏嵌入 OpenIDEA Web IDE。需配套 macOS Apple 芯片运行包和本机项目授权。允许读写项目和运行命令，可选择隐藏后让空闲页面休眠，支持大文件按需分页和变更通知刷新，可查看服务进程树资源用量、设置内存提醒、限制后台编辑器缓存、移到独立窗口或移回侧栏，按项目记住分屏布局、字体、缩放和快捷键预设，按需启动离线 Java、Go、Dart 分析和 Kotlin 语法检查，提供 rust-project.json 工程分析、TypeScript 和 Python 离线诊断，按需启动 HTML、CSS、JSON 语言服务和 PostgreSQL 离线语法检查与补全，可选择跟随写入、确认记录并审核最多八个文件的轮次快照，可预登记新路径、审核首次写入和后续编辑并将新文件移到备份，提示同项目分栏写入冲突，支持单独登记的 Git 工作树，每次确认后可向前台会话分享活动文件位置和状态，可分别启用最多四个文件的本机加密恢复，对最多 8 MiB 的普通 UTF-8 文本分段核对外部修改，冲突时可合并到副本或确认另存到项目根目录的新文本文件，原路径丢失时可对照原文、保留编辑器副本，支持键盘或右键添加选区批注，可把文件拖到会话输入框，确认后可将文件路径、光标、测试失败、代码、差异、终端选区或诊断追加到草稿。",
+  "descriptionEn": "Run OpenIDEA Web IDE in a dedicated inspector or separate window. Opt in to idle page suspension, refresh large file pages on change notifications, monitor the service process tree, set a memory alert and limit inactive editor caches. Requires the matching Apple silicon runtime and permission to edit a local project, execute programs, remember split layouts, fonts, zoom and keymap presets and quote paths, cursor locations, failed tests, code, review notes, terminal selections and diagnostics. Add review notes by keyboard or context menu. Drag files to the message field for confirmation. Follow session edits or approve up to eight files for the next turn and review each separately. Watch new paths, review the initial write and later edits, and move verified files to backups. Check for conflicting writes across columns. Open separately registered Git worktrees. Share the active file position and status with the foreground conversation after each confirmation. Enable encrypted local recovery for up to four files individually. Verifies ordinary UTF-8 files up to 8 MiB before saving and can merge conflicts into a copy or save editor text to a new file in the project root after confirmation. Compare edits with the last verified original or keep an untitled copy if the file disappears. Checks Kotlin syntax and analyzes Dart, Java and Go offline and supports rust-project.json projects. Includes offline TypeScript and Python diagnostics and on-demand HTML, CSS and JSON language services. Checks PostgreSQL syntax and suggests keywords offline.",
+  "engines": {"work": ">=0.1.94, <0.2.0"},
+  "contributions": [
+    {"type":"ui","id":"open","slot":"project.tree.actions","scope":"project","title":"OpenIDEA","action":{"type":"openPanel","target":"main"}},
+    {"type":"ui","id":"main","slot":"inspector.tabs","scope":"project","title":"OpenIDEA","text":"需要支持独立工作区的 macOS 版 WorkrPi、配套运行包和本机项目。"}
+  ],
+  "screenshotCapture": {
+    "setup":["在隔离配置安装对应运行包和插件，准备无私密信息的本机演示项目。"],
+    "screenshots":[
+      {"file":"launch.png","alt":"原生项目工作区确认","steps":["选择项目并打开 OpenIDEA。"],"expect":"右侧出现启动入口，内置标签保持可用"},
+      {"file":"editor.png","alt":"OpenIDEA 编辑器","steps":["确认启动，打开示例源文件。"],"expect":"官方项目树和编辑器在同一工作区"},
+      {"file":"native.png","alt":"恢复内置标签","steps":["设为默认再恢复原生入口。"],"expect":"工作区与文件、变更标签共存"}
+    ]
+  }
+}

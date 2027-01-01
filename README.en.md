@@ -6,7 +6,7 @@ Source repository for WorkrPi desktop plugins. Each directory under `plugins/<na
 
 [WorkrPi plugin roadmap (Chinese)](docs/ROADMAP.md) · [Milestones and acceptance checklist (Chinese)](docs/ROADMAP_TASKS.md)
 
-[Delivery checklist (Chinese)](docs/OFFICIAL_PLUGINS.md) · [Project Tests](plugins/project-runner/README.en.md) · [Git Change Review](plugins/git-workbench/README.en.md) · [Prompt Library](plugins/prompt-manager/README.en.md)
+[Delivery checklist (Chinese)](docs/OFFICIAL_PLUGINS.md) · [Project Tests](plugins/project-runner/README.en.md) · [Git Change Review](plugins/git-workbench/README.en.md) · [Prompt Library](plugins/prompt-manager/README.en.md) · [OpenIDEA Workspace](plugins/idea-sidebar/README.en.md)
 
 [File Compare](plugins/file-compare/README.en.md) · [Markdown Preview](plugins/markdown-preview/README.en.md) · [JSON / YAML Toolkit](plugins/data-toolbox/README.en.md) · [Requirement Polisher](plugins/requirement-polisher/README.en.md)
 

@@ -6,7 +6,7 @@ WorkrPi 桌面插件源码仓库。每个 `plugins/<name>/` 目录定义一个�
 
 [WorkrPi 插件路线图](docs/ROADMAP.md) · [分阶段任务与验收清单](docs/ROADMAP_TASKS.md)
 
-[官方插件交付清单](docs/OFFICIAL_PLUGINS.md) · [项目测试](plugins/project-runner/README.md) · [Git 变更审查](plugins/git-workbench/README.md) · [提示词管理](plugins/prompt-manager/README.md)
+[官方插件交付清单](docs/OFFICIAL_PLUGINS.md) · [项目测试](plugins/project-runner/README.md) · [Git 变更审查](plugins/git-workbench/README.md) · [提示词管理](plugins/prompt-manager/README.md) · [OpenIDEA 工作区](plugins/idea-sidebar/README.md)
 
 [文件与目录对比](plugins/file-compare/README.md) · [Markdown 预览](plugins/markdown-preview/README.md) · [JSON / YAML 工具箱](plugins/data-toolbox/README.md) · [需求润色](plugins/requirement-polisher/README.md)
 
