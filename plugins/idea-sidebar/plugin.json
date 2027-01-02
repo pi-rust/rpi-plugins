@@ -12,11 +12,11 @@
     {"type":"ui","id":"main","slot":"inspector.tabs","scope":"project","title":"OpenIDEA","text":"需要支持独立工作区的 macOS 版 WorkrPi、配套运行包和本机项目。"}
   ],
   "screenshotCapture": {
-    "setup":["在隔离配置安装对应运行包和插件，准备无私密信息的本机演示项目。"],
+    "setup":["在 Apple 芯片 Mac 的隔离配置中安装完整工作区包。准备 Git 项目 storefront-checkout-example，使用演示作者 Fixture，在 main 分支提交 initial。","prices.ts 导出 checkout 和返回字符串的 formatPrice 函数。check.ts 第 10 行将 formatPrice(receipt.total) 赋给 number 类型的 total。将 prices.ts 中的运费修改为满 120 免运费。","在右栏启动工作区，使用中文和浅色主题，只采集原生工作区内容。"],
     "screenshots":[
-      {"file":"launch.png","alt":"原生项目工作区确认","steps":["选择项目并打开 OpenIDEA。"],"expect":"右侧出现启动入口，内置标签保持可用"},
-      {"file":"editor.png","alt":"OpenIDEA 编辑器","steps":["确认启动，打开示例源文件。"],"expect":"官方项目树和编辑器在同一工作区"},
-      {"file":"native.png","alt":"恢复内置标签","steps":["设为默认再恢复原生入口。"],"expect":"工作区与文件、变更标签共存"}
+      {"file":"structure.png","alt":"OpenIDEA 编辑器、项目树与 TypeScript 函数结构","steps":["打开 prices.ts，定位到第 7 行 checkout 声明，打开左侧结构工具窗口，等待符号和类型提示出现。"],"expect":"左侧同时显示项目文件和结构列表，编辑器中显示 checkout、运费计算与 formatPrice。"},
+      {"file":"problems.png","alt":"在问题窗口定位 TypeScript 类型错误","steps":["保留结构工具窗口，收起项目树，打开 check.ts。点击底部问题工具窗口，定位到第 10 行。"],"expect":"第 10 行 total 带有错误标识，问题面板显示 TypeScript 2322 类型错误。"},
+      {"file":"git.png","alt":"在代码旁查看当前 Git 分支与提交日志","steps":["保留 check.ts，点击 Git 工具窗口，在日志中选择 HEAD，等待提交列表加载。"],"expect":"Git 日志显示 main 分支和演示项目的 initial 提交，编辑器与结构列表仍在。"}
     ]
   }
 }

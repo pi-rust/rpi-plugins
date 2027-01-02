@@ -2,7 +2,7 @@
 
 [中文](PLATFORMS.md) · [Delivery checklist](ROADMAP.md)
 
-The current installable preview requires Apple silicon and a matching WorkrPi build. Tests use the [official OpenIDEA v0.1.64 release](https://github.com/l0ng-ai/openidea/releases/tag/v0.1.64), with digests pinned in [server_assets.py](server_assets.py). Unsupported desktop platforms continue to reject workspace launches.
+The current stable release requires Apple silicon and a matching WorkrPi build. Tests use the [official OpenIDEA v0.1.64 release](https://github.com/l0ng-ai/openidea/releases/tag/v0.1.64), with digests pinned in [server_assets.py](server_assets.py). Unsupported desktop platforms continue to reject workspace launches.
 
 | Platform | Evidence | Still required |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Remove `--web` from both commands to mount two WKWebViews in separate AppKit win
 Set `RPI_WORK` to the matching host checkout. Pass the paths of the built CLI and desktop executable. The isolated fixture verifies the market assets and the copied ZIP, installs the entry TAR in a temporary profile and requests local ZIP review. It leaves the runtime uninstalled. A packaged desktop application must match the source version so that the fixture prepares the correct launch state. The run used a locally signed debug build from `51f4ebdd` and a loopback HTTPS server for separate download tests. Public release binaries and online distribution still require verification.
 
 ```sh
-python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17-preview --market-preview --cli "$CLI" --desktop "$DESKTOP"
+python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17 --market-preview --cli "$CLI" --desktop "$DESKTOP"
 ```
 
 ## TypeScript child process memory

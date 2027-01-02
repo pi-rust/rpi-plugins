@@ -166,12 +166,12 @@ TAR 上限 32 MiB，最多 512 条记录，清单上限 64 KiB。本仓库打包
 
 运行包可在记录中附加 `blocks`。各项是 ZIP 文件中的 `[起始字节, 字节数, 压缩字节的 SHA-256]`，依次递增且互不重叠。单块 1 到 4,194,304 字节，最多 96 块，整个清单上限 16 KiB。打包器从至少 1 MiB 的压缩文件内容开始分块，跳过 ZIP 头部。无分块时仍能整包安装。宿主仅从同一来源、同一插件且已经成功登记的临时下载中复用命中数据。分块复核后仍须校验完整 ZIP、内层 TAR 和解压运行包。服务端忽略首个 Range 请求时可接收完整响应。部分响应须精确匹配请求范围和总大小。自定义 HTTPS 目录不得重定向。官方发行资产仅允许一次到 GitHub 指定资产域的 HTTPS 跳转。
 
-在仓库根目录生成普通预览 TAR 后，用下列命令在同一版本目录添加完整包，随后独立复核。使用未含同名资产的目录。命令不上传、发布或安装。
+在仓库根目录按发行标签生成常规 TAR 后，用下列命令在同一版本目录添加完整包，随后独立复核。使用未含同名资产的目录。命令不上传、发布或安装。
 
 ```sh
 python3 tests/test_workspace_bundle.py
-python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17-preview --assets dist/idea-sidebar-0.6.17-preview --bundle dist/idea-sidebar-0.6.17-macos-aarch64
-python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17-preview --assets dist/idea-sidebar-0.6.17-preview
+python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17 --assets dist/idea-sidebar-0.6.17 --bundle dist/idea-sidebar-0.6.17-macos-aarch64
+python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17 --assets dist/idea-sidebar-0.6.17
 ```
 
 构建器检查路径与大小、大小写碰撞、运行摘要、TAR 和清单绑定，写入后从 ZIP 回读，拒绝覆盖旧产物。发布前再次核验，缺少完整包时拒绝发布独立工作区。历史普通目录仍可核对。OpenIDEA 标签在 Apple 芯片运行器上使用 `plugins/idea-sidebar/build_market.sh`。预览和稳定标签仍分别适用原有截图规则。

@@ -32,7 +32,12 @@ def checksum(path):
     return actual
 
 
-def verify_tar(path, manifest, panel, html, local):
+def market_tag(manifest, preview=False):
+    suffix = '-preview' if preview else ''
+    return f"{manifest['id']}-v{manifest['version']}{suffix}"
+
+
+def verify_tar(path, manifest, panel, html, local, *, preview=False):
     archive_sha = checksum(path)
     expected = {k: v for k, v in manifest.items() if k not in ('screenshotCapture','nameEn','descriptionZh','descriptionEn')}
     if local:
@@ -50,7 +55,7 @@ def verify_tar(path, manifest, panel, html, local):
         'panelCapabilities':sorted(action['capability'] for action in panel['actions'].values()),
     }]}
     if not local:
-        expected_index['releaseTag'] = f"{manifest['id']}-v{manifest['version']}-preview"
+        expected_index['releaseTag'] = market_tag(manifest, preview)
     require(index == expected_index, 'Dependency index mismatch')
     return archive_sha
 
@@ -96,7 +101,7 @@ def verify_market_documents(archive, root):
                     f'Market document mismatch: {key}')
 
 
-def verify(dist):
+def verify(dist, *, preview=False):
     manifest = json.loads((PLUGIN/'plugin.json').read_text())
     panel = json.loads((PLUGIN/'panels/component.json').read_text())
     html = (PLUGIN/'panels/main.html').read_bytes()
@@ -107,9 +112,10 @@ def verify(dist):
     name = f"{manifest['id']}-{manifest['version']}"
     base = dist/f'{name}-{PLATFORM}'
     local = base/f'{base.name}-local.tar'
-    preview = dist/f'{name}-preview'/f'{name}.tar'
+    assets_dir = dist/(name+'-preview' if preview else name)
+    market_tar = assets_dir/f'{name}.tar'
     local_sha = verify_tar(local, manifest, panel, html, True)
-    market_sha = verify_tar(preview, manifest, panel, html, False)
+    market_sha = verify_tar(market_tar, manifest, panel, html, False, preview=preview)
     path = dist/(base.name+'.zip')
     require(path.stat().st_size <= 512*1024**2, 'ZIP too large')
     sha = checksum(path)
@@ -127,9 +133,9 @@ def verify(dist):
         runtime, count, size = runtime_summary(archive, prefix)
         require(expected['runtime.sha256'] == (runtime+'\n').encode() and
                 html == descriptor(runtime).encode(), 'ZIP runtime does not match the descriptor')
-    tag = f"{manifest['id']}-v{manifest['version']}-preview"
-    assets = verify_index(preview.parent, tag)
-    market = preview.parent/f'{name}-workspace-{PLATFORM}.zip'
+    tag = market_tag(manifest, preview)
+    assets = verify_index(assets_dir, tag)
+    market = assets_dir/f'{name}-workspace-{PLATFORM}.zip'
     require(market.name in assets, 'Missing market workspace ZIP')
     verify_market_documents(market, market.stem)
     print(f'{market.name} {assets[market.name]} ({len(assets)} verified market assets)')
@@ -141,4 +147,6 @@ def verify(dist):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dist', type=Path, default=PLUGIN.parents[1]/'dist')
-    verify(parser.parse_args().dist)
+    parser.add_argument('--preview', action='store_true', help='Verify the prerelease channel instead of stable')
+    args = parser.parse_args()
+    verify(args.dist, preview=args.preview)

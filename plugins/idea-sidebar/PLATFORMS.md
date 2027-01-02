@@ -2,7 +2,7 @@
 
 [English](PLATFORMS.en.md) · [1.0 交付清单](ROADMAP.md)
 
-当前可安装的本地预览适用于 Apple 芯片 Mac 和配套 WorkrPi。平台检查使用 [OpenIDEA v0.1.64 官方发行件](https://github.com/l0ng-ai/openidea/releases/tag/v0.1.64)。校验值固定在 [server_assets.py](server_assets.py)。接入其他桌面前继续拒绝在不受支持的平台启动。
+当前正式版适用于 Apple 芯片 Mac 和配套 WorkrPi。平台检查使用 [OpenIDEA v0.1.64 官方发行件](https://github.com/l0ng-ai/openidea/releases/tag/v0.1.64)。校验值固定在 [server_assets.py](server_assets.py)。接入其他桌面前继续拒绝在不受支持的平台启动。
 
 | 平台 | 已取得的证据 | 缺少的证据 |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ python3 plugins/idea-sidebar/tests/mac.py "$BUNDLE" --web --two-services --workt
 将 `RPI_WORK` 指向配套宿主源码，传入编译好的 CLI 与桌面可执行文件路径。隔离夹具核对市场资产和复制后的 ZIP，将入口 TAR 安装到临时配置，再请求本地 ZIP 信任预览，运行包保持未安装。应用包需与源码版本一致，确保启动状态正确。本轮用 `51f4ebdd` 的本机签名调试构建，下载测试另用回环 HTTPS 服务。公开发行二进制与线上发行源仍待验证。
 
 ```sh
-python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17-preview --market-preview --cli "$CLI" --desktop "$DESKTOP"
+python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17 --market-preview --cli "$CLI" --desktop "$DESKTOP"
 ```
 
 ## TypeScript 子进程内存设置

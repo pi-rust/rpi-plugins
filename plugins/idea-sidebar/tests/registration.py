@@ -98,17 +98,18 @@ class ZipReview:
 
 
 def market_preview(assets):
-    from distribution import PLUGIN, PLATFORM, verify_market_documents, verify_tar
+    from distribution import PLUGIN, PLATFORM, market_tag, verify_market_documents, verify_tar
     from https_market import checked
     manifest = json.loads((PLUGIN/'plugin.json').read_text())
     panel = json.loads((PLUGIN/'panels/component.json').read_text())
     version = manifest['version']
     base = f'idea-sidebar-{version}'
     (_, tag, _), row = checked(assets)
-    if tag != f'idea-sidebar-v{version}-preview' or row['file'] != f'{base}-workspace-{PLATFORM}.zip':
-        raise ValueError('Expected the current preview for this platform')
+    preview = tag == market_tag(manifest, True)
+    if tag != market_tag(manifest, preview) or row['file'] != f'{base}-workspace-{PLATFORM}.zip':
+        raise ValueError('Expected the current release for this platform')
     tar = assets/f'{base}.tar'
-    digest = verify_tar(tar, manifest, panel, (PLUGIN/'panels/main.html').read_bytes(), False)
+    digest = verify_tar(tar, manifest, panel, (PLUGIN/'panels/main.html').read_bytes(), False, preview=preview)
     if digest != row['tarSha256']:
         raise ValueError('Unexpected market TAR')
     archive = assets/row['file']

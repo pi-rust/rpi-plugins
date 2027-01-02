@@ -6,10 +6,10 @@
 
 ## 安装与使用
 
-0.6.17 预览版适用于 Apple 芯片 Mac 和本机项目，要求 WorkrPi `>=0.1.94, <0.2.0`。请在插件市场选择「仅稳定版 · 启用预览版」，查找 `idea-sidebar`。也可从 [GitHub 预览版](https://github.com/pi-rust/rpi-plugins/releases/tag/idea-sidebar-v0.6.17-preview) 下载完整 ZIP。单独的 TAR 只含入口。
+OpenIDEA 0.6.17 正式版适用于 Apple 芯片 Mac 和本机项目，要求 WorkrPi `>=0.1.94, <0.2.0`。在插件市场的稳定频道查找 `idea-sidebar`，或从 [GitHub 正式版](https://github.com/pi-rust/rpi-plugins/releases/tag/idea-sidebar-v0.6.17) 下载完整 ZIP。单独的 TAR 只含入口。已安装同版预览包的用户，可在市场提供切换选项时核对来源并选择「授权并转正式版」。
 
 1. 在配套桌面打开「资源目录 → 已安装 → 插件 → 导入插件 TAR / ZIP」，直接选择原始 `idea-sidebar-0.6.17-workspace-macos-aarch64.zip`，无需解压或运行脚本。浏览器若自动解压了下载，请使用下面的分步导入方式。
-2. 核对工作区版本、九项权限和运行包摘要对应的文件数量与大小，然后确认安装。0.6.17 的运行包包含 12,573 个文件，预览按文件内容合计显示 957 MiB。安装时再次校验整个 ZIP 和运行包。预览后替换 ZIP 会中止安装，校验失败会保留已有副本。从 0.5.5 升级没有新增权限。请使用支持空闲页面休眠的配套宿主。从 0.4.9 升级需单独批准本机加密恢复权限。拒绝升级时保留旧版。只对可信项目授权。
+2. 核对工作区版本、九项权限和运行包摘要对应的文件数量与大小，然后确认安装。0.6.17 的运行包包含 12,573 个文件，安装预览按文件内容合计显示 957 MiB。安装时再次校验整个 ZIP 和运行包。预览后替换 ZIP 会中止安装，校验失败会保留已有副本。从 0.5.5 升级没有新增权限。请使用支持空闲页面休眠的配套宿主。从 0.4.9 升级需单独批准本机加密恢复权限。拒绝升级时保留旧版。只对可信项目授权。
 3. 点「启动工作区」，核对项目路径，选择「与内置页签共存」或「设为项目默认」。按 OpenIDEA 的提示确认项目信任。右栏小于 620 像素时自动使用单栏差异并换行，拉宽后恢复用户选项。
 4. 默认工作区就绪且选中时，隐藏重复的文件和变更入口，接收本机文件链接、行号和工作树差异。点「恢复原生入口」切回共存。项目偏好只选择启动页，重新启动服务需确认。浏览器、附件、历史快照和未保存的内置文档仍由宿主管理。切换页签保留运行实例。
 5. 保存修改后结束工作区，在插件管理卸载。可选「同时清理此版本运行包」。仅清理当前插件、当前摘要且校验通过的运行包，保留项目文件及其他版本。仅自行构建的本地开发包包含 `runtime.py`。使用该包时，如已停用、撤权或使用命令行卸载，可从原解压目录执行 `python3 runtime.py --remove` 清理。`python3 runtime.py` 也支持离线预装。自定义配置时请使用与宿主相同的 `RPI_WORK_CONFIG_DIR` 或 `RPI_WORK_HOME`。
@@ -197,7 +197,7 @@ gh release download 2026-12-28 -R rust-lang/rust-analyzer -p rust-analyzer-aarch
 curl -fLsS https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz -o "$tmp/go.tar.gz"
 python3 plugins/idea-sidebar/go_tools.py "$tmp/go.tar.gz" "$tmp/gopls"
 python3 plugins/idea-sidebar/build_runtime.py --dart-sdk "$tmp/dart-sdk.zip" --kotlin-lsp "$tmp/kmp-lsp-darwin-aarch64.gz" --java-assets "$tmp" --go-sdk "$tmp/go.tar.gz" --gopls "$tmp/gopls" --rust-analyzer "$tmp/rust-analyzer-aarch64-apple-darwin.gz" --node "$tmp/node.tgz" --source "$tmp/source.tgz" --server "$tmp/openidea-server-macos-aarch64.gz" --out dist/idea-sidebar-0.6.17-macos-aarch64
-python3 scripts/pack.py --release-tag idea-sidebar-v0.6.17-preview --out dist/idea-sidebar-0.6.17-preview
-python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17-preview --assets dist/idea-sidebar-0.6.17-preview --bundle dist/idea-sidebar-0.6.17-macos-aarch64
+python3 scripts/pack.py --release-tag idea-sidebar-v0.6.17 --out dist/idea-sidebar-0.6.17
+python3 scripts/workspace_bundle.py idea-sidebar-v0.6.17 --assets dist/idea-sidebar-0.6.17 --bundle dist/idea-sidebar-0.6.17-macos-aarch64
 python3 plugins/idea-sidebar/tests/distribution.py
 ```

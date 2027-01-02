@@ -24,6 +24,24 @@ class Runtime(unittest.TestCase):
         (self.src / 'web/index.html').write_bytes(b'web')
         self.sha = digest(self.src)
 
+    def test_release_channel_is_bound_to_the_dependency_index(self):
+        from distribution import PLUGIN, verify_tar, market_tag
+        from build_runtime import pack, dependency_index, DEPENDENCY_INDEX
+        manifest = json.loads((PLUGIN/'plugin.json').read_text())
+        panel = json.loads((PLUGIN/'panels/component.json').read_text())
+        html = (PLUGIN/'panels/main.html').read_bytes()
+        entries = []
+        pack(PLUGIN, {k:v for k,v in manifest.items() if k!='screenshotCapture'}, None,
+             self.src, None, requirements=entries)
+        tar, = self.src.glob('*.tar')
+        for preview in [True, False]:
+            tag = market_tag(manifest, preview)
+            self.assertEqual(tag.endswith('-preview'), preview)
+            (self.src/DEPENDENCY_INDEX).write_bytes(dependency_index(entries, tag))
+            verify_tar(tar, manifest, panel, html, False, preview=preview)
+            with self.assertRaisesRegex(ValueError, 'Dependency index mismatch'):
+                verify_tar(tar, manifest, panel, html, False, preview=not preview)
+
     def test_market_documents_must_match_the_reviewed_sources(self):
         from distribution import MARKET_DOCS, PLUGIN, verify_market_documents
         for altered in (None, 'README.en.md', 'NOTICE'):

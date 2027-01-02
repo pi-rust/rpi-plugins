@@ -21,7 +21,7 @@
 | 13 | [项目知识库](../plugins/project-knowledge/README.md) | 宿主检索、选行、问题与引用草稿、摘要复核、过期引用重新定位 | 验证检索截断、引用失效、切换项目。未引入后台索引服务 |
 | 14 | [网页摘录](../plugins/rpi-browser/README.md) | 从工作台浏览器入口领取可见选区、按需查看页面信息和截图、追加引用到草稿 | 核对切换站点、过期、拒权及手动接管；标准版不启动专用 Chromium 容器 |
 
-## OpenIDEA 工作区 0.6.17 预览版
+## OpenIDEA 工作区 0.6.17 正式版
 
 [双语说明和构建入口](../plugins/idea-sidebar/README.md) · [1.0 交付清单](../plugins/idea-sidebar/ROADMAP.md) · [运行包安装器](../plugins/idea-sidebar/runtime.py) · [原生联调](../plugins/idea-sidebar/tests/mac.py)
 
@@ -29,6 +29,14 @@
 - SEC-01、SEC-02、DAT-02、DEP-01 分别申请 `desktop.workspace.launch` 和 `desktop.workspace.terminal`，需要本机项目确认。运行包摘要写入插件归档。宿主校验副本、隔离子进程和 Cookie，WebView 不持有面板脚本桥。0.3.0 新增 `desktop.insertDraft` 和 `desktop.storage.get/set`。原生按钮只在用户预览并确认后追加草稿。布局快照按项目隔离，读写前校验授权，旧窗口不能覆盖更新的快照。支持从宿主原生目录选择器导入运行包，卸载时可选清理摘要一致的副本。
 - QA-01、QA-02 在 macOS arm64、配套 0.1.93 开发构建上，通过隔离安装、拒绝沿用旧授权、模拟撤权、回读、卸载及桌面权限和页签选中验证。原生 WKWebView 使用实际运行包和临时 Git 项目，验证登录、源码第 2 行、隐藏和恢复、HEAD 差异、未保存状态和销毁。测试另检查越界读取、受限路径、符号链接和未认证请求均被拒绝。
 - 锁屏下未完成实际 WorkrPi 窗口中从原生确认到切换项目、停用及卸载的连续操作。内置原生编辑器仍在宿主内。未支持其他平台和远程项目。macOS 拒绝 LLDB 附加临时测试程序。未发布。
+
+### 0.6.17 稳定频道
+
+ARC-01、SEC-01、DAT-01、QA-02、GOV-01 使用 `idea-sidebar-v0.6.17`，保留同版预览发行。入口 TAR 与预览版逐字节一致，SHA-256 为 `273e6642093954ac7ab28bd70c14b4f98f5b430762225f4f7eaddddb782a0539`。完整 ZIP 更新了双语安装说明，SHA-256 为 `ed4e3c8fa835d58095f77127744fe4525527161be8d52082202ccadacab57df9`。运行目录与 0.6.16、0.6.17 预览版相同。仅适用于 Apple 芯片 Mac、本机项目和 `>=0.1.94, <0.2.0`，独立安装，默认共存。
+
+在隔离的 0.1.94 桌面构建中核验插件登记、右栏选中、信任预览和未提前安装。另从本机市场目录验证 0.1.93 拒绝及 0.1.94 完整包匹配。33 项运行包、20 项编辑与缓存、11 项依赖、5 项市场和 3 项物料清单测试通过。SDK 对 0.1.94 和 0.1.95 校验通过，四种权限场景各九项，零失败。原生工作区和截图需要单独复核，审核结果为 `review`。复核了九项本机限定授权、运行包与入口绑定，以及截图里的公开演示项目。
+
+系统锁屏下无法截取完整宿主窗口。改用配套 WorkrPi 原生 `workspace_mac.m` 与隔离运行包，在 AppKit 的 WKWebView 中采集项目与函数结构、TypeScript 问题列表、Git 日志。三张图片来自原生视图的 `takeSnapshot`，使用示例仓库与 Fixture 作者，已移除 EXIF 和附加文本，逐张检查 1920 × 1080 成品和 320 像素封面。未使用空白的差异画面或浏览器模拟截图。系统报告窗口被遮挡，截图不证明物理前台交互或 1.0 全量验收通过。
 
 ### 0.6.17 首次公开预览准备
 
@@ -89,7 +97,7 @@ DEP-01 核对 2783f318 的公开应用标签交接以及 6207fbf5 的加密集�
 sdk=../rpi-work/crates/foundation/work-plugin-api/sdk
 tmp=$(mktemp -d "${TMPDIR%/}/idea-inventory.XXXXXX")
 node "$sdk/dev.mjs" sbom dist/idea-sidebar-0.6.17-macos-aarch64/*local.tar --host 0.1.93 > "$tmp/local.json"
-node "$sdk/dev.mjs" sbom dist/idea-sidebar-0.6.17-preview/*.tar --host 0.1.94 > "$tmp/market.json"
+node "$sdk/dev.mjs" sbom dist/idea-sidebar-0.6.17/*.tar --host 0.1.94 > "$tmp/market.json"
 python3 plugins/idea-sidebar/tests/test_inventory.py
 python3 plugins/idea-sidebar/tests/inventory.py --local "$tmp/local.json" --market "$tmp/market.json" --out "$tmp/verified"
 ```
@@ -593,7 +601,7 @@ python3 plugins/idea-sidebar/tests/distribution.py
 node --test plugins/idea-sidebar/tests/save.mjs plugins/idea-sidebar/tests/missing.mjs plugins/idea-sidebar/tests/save-copy.mjs  # Node.js 22.13+
 python3 plugins/idea-sidebar/tests/registration.py "$bundle"
 python3 plugins/idea-sidebar/tests/registration.py "$bundle" --zip-preview "$bundle.zip" --check-preview-progress
-python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17-preview --market-preview
+python3 plugins/idea-sidebar/tests/registration.py dist/idea-sidebar-0.6.17 --market-preview
 python3 plugins/idea-sidebar/tests/mac.py "$bundle" --idle
 python3 plugins/idea-sidebar/tests/lsp_watchdog.py "$bundle"
 python3 plugins/idea-sidebar/tests/mac.py "$bundle" --web --web-languages
