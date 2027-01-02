@@ -510,7 +510,7 @@ Apple 芯片 Mac 使用最终 ZIP 和配套 0.1.93 开发版（`2901f9fb` 加工
 
 | 插件 | 版本 | 验收路径 |
 |---|---|---|
-| [token-usage](../plugins/token-usage/README.md) | 2.1.3 | 授权本机分组和增量更新，查看会话行费用、分组与图表。依赖全局 rpi-context ^0.2.0 |
+| [token-usage](../plugins/token-usage/README.md) | 2.1.4 | 授权本机分组和增量更新，右键会话查看费用，核对分组和图表。依赖全局 rpi-context ^0.2.0 |
 | [session-trace](../plugins/session-trace/README.md) | 0.2.2 | 从消息、工具和回合定位调用链 |
 | [project-runner](../plugins/project-runner/README.md) | 0.2.3 | 从任务中心查看真实检查状态，手动启动检查 |
 | [file-compare](../plugins/file-compare/README.md) | 0.2.3 | 从文件树、编辑器、搜索结果和读取快照发起对比 |

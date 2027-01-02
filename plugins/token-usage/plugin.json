@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "token-usage",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "name": "Token 用量",
   "nameEn": "Token Usage",
-  "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细，分析上下文，在本机会话行、项目分组和工作台显示统计。",
-  "descriptionEn": "Explore usage, costs, sessions and cache hits by node and model. Inspect context, local session costs, project group totals and dashboard trends.",
+  "descriptionZh": "按节点和模型查看最近 1 小时、5 小时、1 天或 7 天的 Token 用量、缓存命中率、费用和会话明细，分析上下文，右键会话查看费用，在项目分组和工作台查看汇总。",
+  "descriptionEn": "Explore usage, costs, sessions and cache hits by node and model. Inspect context, project totals and dashboard trends. Right-click a local session to see its cost.",
   "engines": { "work": ">=0.1.94, <0.2.0" },
   "dependencies": [
     {
@@ -35,9 +35,10 @@
     {
       "type": "ui",
       "id": "session-cost",
-      "slot": "session.row.decorations",
+      "slot": "session.row.menu",
       "scope": "device",
-      "title": "费用 —"
+      "title": "查看 Token 用量",
+      "action": { "type": "openPanel", "target": "usage" }
     },
     {
       "type": "ui",

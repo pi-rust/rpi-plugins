@@ -428,6 +428,12 @@ async function test(browser) {
   const manifest = require('../../plugins/token-usage/plugin.json');
   const component = require('../../plugins/token-usage/panels/component.json');
   assert.equal(component.version,manifest.version);
+  assert.ok(!manifest.contributions.some(c => c.slot === 'session.row.decorations'));
+  const menu = manifest.contributions.find(c => c.id === 'session-cost');
+  assert.equal(menu.slot, 'session.row.menu');
+  assert.equal(menu.title, '查看 Token 用量');
+  assert.deepEqual(menu.action, {type:'openPanel', target:'usage'});
+  assert.ok(component.panels.some(p => p.id === menu.action.target));
   assert.equal(manifest.engines.work,'>=0.1.94, <0.2.0');
   assert.ok(Buffer.byteLength(html) <= 65536);
   for (const [action,capability] of Object.entries({'ui-groups':'listUiGroups','ui-patch':'patchUiItems','ui-clear':'clearUiItems'})) {
@@ -473,7 +479,7 @@ async function test(browser) {
         const contribution = manifest.contributions.find(c => c.id === item.id);
         assert.equal(contribution.scope,'device');
         assert.equal(contribution.slot, item.component ? 'workspace.dashboard.cards' :
-          item.id === 'session-cost' ? 'session.row.decorations' : 'project.group.decorations');
+          item.id === 'session-cost' ? 'session.row.menu' : 'project.group.decorations');
         if (!item.component) assert.ok(item.instance);
         const prior = items.findIndex(i => i.id === item.id && i.instance === item.instance);
         if (prior >= 0) items.splice(prior,1);
@@ -487,7 +493,7 @@ async function test(browser) {
   const find = id => items.find(item => item.id === id);
   await open(); await done(); await wait(() => rev === 1);
   assert.equal(await count(),'5');
-  assert.deepEqual(items.filter(i => i.id === 'session-cost'),[{id:'session-cost',instance:'same',label:'1h $0.02'}]);
+  assert.deepEqual(items.filter(i => i.id === 'session-cost'),[{id:'session-cost',instance:'same',label:'费用 · 1h $0.02'}]);
   assert.deepEqual(items.filter(i => i.id === 'group-usage').map(i => [i.instance,i.label]),
     [['team','1h 36 Token · $0.52'],['partial-price','1h 36 Token · —']]);
   assert.equal(find('usage-metric').component.value,'48 Token · —');
@@ -496,7 +502,7 @@ async function test(browser) {
   assert.equal(find('usage-trend').component.kind,'chart');
   await select('5h'); await wait(() => rev === 2);
   assert.deepEqual(find('usage-trend').component.values,[12,0,0,0,36]);
-  assert.equal(find('session-cost').label,'5h $0.02');
+  assert.equal(find('session-cost').label,'费用 · 5h $0.02');
   missing = true;
   await refresh(); await wait(() => rev === 4);
   assert.ok(!find('usage-trend'));
@@ -576,7 +582,7 @@ async function test(browser) {
   await refresh(); await wait(() => items.length === 103);
   assert.deepEqual(batches.map(batch => batch.length),[32,32,32,7]);
   assert.deepEqual(items.filter(i => i.id === 'session-cost'),sessionIds.map((instance,i) =>
-    ({id:'session-cost',instance,label:`1h $${((i+1)/100).toFixed(2)}`})));
+    ({id:'session-cost',instance,label:`费用 · 1h $${((i+1)/100).toFixed(2)}`})));
   assert.equal(find('group-usage').label,'1h 1200 Token · $50.50');
   assert.equal(find('usage-metric').component.value,'1200 Token · $50.50');
   assert.deepEqual(find('usage-trend').component.values,[0,0,0,0,0,1200]);
@@ -587,7 +593,7 @@ async function test(browser) {
   await refresh(); await wait(() => rev > prior);
   assert.equal(rev,prior+1);
   assert.deepEqual(batches.at(-1).map(i => i.id),['usage-metric','group-usage','session-cost']);
-  assert.equal(batches.at(-1).at(-1).label,'1h $2.00');
+  assert.equal(batches.at(-1).at(-1).label,'费用 · 1h $2.00');
   // A failed second batch must roll back the first and allow a full retry.
   list = () => ({value:{...big,truncated:true}});
   await refresh(); await wait(() => !items.length);
@@ -680,11 +686,11 @@ async function test(browser) {
   ] : []});
   rev = 0; items = [];
   await open(); await done();
-  await wait(() => find('session-cost')?.label === '采集 1h $0.00');
+  await wait(() => find('session-cost')?.label === '费用 · 采集 1h $0.00');
   assert.equal(find('usage-metric').component.value,'21 Token · $0.00');
   assert.deepEqual(find('usage-trend').component.values,[0,0,0,0,0,21]);
   assert.deepEqual(errors, []);
-  console.log('PASS: 100 session rows, 256 overrides, byte limits, deltas, cleanup, retries, late replies and denied grants');
+  console.log('PASS: 100 session menus, 256 overrides, byte limits, deltas, cleanup, retries, late replies and denied grants');
   console.log('PASS: pagination, cache, truncation, context scoring, coverage, remount and checkpoint resume');
 }
 

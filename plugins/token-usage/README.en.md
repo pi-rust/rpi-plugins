@@ -12,7 +12,7 @@ Screenshots use demo data.
 
 ## Installation
 
-Token Usage 2.1.3 requires WorkrPi `>=0.1.94, <0.2.0` and the global extension `rpi-context ^0.2.0`. WorkrPi builds with automatic dependency installation reuse a verified compatible extension or install the missing official release when you approve the plugin. On compatible builds without automatic installation, install the extension globally before importing `token-usage-2.1.3.tar`.
+Token Usage 2.1.4 requires WorkrPi `>=0.1.94, <0.2.0` and the global extension `rpi-context ^0.2.0`. WorkrPi builds with automatic dependency installation reuse a verified compatible extension or install the missing official release when you approve the plugin. On compatible builds without automatic installation, install the extension globally before importing `token-usage-2.1.4.tar`.
 
 Enable `rpi-context` in each target session. Open **设置** (Settings) in the top right of the panel. On the separate settings page, select request history and context analysis independently, then save. Both default to off. The choices take effect next turn for local sessions sharing this agent directory. Disabling capture leaves existing records intact. Use **返回统计** or press Escape to return to your previous view and discard unsaved changes. The TUI and Langfuse clients are optional.
 
@@ -21,7 +21,7 @@ Click `×` on the Token Usage tab or choose **Close Current Tab** from the right
 You can also install it with a matching CLI.
 
 ```sh
-rpi-work install token-usage-2.1.3.tar \
+rpi-work install token-usage-2.1.4.tar \
   --grant-panel desktop.listUiGroups --grant-panel desktop.patchUiItems \
   --grant-panel desktop.clearUiItems \
   --grant-panel desktop.usageNodes --grant-panel desktop.queryUsageEntries \
@@ -40,14 +40,16 @@ If history capture is off, the initial index query fails or the window has no ca
 
 Live updates keep the previous results visible, skip unchanged lists and retain open session details. The current session’s treemap updates independently when a new snapshot arrives.
 
-## Local session rows, project groups and dashboard
+## Session context menu, project groups and dashboard
+
+Right-click a session in the sidebar to see its recorded cost. After sync, the menu shows the selected range and amount, such as “费用 · 1h $0.02”. If the cost is unavailable, the menu offers “查看 Token 用量” (View Token Usage). Clicking the item selects that session and opens the usage panel. The sidebar list stays free of cost badges.
 
 Open the panel and let it sync, or click **刷新** after restoring the tab. The workspace welcome page shows local tokens and recorded USD costs alongside a bar chart using the intervals below. The cards cover all local models in the selected time range, regardless of the panel’s node and model filters. Turn on **实时** to update them with each live sync. **采集** identifies results limited to requests captured by the extension.
 
-- `desktop.listUiGroups` reads visible local group and session IDs. Costs appear on visible rows in the current project. Each group sums tokens and costs for its visible local members. Remote sessions with matching IDs are excluded.
+- `desktop.listUiGroups` reads visible local group and session IDs. The panel updates menu amounts only for visible sessions in the current local project. Each group sums tokens and costs for its visible local members. Remote sessions with matching IDs are excluded.
 - `desktop.patchUiItems` updates the metric and changed items in batches. The panel uses `desktop.clearUiItems` when you switch projects, items disappear or a write fails. If cleanup fails, updates pause. Restore access and click **刷新** to retry. Grant each permission separately. Panel queries still work if you decline. Updates stop when the panel closes.
 - The panel publishes up to 256 items in batches of up to 32 items and 15 KiB. The metric and chart take priority, then groups and sessions alternate. Local and group totals include all matching sessions, even those beyond the display limit.
-- Missing records, truncated lists or incomplete coverage suppress the affected statistics. With incomplete coverage, the panel labels the recorded amount **已统计 Token**. Missing costs appear as `—` or an omitted row marker. The chart requires complete token counts.
+- Missing records, truncated lists or incomplete coverage suppress the affected statistics. With incomplete coverage, the panel labels the recorded amount **已统计 Token**. Missing costs appear as `—` in totals and leave the default session menu entry in place. The chart requires complete token counts.
 
 ## Time ranges
 

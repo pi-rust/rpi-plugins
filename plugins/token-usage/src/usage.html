@@ -999,8 +999,8 @@ function uiItems(node, scope) {
     if (members.length) groups.push({id:'group-usage',instance:id,label:`${tag} ${summary(totals(members))}`});
   }
   const costs = scope.sessionIds.filter(id => sessions.get(id)?.usage.cost !== undefined)
-    .map(instance => ({id:'session-cost',instance,label:`${tag} ${cost(sessions.get(instance).usage)}`}));
-  // Only cap decorations after aggregating complete groups and the local window.
+    .map(instance => ({id:'session-cost',instance,label:`费用 · ${tag} ${cost(sessions.get(instance).usage)}`}));
+  // Limit menu and group labels only after aggregating the complete local window.
   while (items.length < 256 && (groups.length || costs.length)) {
     const next = !groups.length || (items.length % 2 && costs.length) ? costs : groups;
     const item = next.shift();
