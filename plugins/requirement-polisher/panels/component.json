@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "requirement-polisher",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "需求润色",
   "description": "从输入框或草稿选区整理需求。手动分析、勾选核心、增强和推荐项，核对后追加到草稿，可选 Goal 说明。",
   "panels": [

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "requirement-polisher",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "name": "需求润色",
   "nameEn": "Requirement Polisher",
   "descriptionZh": "从输入框或草稿选区整理需求。手动分析、勾选核心、增强和推荐项，核对后追加到草稿，可选 Goal 说明。",
@@ -52,5 +52,31 @@
         "target": "main"
       }
     }
-  ]
+  ],
+  "screenshotCapture": {
+    "setup": [
+      "在 WorkrPi 0.1.94 或更新的兼容版本中导入候选 TAR，核对面板权限并打开隔离的本机项目会话。",
+      "使用可公开的社区读书会报名示例。离线采集可用宿主原生 AppKit WKWebView 和固定演示响应复现。"
+    ],
+    "screenshots": [
+      {
+        "file": "requirements.png",
+        "alt": "读书会原始需求与可勾选的核心、增强和推荐需求并排显示",
+        "steps": ["输入读书会报名需求，选择模型并点击分析。", "等待三类需求出现，保留默认选中项。"],
+        "expect": "原始需求、模型供应商与三类分析结果清晰可见。"
+      },
+      {
+        "file": "selected-draft.png",
+        "alt": "草稿选区预填到润色面板，等待选择供应商和模型",
+        "steps": ["在草稿中选中读书会报名需求，打开润色所选需求。", "保留预填结果，等待选择模型。"],
+        "expect": "显示已预填选区、原始需求和模型选择框。"
+      },
+      {
+        "file": "goal-draft.png",
+        "alt": "取消一个推荐需求，勾选 Goal 后显示草稿写入回执",
+        "steps": ["分析读书会报名需求，取消一个推荐项并勾选以 Goal 模式执行。", "点击写入会话草稿。"],
+        "expect": "可见未选中的推荐项、Goal 勾选状态与已写入会话草稿提示。"
+      }
+    ]
+  }
 }
