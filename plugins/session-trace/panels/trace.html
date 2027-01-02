@@ -239,15 +239,15 @@ function connect(event) {
   void load(false, true);
 }
 
-// Static decorations carry no context. Trace access stays separately gated.
+// Opening the panel directly carries no context. Trace access stays separately gated.
 function readTarget(invocation) {
   const { action, slot, context: c } = invocation || {};
   const valid = value => typeof value === 'string' && value.length && value.length <= 1024 && !/[\x00-\x1f]/.test(value);
-  if (action === 'trace-tool' && slot === 'conversation.tool.actions' && c?.kind === 'tool' &&
+  if (action === 'trace-tool' && slot === 'conversation.tool.context.menu' && c?.kind === 'tool' &&
       valid(c.callId) && valid(c.name) && valid(c.status)) return c;
-  if (action === 'trace-message' && slot === 'conversation.message.footer' && c?.kind === 'message' &&
+  if (action === 'trace-message' && slot === 'conversation.message.context.menu' && c?.kind === 'message' &&
       valid(c.row) && ['user', 'assistant'].includes(c.role)) return c;
-  if (action === 'trace-turn' && slot === 'conversation.turn.summary' && c?.kind === 'turn' && valid(c.row) &&
+  if (action === 'trace-turn' && slot === 'conversation.turn.context.menu' && c?.kind === 'turn' && valid(c.row) &&
       [c.calls, c.failed, c.files].every(n => Number.isSafeInteger(n) && n >= 0) && c.failed <= c.calls) return c;
 }
 

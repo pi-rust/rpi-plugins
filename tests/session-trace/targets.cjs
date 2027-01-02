@@ -12,7 +12,19 @@ for (const [root, target, ids] of [[trace, 'trace', ['trace-marker','trace-messa
                                   [flow, 'flow', ['flow-tree','flow-plan','flow-goal']]]) {
   const manifest = JSON.parse(read(root, 'plugin.json'));
   const spec = JSON.parse(read(root, 'panels/component.json'));
-  assert.equal(manifest.engines.work, '>=0.1.94, <0.2.0');
+  assert.equal(manifest.engines.work, root === trace ? '>=0.1.96, <0.2.0' : '>=0.1.94, <0.2.0');
+  if (root === trace) {
+    // No inline controls, decorations or plugin-action buttons on transcript rows.
+    assert.deepEqual(manifest.contributions.map(({id,slot}) => [id,slot]), [
+      ['open-trace', 'composer.footer.items'], ['trace', 'inspector.tabs'],
+      ['trace-marker', 'conversation.message.context.menu'],
+      ['trace-message', 'conversation.message.context.menu'],
+      ['trace-tool', 'conversation.tool.context.menu'],
+      ['trace-turn', 'conversation.turn.context.menu'],
+    ]);
+    assert.equal(manifest.contributions[0].icon, 'workflow');
+    assert.deepEqual(manifest.contributions[0].action, {type:'openPanel', target:'trace'});
+  }
   assert.equal(manifest.version, spec.version);
   assert.equal(spec.actions.take.capability, 'desktop.takeUiAction');
   const html = read(root, 'panels/' + spec.panels.find(p => p.id === target).entry);
@@ -76,11 +88,17 @@ async function run() {
           } else answer(null,'unexpected');
         }}}};
         workInspectorPanelMount(html);
-      },{html, invocation:context ? {action,slot,context} : null,pages,options});
+      },{html, invocation:context ? {action,slot:options.slot ?? slot,context} : null,pages,options});
       await page.waitForFunction(() => calls.includes('take'));
       return page.frameLocator('iframe');
     }
     let f = await mount('trace-marker', null, [history]);
+    await f.locator('#detail').getByText('end').waitFor();
+    assert(await f.locator('#origin').isHidden());
+    f = await mount('trace-message',{kind:'message',role:'user',row:'user/question'},[history]);
+    await f.getByText(/用户消息 · 已定位/).waitFor();
+    assert.equal(await f.locator('#detail h1').textContent(),'question');
+    f = await mount('trace-message',{kind:'message',role:'user',row:'user/question'},[history],{slot:'conversation.message.footer'});
     await f.locator('#detail').getByText('end').waitFor();
     assert(await f.locator('#origin').isHidden());
     f = await mount('trace-message',{kind:'message',role:'assistant',row:'text/answer-text-2'},[history]);

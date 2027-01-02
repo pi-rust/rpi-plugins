@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
   "id": "session-trace",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "name": "会话调用链",
   "nameEn": "Session Trace",
-  "descriptionZh": "在会话中查看原生历史和 Langfuse 调用树，检查子步骤、耗时及输入输出。",
-  "descriptionEn": "Inspect native history and Langfuse traces from the conversation, including nested calls, timing, and inputs and outputs.",
-  "engines": { "work": ">=0.1.94, <0.2.0" },
+  "descriptionZh": "从输入框下方的图标或消息右键菜单查看原生历史、工具详情与 Langfuse 调用树。",
+  "descriptionEn": "Inspect native history, tool calls and Langfuse traces from the composer footer or the message context menu.",
+  "engines": { "work": ">=0.1.96, <0.2.0" },
   "contributions": [
     {
       "type": "ui",
@@ -27,7 +27,7 @@
     {
       "type": "ui",
       "id": "trace-marker",
-      "slot": "conversation.message.decorations",
+      "slot": "conversation.message.context.menu",
       "scope": "session",
       "title": "调用链",
       "action": {
@@ -38,7 +38,7 @@
     {
       "type": "ui",
       "id": "trace-message",
-      "slot": "conversation.message.footer",
+      "slot": "conversation.message.context.menu",
       "scope": "session",
       "title": "定位消息",
       "action": {
@@ -49,7 +49,7 @@
     {
       "type": "ui",
       "id": "trace-tool",
-      "slot": "conversation.tool.actions",
+      "slot": "conversation.tool.context.menu",
       "scope": "session",
       "title": "工具详情",
       "action": {
@@ -60,7 +60,7 @@
     {
       "type": "ui",
       "id": "trace-turn",
-      "slot": "conversation.turn.summary",
+      "slot": "conversation.turn.context.menu",
       "scope": "session",
       "title": "执行摘要",
       "action": {
@@ -71,7 +71,7 @@
   ],
   "screenshotCapture": {
     "setup": [
-      "在支持输入框下方图标的 WorkrPi 0.1.94 或兼容版本中导入插件并授权。",
+      "在支持消息右键菜单的 WorkrPi 0.1.96 或兼容版本中导入插件并授权。",
       "在隔离测试节点准备公开演示会话和对应的 Langfuse 演示数据。保留两条 Trace、一个嵌套子 Agent 和成功及失败的工具结果。"
     ],
     "screenshots": [

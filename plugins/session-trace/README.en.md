@@ -2,13 +2,13 @@
 
 [中文](README.md) · English
 
-Open an existing conversation and click the branch icon below the composer or the **调用链** message badge. **历史** groups recorded requests and tool results by user input. Load earlier pages as needed. **Langfuse** shows the current session’s traces, nested observations, parallel calls, timings, first output, errors and recorded usage and cost. Both lists support pagination. Observation details load on selection. Long previews indicate truncation.
+Open an existing conversation and click the branch icon below the composer. **历史** groups recorded requests and tool results by user input. Load earlier pages as needed. **Langfuse** shows the current session’s traces, nested observations, parallel calls, timings, first output, errors and recorded usage and cost. Both lists support pagination. Observation details load on selection. Long previews indicate truncation.
 
 ## Navigate from a conversation
 
-- **定位消息** below a message selects the user input or model request using its stable row identifier. The badge alone opens the history without a target.
-- **工具详情** on a tool card locates the call by ID and name. Inspect its status at click time, arguments and result preview. Jump to the initiating request or turn summary.
-- **执行摘要** on a finished turn shows the host’s snapshot of calls, failures and files. The history view separately counts loaded model requests and tool results, marks unknown outcomes and indicates how many requests recorded token totals. Host turn boundaries can differ from the user messages that group history.
+- Right-click the text of a user or assistant message. **调用链** opens the history. **定位消息** selects the user input or model request by its stable row identifier.
+- Right-click a tool card header and select **工具详情** to locate the call by ID and name. Inspect its status at click time, arguments and result preview. Jump to the initiating request or turn summary.
+- Right-click a message in a completed turn and choose **执行摘要** to see the host’s snapshot of calls, failures and files. The history view separately counts loaded model requests and tool results, marks unknown outcomes and indicates how many requests recorded token totals. Host turn boundaries can differ from the user messages that group history.
 
 Context actions reopen the panel. A separate `desktop.takeUiAction` grant lets the panel claim the click once. Manual browsing remains available without this grant. If the row has no stable ID, the match is ambiguous or the record is outside the loaded page, load earlier history or select a row manually. Navigation does not access Langfuse, read project files, insert drafts or run tools. History and Langfuse have separate read grants.
 
@@ -32,10 +32,10 @@ The node first finds logical root observations in the selected session. It then 
 
 ## Install and test
 
-Version 0.2.2 requires WorkrPi `>=0.1.94, <0.2.0`. Older desktops can use [0.2.0](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0) from the composer toolbar. Import the archive in **Settings → Integrations → Resource catalog → Plugins** and review the grants. The equivalent CLI command is below.
+Version 0.2.3 requires WorkrPi `>=0.1.96, <0.2.0`. Older desktops can use [0.2.0](https://github.com/pi-rust/rpi-plugins/releases/tag/session-trace-v0.2.0) from the composer toolbar. Import the archive in **Settings → Integrations → Resource catalog → Plugins** and review the grants. The equivalent CLI command is below.
 
 ```sh
-rpi-work install ./session-trace-0.2.2.tar \
+rpi-work install ./session-trace-0.2.3.tar \
   --grant-panel desktop.takeUiAction \
   --grant-panel desktop.readSessionTrace \
   --grant-panel desktop.readLangfuseTrace

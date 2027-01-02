@@ -511,7 +511,7 @@ Apple 芯片 Mac 使用最终 ZIP 和配套 0.1.93 开发版（`2901f9fb` 加工
 | 插件 | 版本 | 验收路径 |
 |---|---|---|
 | [token-usage](../plugins/token-usage/README.md) | 2.1.4 | 授权本机分组和增量更新，右键会话查看费用，核对分组和图表。依赖全局 rpi-context ^0.2.0 |
-| [session-trace](../plugins/session-trace/README.md) | 0.2.2 | 从消息、工具和回合定位调用链 |
+| [session-trace](../plugins/session-trace/README.md) | 0.2.3 | WorkrPi 0.1.96 起，右键消息正文定位消息或查看回合摘要，右键工具标题查看详情。正文不显示插件入口。 |
 | [project-runner](../plugins/project-runner/README.md) | 0.2.3 | 从任务中心查看真实检查状态，手动启动检查 |
 | [file-compare](../plugins/file-compare/README.md) | 0.2.3 | 从文件树、编辑器、搜索结果和读取快照发起对比 |
 | [project-knowledge](../plugins/project-knowledge/README.md) | 0.2.2 | 手动保存消息引用并关联项目文档 |
@@ -522,6 +522,12 @@ Apple 芯片 Mac 使用最终 ZIP 和配套 0.1.93 开发版（`2901f9fb` 加工
 | [job-scheduler](../plugins/job-scheduler/README.md) | 0.2.9 | 核对任务中心、运行结果、后台摘要和提醒 |
 | [markdown-preview](../plugins/markdown-preview/README.md) | 0.2.2 | 从文档、代码块和图表打开预览 |
 | [rpi-browser](../plugins/rpi-browser/README.md) | 0.5.0 | 网页选区、站点信息及手动截图 |
+
+### 会话调用链 0.2.3 右键菜单验收
+
+按 ARC-02、SEC-01 和 QA-02，宿主负责消息、已完成回合及工具标题的右键菜单，插件沿用原有点击目标和读取授权。输入框下方保留分支图标，正文不挂载操作按钮。新菜单按下一补丁版 0.1.96 声明最低版本，未发布的桌面测试构建基于 0.1.95。
+
+macOS arm64 已通过 Chromium、WebKit 定位测试和 GPUI 右键打开面板及正文位置检查。以 0.1.96 为目标版本在隔离注册表验证实际 TAR 的安装、拒绝授权、升级与卸载。桌面诊断用例原有的 277 项计数已更新，独立复测了 280 项注册表和模板，未重跑整组桌面测试。未覆盖正式版桌面手动操作、Windows 和 Linux。
 
 ## 使用与权限
 
